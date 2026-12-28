@@ -1,5 +1,14 @@
 # Changelog 更新履歴
 
+## 2.1.0
+
+- A rebuilt cab with a live speedometer, ATS panel, brake pressures and train information screen. The Vintage and Night trains have dials and a paper timetable.
+- Look around by dragging, and scroll to zoom in.
+- A metro map of both lines, which also shows where your train is when you pause, and a line strip that follows your progress while you drive.
+- Autopilot: a driving style where the train drives itself and you keep the cab and its displays.
+- Six more cameras: behind the driver, left window, roof, wheels, platform and a free camera.
+- Captions moved to the top while driving, so they don't cover the instruments.
+
 ## 2.0.0
 
 - A second line: the Shiokaze Line follows the sea on a single track, past a fishing harbour, a shrine gate in the water and two cliff tunnels to a lighthouse. Trains coming the other way pass you at Isonoki.

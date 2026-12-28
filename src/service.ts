@@ -13,12 +13,14 @@ export interface Service {
   time: Time;
   weather: Weather;
   expert: boolean;
+  /** The train drives itself, and nothing is scored. */
+  auto: boolean;
   /** A short trip ends partway along the line. */
   short: boolean;
 }
 
 export const DEFAULT_SERVICE: Service = {
-  route: "hoshimi", train: "local", time: "sunset", weather: "clear", expert: false, short: true,
+  route: "hoshimi", train: "local", time: "sunset", weather: "clear", expert: false, auto: false, short: true,
 };
 
 export type Incident =
@@ -111,6 +113,7 @@ export function dailyChallenge(day: string): { service: Service; seed: number } 
       time: pick(TIMES),
       weather: pick(WEATHERS),
       expert: true,
+      auto: false,
       short: true,
     },
   };

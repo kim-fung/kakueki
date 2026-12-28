@@ -6,6 +6,8 @@ import { WEATHERS, createPlan, dailyChallenge, dayKey, type Service } from "../s
 import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
 import { ROUTES, type RouteId } from "../src/track.ts";
 
+import { mapPoint } from "../src/map.ts";
+
 const DT = 1 / 60;
 const routes = Object.keys(ROUTES) as RouteId[];
 const trains = Object.keys(FLEET) as TrainId[];
@@ -246,4 +248,23 @@ test("routes are laid out sensibly", () => {
     }
     assert.deepEqual(signals, [...signals].sort((a, b) => a - b));
   }
+});
+
+test("the map marker moves steadily from one end of each line to the other", () => {
+  for (const id of routes) {
+    const { stations } = ROUTES[id].data;
+    const [first, last] = [stations[0].stop, stations[stations.length - 1].stop];
+    const direction = Math.sign(mapPoint(id, last)[0] - mapPoint(id, first)[0]);
+    let [x, y] = mapPoint(id, 0);
+    for (let s = 0; s <= ROUTES[id].data.length; s += 10) {
+      const [nx, ny] = mapPoint(id, s);
+      assert.ok((nx - x) * direction >= 0, `${id} goes backwards at ${s}`);
+      assert.ok(Math.hypot(nx - x, ny - y) < 4, `${id} jumps at ${s}`);
+      [x, y] = [nx, ny];
+    }
+  }
+});
+
+test("autopilot services never carry over into the daily challenge", () => {
+  assert.equal(dailyChallenge("2026-12-28").service.auto, false);
 });

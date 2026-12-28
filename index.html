@@ -14,7 +14,7 @@
     <title>kakueki 各駅 – Tokyo train simulator</title>
   </head>
   <body>
-    <canvas id="view" aria-label="View from the train"></canvas>
+    <canvas id="view" aria-label="View of the train. Drag to look around and scroll to zoom."></canvas>
 
     <div id="hud" hidden>
       <header>
@@ -35,6 +35,7 @@
         </nav>
       </header>
 
+      <div id="line" aria-hidden="true"></div>
       <p id="message" role="status"></p>
       <p id="caption" hidden><span lang="ja" id="caption-ja"></span><span id="caption-en"></span></p>
 
@@ -44,6 +45,7 @@
           <p>Limit <b id="limit"></b><span id="limit-next"></span></p>
         </div>
         <ol id="ladder" aria-hidden="true"></ol>
+        <p id="auto"><b>Autopilot <span lang="ja">自動運転</span></b>The train is driving itself.</p>
         <div class="controls">
           <button id="power" type="button">Power <kbd>↑</kbd></button>
           <button id="brake" type="button">Brake <kbd>↓</kbd></button>

@@ -1,0 +1,137 @@
+import { FLEET } from "./fleet.ts";
+import type { Service } from "./service.ts";
+import type { Sim } from "./sim.ts";
+import { ROUTES, type RouteId } from "./track.ts";
+
+export const LINE_COLORS: Record<RouteId, string> = { hoshimi: "#ff7a5c", shiokaze: "#3fc1d1" };
+const CODES: Record<RouteId, string> = { hoshimi: "H", shiokaze: "S" };
+
+/** Corners of each line on the map. A third number marks a station. */
+const PATHS: Record<RouteId, [x: number, y: number, station?: number][]> = {
+  hoshimi: [
+    [80, 110, 0], [185, 110, 1], [295, 110, 2], [312, 110], [382, 180], [405, 180, 3], [505, 180, 4], [605, 180, 5], [705, 180, 6], [720, 180], [770, 230, 7],
+  ],
+  shiokaze: [[770, 306, 0], [724, 352], [600, 352, 1], [420, 352, 2], [150, 352, 3]],
+};
+
+/** Where a train at a distance along the line sits on the map. */
+export function mapPoint(route: RouteId, s: number): [number, number] {
+  const { stations } = ROUTES[route].data;
+  const path = PATHS[route];
+  const at = Math.min(Math.max(s, stations[0].stop), stations[stations.length - 1].stop);
+  const leg = Math.max(stations.findIndex((station) => station.stop >= at), 1);
+  const [from, to] = [leg - 1, leg].map((station) => path.findIndex((p) => p[2] === station));
+  const points = path.slice(from, to + 1);
+  const lengths = points.slice(1).map(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]));
+  const [a, b] = [stations[leg - 1].stop, stations[leg].stop];
+  let left = ((at - a) / (b - a)) * lengths.reduce((sum, l) => sum + l, 0);
+  for (let i = 0; i < lengths.length; i++) {
+    if (left > lengths[i] && i < lengths.length - 1) {
+      left -= lengths[i];
+      continue;
+    }
+    const t = left / lengths[i];
+    return [points[i][0] + (points[i + 1][0] - points[i][0]) * t, points[i][1] + (points[i + 1][1] - points[i][1]) * t];
+  }
+  return [points[0][0], points[0][1]];
+}
+
+const FONT = `font-family="system-ui, 'Yu Gothic UI', 'Hiragino Sans', sans-serif"`;
+
+/** Both lines as a metro map. Give it a journey to mark the stops and the trains. */
+export function metroMap(journey?: { service: Pick<Service, "route" | "train">; sim?: Sim }) {
+  const line = (id: RouteId) => {
+    const { data } = ROUTES[id];
+    const path = PATHS[id];
+    const color = LINE_COLORS[id];
+    const served = journey?.service.route === id ? FLEET[journey.service.train].stops[id] : undefined;
+    const faded = journey && !served;
+    const stations = path.filter((p) => p[2] !== undefined).map(([x, y, index]) => {
+      const { name, kanji } = data.stations[index!];
+      const skipped = served && !served.includes(index!);
+      const beside = x === 770;
+      const [tx, ty, anchor] = beside ? [x + 20, y - 2, "start"] : [x, y - 36, "middle"];
+      return `<circle cx="${x}" cy="${y}" r="${skipped ? 5 : 9}" fill="${skipped ? color : "#fff"}" stroke="${skipped ? "#141a27" : color}" stroke-width="${skipped ? 2 : 5}"/>
+        <text x="${tx}" y="${ty}" text-anchor="${anchor}" font-size="14" font-weight="700" fill="#f8f4ec"${skipped ? ' opacity="0.6"' : ""}>${name}</text>
+        <text x="${tx}" y="${ty + 16}" text-anchor="${anchor}" font-size="13" fill="#c3c8d2"${skipped ? ' opacity="0.6"' : ""}>${kanji} ${CODES[id]}${String(index! + 1).padStart(2, "0")}</text>`;
+    }).join("");
+    const [bx, by] = id === "hoshimi" ? [80, 176] : [80, 250];
+    return `<g${faded ? ' opacity="0.45"' : ""}>
+      <polyline points="${path.map(([x, y]) => `${x},${y}`).join(" ")}" fill="none" stroke="${color}" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+      ${stations}
+      <rect x="${bx - 40}" y="${by - 4}" width="26" height="26" rx="6" fill="${color}"/>
+      <text x="${bx - 27}" y="${by + 15}" text-anchor="middle" font-size="16" font-weight="800" fill="#141a27">${CODES[id]}</text>
+      <text x="${bx - 6}" y="${by + 8}" font-size="15" font-weight="700" fill="${color}">${data.name}</text>
+      <text x="${bx - 6}" y="${by + 25}" font-size="13" fill="#c3c8d2">${data.kanji}</text></g>`;
+  };
+  const sim = journey?.sim;
+  const train = (s: number, own: boolean) => {
+    const [x, y] = mapPoint(sim!.service.route, s);
+    return own
+      ? `<g transform="translate(${x} ${y})"><circle r="17" fill="#ffd23e" opacity="0.35"/><circle r="10" fill="#ffd23e" stroke="#141a27" stroke-width="3"/>
+        <text y="38" text-anchor="middle" font-size="14" font-weight="700" fill="#ffd23e">You are here</text></g>`
+      : `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" rx="3" fill="#cfd6e2" stroke="#141a27" stroke-width="2"/>`;
+  };
+  const others = sim ? [sim.leader, sim.opposing].flatMap((t) => (t && !t.gone ? [train(t.position, false)] : [])).join("") : "";
+  const label = sim ? "Map of both lines showing where your train is" : "Map of the Hoshimi Line and the Shiokaze Line, which meet at Shin-Hoshimi and Shiomi";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" role="img" aria-label="${label}" ${FONT}>
+    <rect width="900" height="440" rx="12" fill="#141a27"/>
+    <path d="M0 402 Q60 388 130 398 T300 396 T480 398 T660 396 T800 380 T900 350 V428 Q900 440 888 440 H12 Q0 440 0 428Z" fill="#1d4a66"/>
+    <path d="M240 0 V230 Q240 262 252 290 T268 400" fill="none" stroke="#1d4a66" stroke-width="20"/>
+    <path d="M555 0 V214 Q555 252 516 258 L300 284 Q272 288 262 304" fill="none" stroke="#1d4a66" stroke-width="13"/>
+    <text x="450" y="424" text-anchor="middle" font-size="13" fill="#9cc6da" letter-spacing="3">Pacific 太平洋</text>
+    <path d="M770 230 V306" stroke="#f8f4ec" stroke-width="5" stroke-dasharray="2 9" stroke-linecap="round"/>
+    <text x="790" y="266" font-size="12" fill="#c3c8d2">Change here</text><text x="790" y="281" font-size="12" fill="#c3c8d2">のりかえ</text>
+    <path d="M94 392 l4 -26 h8 l4 26z M96 364 h12 v-7 h-12z" fill="#f8f4ec"/>
+    ${line("hoshimi")}${line("shiokaze")}${others}${sim ? train(sim.position, true) : ""}</svg>`;
+}
+
+/** The strip along the top of the display, like the one above the doors of a real train. */
+export class LineStrip {
+  private root: HTMLElement;
+  private own!: HTMLElement;
+  private other!: HTMLElement;
+  private done!: HTMLElement;
+  private marks: [index: number, element: HTMLElement][] = [];
+  private state = "";
+
+  constructor(root: HTMLElement) {
+    this.root = root;
+  }
+
+  private share({ route, stops }: Sim, s: number) {
+    const { stations } = route.data;
+    const [from, to] = [stations[stops[0]].stop, stations[stops[stops.length - 1]].stop];
+    return (s - from) / (to - from);
+  }
+
+  build(sim: Sim) {
+    const { data } = sim.route;
+    const end = sim.stops[sim.stops.length - 1];
+    this.root.style.setProperty("--route", LINE_COLORS[data.id]);
+    this.root.innerHTML = `<div class="rail"><i class="done"></i><i class="other"></i>${data.stations.slice(0, end + 1).map((station, i) =>
+      `<span class="stop${sim.stops.includes(i) ? "" : " skipped"}" style="left:${this.share(sim, station.stop) * 100}%"><b>${station.name}</b></span>`).join("")}<i class="own"></i></div>`;
+    const find = (name: string) => this.root.querySelector<HTMLElement>(name)!;
+    [this.own, this.other, this.done] = [find(".own"), find(".other"), find(".done")];
+    this.marks = [...this.root.querySelectorAll<HTMLElement>(".stop")].map((element, i) => [i, element]);
+    this.state = "";
+    this.update(sim);
+  }
+
+  update(sim: Sim) {
+    const own = Math.min(Math.max(this.share(sim, sim.position), 0), 1);
+    const percent = `${(own * 100).toFixed(2)}%`;
+    if (this.own.style.left !== percent) this.own.style.left = this.done.style.width = percent;
+    const train = sim.leader ?? sim.opposing;
+    const other = train && !train.gone ? this.share(sim, train.position) : -1;
+    this.other.hidden = other < 0 || other > 1;
+    this.other.style.left = `${(other * 100).toFixed(2)}%`;
+    const state = `${sim.current}-${sim.target}`;
+    if (state === this.state) return;
+    this.state = state;
+    for (const [i, element] of this.marks) {
+      element.classList.toggle("upcoming", i === sim.target);
+      element.classList.toggle("passed", i <= sim.current);
+    }
+  }
+}

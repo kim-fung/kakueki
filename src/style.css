@@ -13,7 +13,8 @@
 * { box-sizing: border-box; }
 body { margin: 0; height: 100dvh; overflow: hidden; }
 [hidden] { display: none !important; }
-#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#view.dragging { cursor: grabbing; }
 
 button {
   font: inherit;
@@ -63,6 +64,25 @@ header, footer {
 #signal-dot.red { background: #ff5a47; }
 nav { margin-left: auto; display: flex; gap: 8px; }
 
+/* Line strip: every station on the way, with the train moving along it */
+#line { --route: #ff7a5c; margin-top: 8px; padding: 10px 62px 24px; background: var(--panel); border-radius: 12px; }
+#line .rail { position: relative; height: 6px; border-radius: 3px; background: var(--route); }
+#line i { position: absolute; top: 50%; }
+#line .done { top: 0; left: 0; height: 100%; border-radius: 3px; background: rgb(20 25 38 / 0.6); }
+#line .own { width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: var(--warn); border: 3px solid #141a27; box-shadow: 0 0 0 2px var(--warn); }
+#line .other { width: 10px; height: 10px; margin: -5px; border-radius: 3px; background: #cfd6e2; border: 2px solid #141a27; }
+#line .stop { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #fff; border: 3px solid var(--route); }
+#line .stop.passed { border-color: #7c8394; background: #aab0bd; }
+#line .stop.skipped { width: 6px; height: 6px; margin: -3px; border: 0; background: #141a27; }
+#line .stop b { position: absolute; top: 13px; left: 50%; transform: translateX(-50%); font-size: 0.72rem; font-weight: 500; line-height: 1.2; white-space: nowrap; color: var(--muted); }
+#line .stop.skipped b { top: 10px; opacity: 0.6; }
+#line .stop.upcoming b { color: var(--warn); font-weight: 700; }
+
+#auto { display: none; margin: 0; color: var(--muted); font-size: 0.9rem; }
+#auto b { display: block; color: #8ed0ff; font-size: 1rem; }
+.automatic #auto { display: block; }
+.automatic .controls { display: none; }
+
 #message {
   align-self: center;
   margin: 16px 0 0;
@@ -78,7 +98,7 @@ nav { margin-left: auto; display: flex; gap: 8px; }
 
 #caption {
   align-self: center;
-  margin: auto 0 12px;
+  margin: 10px 0 0;
   padding: 8px 16px;
   max-width: min(90%, 640px);
   background: var(--panel);
@@ -90,14 +110,14 @@ nav { margin-left: auto; display: flex; gap: 8px; }
 
 /* Relax mode keeps only the station name and a few buttons, which fade when nobody needs them */
 .relaxing footer, .relaxing #message, .relaxing .stat { display: none; }
-.relaxing header { transition: opacity 0.6s; }
-.relaxing.idle header:not(:focus-within) { opacity: 0; }
-.relaxing.idle { cursor: none; }
+.relaxing #caption { margin: auto 0 12px; }
+.relaxing header, .relaxing #line { transition: opacity 0.6s; }
+.relaxing.idle header:not(:focus-within), .relaxing.idle header:not(:focus-within) + #line { opacity: 0; }
+.relaxing.idle #view { cursor: none; }
 #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.9s; }
 #fade.on { opacity: 1; }
 
 footer { justify-content: space-between; margin-top: auto; }
-#caption:not([hidden]) + footer { margin-top: 0; }
 .speed { min-width: 170px; }
 .speed div { display: flex; align-items: baseline; gap: 6px; }
 .speed div b { font-size: 3rem; line-height: 1; min-width: 2ch; text-align: right; }
@@ -129,6 +149,7 @@ footer { justify-content: space-between; margin-top: auto; }
   position: fixed;
   inset: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: safe center;
   padding: 16px;
   overflow: auto;
@@ -163,6 +184,12 @@ footer { justify-content: space-between; margin-top: auto; }
 .copy { width: 100%; margin: 0 0 16px; padding: 10px; font: inherit; color: var(--ink); background: #0e131f; border: 1px solid var(--line); border-radius: 8px; resize: none; }
 .card fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border: 0; padding: 0; margin: 0 0 14px; }
 .card fieldset.of-1 { grid-template-columns: 1fr; }
+.card fieldset.of-3 { grid-template-columns: repeat(3, 1fr); }
+.setup .of-3 label .ja { display: block; }
+.card:has(.map) { width: min(960px, 100%); }
+.map { margin: 0 0 16px; overflow-x: auto; border-radius: 12px; }
+.map:focus-visible { outline: 3px solid var(--warn); outline-offset: 2px; }
+.map svg { display: block; width: 100%; min-width: 680px; }
 .setup { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
 .setup fieldset:nth-child(-n + 2) { grid-column: 1 / -1; }
 .setup fieldset:nth-child(2) { grid-template-columns: repeat(4, 1fr); }
@@ -201,6 +228,12 @@ footer { justify-content: space-between; margin-top: auto; }
   .setup label > span { padding: 7px 9px; }
 }
 
+@media (max-width: 760px) {
+  /* Only the next stop is named where there is no room for all of them */
+  #line { padding: 9px 44px 22px; }
+  #line .stop:not(.upcoming) b { display: none; }
+}
+
 @media (max-width: 560px) {
   header { padding: 8px 12px; }
   .next { width: 100%; display: flex; gap: 8px; align-items: baseline; }
@@ -214,7 +247,6 @@ footer { justify-content: space-between; margin-top: auto; }
   footer { gap: 12px; padding: 10px; }
   .speed { min-width: 104px; }
   .speed div b { font-size: 2.3rem; }
-  #caption { max-width: calc(100% - 72px); align-self: flex-start; }
   .controls { flex: 1; grid-template-columns: 1fr 1fr; }
   .controls button { padding: 0 6px; font-size: 0.9rem; }
   .card { padding: 20px; }
@@ -222,7 +254,7 @@ footer { justify-content: space-between; margin-top: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .relaxing header, #fade { transition: none; }
+  .relaxing header, .relaxing #line, #fade { transition: none; }
 }
 
 @media (max-height: 500px) {
@@ -232,8 +264,10 @@ footer { justify-content: space-between; margin-top: auto; }
   .next strong { font-size: 0.95rem; }
   nav { gap: 6px; }
   nav button { padding: 0 9px; font-size: 0.85rem; }
+  #line { margin-top: 5px; padding: 7px 44px; }
+  #line .stop b { display: none; }
   #message { margin-top: 6px; padding: 6px 12px; }
-  #caption { margin-bottom: 6px; padding: 4px 12px; font-size: 0.85rem; }
+  #caption { margin-top: 5px; padding: 4px 12px; font-size: 0.85rem; }
   .speed div b { font-size: 2rem; }
   #ladder { flex-direction: row; position: static; background: none; padding: 0; }
   #ladder li { width: 24px; }

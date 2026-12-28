@@ -2,8 +2,18 @@ import * as THREE from "three";
 import type { Sim } from "./sim.ts";
 import type { Route, Span } from "./track.ts";
 
-export const VIEWS = ["cab", "chase", "front", "side", "trackside", "window", "aerial"] as const;
-export type View = (typeof VIEWS)[number];
+/** Every view, in the order the camera button steps through them. */
+export const VIEW_NAMES = {
+  cab: "Driver's seat", cabin: "Behind the driver", window: "Right window", "window-left": "Left window", front: "Front", side: "Side",
+  chase: "Behind the train", roof: "Roof", wheels: "Wheels", trackside: "Trackside", platform: "Platform", aerial: "From above", orbit: "Free camera",
+};
+export type View = keyof typeof VIEW_NAMES;
+export const VIEWS = Object.keys(VIEW_NAMES) as View[];
+/** Views from the driver's cab, where the front car itself is hidden. */
+export const inCab = (view: View) => view === "cab" || view === "cabin";
+
+const MAX_ZOOM = 2.8;
+const UP = new THREE.Vector3(0, 1, 0);
 
 const eye = new THREE.Vector3();
 const target = new THREE.Vector3();
@@ -31,6 +41,11 @@ export class CameraRig {
   readonly frame = new THREE.Group();
   private camera: THREE.PerspectiveCamera;
   private spot = { s: NaN, lateral: 0, y: 0 };
+  /** Where the player has turned to, on top of the view itself. Positive yaw is left. */
+  private look = { yaw: 0, pitch: 0, zoom: 1 };
+  private aim = { yaw: 0, pitch: 0, zoom: 1 };
+  /** Field of view before any zooming in. */
+  fov = 60;
 
   constructor(camera: THREE.PerspectiveCamera) {
     this.camera = camera;
@@ -42,9 +57,9 @@ export class CameraRig {
       this.frame.add(mesh);
     };
     for (const [z, grow, material] of [[-0.62, 0, trim], [-0.63, 0.018, seal]] as const) {
-      bar(0, 0.72 - grow, 4, 0.6, z, material);
-      bar(0, -0.66 + grow, 4, 0.6, z, material);
-      for (const x of [-1.08, 1.08]) bar(x - Math.sign(x) * grow, 0, 0.5, 2, z, material);
+      bar(0, 2.42 - grow, 12, 4, z, material);
+      bar(0, -2.36 + grow, 12, 4, z, material);
+      for (const x of [-2.83, 2.83]) bar(x - Math.sign(x) * grow, 0, 4, 2, z, material);
     }
     bar(0, -0.335, 4, 0.03, -0.6, new THREE.MeshBasicMaterial({ color: 0x5a4a38, fog: false }));
     this.frame.visible = false;
@@ -55,7 +70,55 @@ export class CameraRig {
     this.spot.s = NaN;
   }
 
-  update(view: View, sim: Sim, sway: number) {
+  /** Turns the view, in radians. */
+  turn(yaw: number, pitch: number) {
+    this.aim.yaw += yaw / this.aim.zoom;
+    this.aim.pitch += pitch / this.aim.zoom;
+  }
+
+  /** Leans in or out, where 1 leaves things as they are. */
+  zoom(factor: number) {
+    this.aim.zoom = THREE.MathUtils.clamp(this.aim.zoom * factor, 1, MAX_ZOOM);
+  }
+
+  /** Faces the usual way again, smoothly or at once. */
+  recentre(now = false) {
+    // Unwind the short way round
+    this.look.yaw = THREE.MathUtils.euclideanModulo(this.look.yaw + Math.PI, Math.PI * 2) - Math.PI;
+    this.aim = { yaw: 0, pitch: 0, zoom: 1 };
+    if (now) this.look = { ...this.aim };
+  }
+
+  private applyLook(view: View, dt: number) {
+    const { aim, look, camera, frame } = this;
+    const { clamp } = THREE.MathUtils;
+    if (view.startsWith("window")) aim.yaw = clamp(aim.yaw, -0.6, 0.6);
+    aim.pitch = clamp(aim.pitch, view === "orbit" ? -0.38 : view.startsWith("window") ? -0.3 : -1, view.startsWith("window") ? 0.3 : 0.9);
+    const ease = 1 - Math.exp(-dt * 16);
+    for (const key of ["yaw", "pitch", "zoom"] as const) look[key] += (aim[key] - look[key]) * ease;
+    const fov = view === "orbit" ? this.fov : THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.fov / 2)) / look.zoom));
+    if (Math.abs(fov - camera.fov) > 0.01) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    if (frame.visible) {
+      frame.position.copy(camera.position);
+      frame.quaternion.copy(camera.quaternion);
+      // Fit the opening to the shape of the screen
+      const half = Math.tan(THREE.MathUtils.degToRad(this.fov / 2)) * 0.62;
+      frame.scale.set((half * camera.aspect) / 0.95, half / 0.42, 1);
+    }
+    if (view === "orbit") return;
+    if (inCab(view)) {
+      // The driver's head moves as well as turns
+      camera.translateX(-Math.sin(clamp(look.yaw, -1.5, 1.5)) * 0.2);
+      camera.translateZ(clamp(look.pitch, -0.7, 0) * 0.22);
+    }
+    camera.rotateOnWorldAxis(UP, look.yaw);
+    camera.rotateX(look.pitch);
+  }
+
+  update(view: View, sim: Sim, sway: number, dt: number) {
     const { route, position: front } = sim;
     const { length } = sim.train;
     const { camera, frame } = this;
@@ -63,13 +126,19 @@ export class CameraRig {
       const p = route.offsetAt(s, lateral);
       point.set(p.x, y, p.z);
     };
-    frame.visible = view === "window";
+    frame.visible = view.startsWith("window");
+    const underground = closeness(front - length / 2, route.data.tunnels) > 0.4;
+    if (view === "platform" && !this.platformStop(sim)) view = "trackside";
+    if (view === "orbit" && underground) view = "front";
     // Bring outside cameras in close wherever a tunnel or truss is in the way
     const near = (s: number) => closeness(s, [...route.data.tunnels, ...route.data.bridges]);
 
     if (view === "cab") {
       set(eye, front - 1, -0.35 + Math.sin(front * 0.21) * sway, 2.6 + Math.sin(front * 0.5) * sway);
-      set(target, front + 29, -0.35, 1.7);
+      set(target, front + 29, -0.35, 0.75);
+    } else if (view === "cabin") {
+      set(eye, front - 1.74, 0.62 + Math.sin(front * 0.21) * sway, 2.86 + Math.sin(front * 0.5) * sway);
+      set(target, front + 1.5, -0.42, 2.2);
     } else if (view === "chase") {
       const back = front - length - 22;
       const low = near(back);
@@ -85,10 +154,32 @@ export class CameraRig {
       const low = near(s);
       set(eye, s, 7.4 - low * 3, 4.4 - low * 1.2);
       set(target, front - 32, 0.2, 1.9);
-    } else if (view === "window") {
+    } else if (view === "window" || view === "window-left") {
+      const side = view === "window" ? 1 : -1;
       const s = front - length * 0.6;
-      set(eye, s, 1.42, 2.62 + Math.sin(front * 0.5) * sway);
-      set(target, s + 9, 14, 2.3);
+      set(eye, s, side * 1.42, 2.62 + Math.sin(front * 0.5) * sway);
+      set(target, s + 9, side * 14, 2.3);
+    } else if (view === "roof") {
+      set(eye, front - 13, 1.05, 4.72 + Math.sin(front * 0.5) * sway);
+      set(target, front + 24, 0.1, 3);
+    } else if (view === "wheels") {
+      set(eye, front - 8.2, 1.98, 0.62 + Math.sin(front * 0.9) * sway);
+      set(target, front + 4, 1.05, 0.5);
+    } else if (view === "platform") {
+      const stop = this.platformStop(sim)!;
+      set(eye, stop + 4.5, -3.5, 2.85);
+      set(target, Math.min(Math.max(front - 4, stop - 90), stop + 60), front > stop + 4 ? 1 : -0.4, 2.2);
+    } else if (view === "orbit") {
+      const { heading } = route.trackAt(front - length * 0.45);
+      set(target, front - length * 0.45, 0, 2);
+      const angle = heading + 0.75 - this.look.yaw;
+      const lift = 0.42 - this.look.pitch;
+      const reach = 48 / this.look.zoom;
+      const flat = Math.cos(lift) * reach;
+      let aside = Math.sin(angle - heading) * flat;
+      // Keep between the buildings in town
+      if (route.data.otherTrack && route.sceneryAt(front) !== "wild") aside = THREE.MathUtils.clamp(aside, -12, route.data.otherTrack + 11);
+      set(eye, front - length * 0.45 + Math.cos(angle - heading) * flat, aside, Math.max(2 + Math.sin(lift) * reach, 1.2));
     } else if (view === "aerial") {
       const s = front - 20;
       // Climb to clear the top of a hill
@@ -105,13 +196,16 @@ export class CameraRig {
     }
     camera.position.copy(eye);
     camera.lookAt(target);
-    if (frame.visible) {
-      frame.position.copy(camera.position);
-      frame.quaternion.copy(camera.quaternion);
-      // Fit the opening to the shape of the screen
-      const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.62;
-      frame.scale.set((half * camera.aspect) / 0.95, half / 0.42, 1);
-    }
+    this.applyLook(view, dt);
+  }
+
+  /** Stopping point of the platform worth watching, if the train is near one. */
+  platformStop({ route, current, target: next, position: front, train }: Sim): number | undefined {
+    const { stations } = route.data;
+    const leaving = stations[current].stop;
+    if (front - leaving < train.length + 25) return leaving;
+    if (next === undefined) return undefined;
+    return stations[next].stop - front < 420 ? stations[next].stop : undefined;
   }
 
   /** Whether there is room to stand beside the track just ahead of the train. */

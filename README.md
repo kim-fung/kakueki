@@ -19,6 +19,12 @@ kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュ�
 |---|---|
 | ![The Shiokaze Line running beside the sea at sunset](public/coast.jpg) | ![The night train passing through the city](public/night-train.jpg) |
 
+![Inside the driver's cab, with the driver at the controls and the sea outside](public/cab.jpg)
+
+## Metro map 路線図
+
+![Map of the Hoshimi Line and the Shiokaze Line, which meet at Shin-Hoshimi and Shiomi](public/metro-map.svg)
+
 ## Where the name comes from 名前の由来
 
 **kakueki** (各駅, "kah-koo-eh-kee") means "each station". It is short for **kakueki teisha** (各駅停車), the words shown on Japanese trains that stop everywhere along the line:
@@ -64,10 +70,13 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 ## Features 特徴
 
 - **Two lines 路線:** the Hoshimi Line (星見線) crosses the city, with eight stations, two river bridges, a tunnel and a quiet suburb. The Shiokaze Line (潮風線) is a single track along the sea, with a fishing harbour, a shrine gate in the water, two cliff tunnels and a lighthouse at the end.
-- **Relax mode 車窓の旅:** the train drives itself while the camera moves between seven views and quiet music plays. At the last stop it carries on along the other line.
+- **A working cab 運転台:** drag to look around, and scroll to lean in to the instruments. The speedometer, ATS panel, brake pressures and train information screen all follow what the train is doing. Older trains have dials and a paper timetable instead.
+- **Metro map 路線図:** see both lines on the start screen, and pause to find your train on the map. A strip along the top shows your progress while you drive.
+- **Autopilot 自動運転:** stay in the cab, with every display on, while the train drives itself.
+- **Relax mode 車窓の旅:** the train drives itself while the camera moves between views and quiet music plays. At the last stop it carries on along the other line.
 - **Working signals 信号:** a train runs ahead of you, and on the single line you wait at Isonoki for one coming the other way. Slow to 45 km/h after a yellow signal and stop before a red one, or lose 50 points.
 - **Four trains 車両:** the all-stops local (各駅停車), the express (急行) that skips stations, a vintage two-car set (旧型電車) with slow brakes, and a heavy night train (寝台特急) pulled by an engine. Each drives and sounds different.
-- **Two driving styles 運転モード:** Guided (ガイド付き) shows how hard to brake. Expert (本格) hides the hints and tightens the timetable and stopping distance.
+- **Driving styles 運転モード:** Guided (ガイド付き) shows how hard to brake. Expert (本格) hides the hints and tightens the timetable and stopping distance.
 - **Time and weather 時間と天気:** start at sunrise (朝焼け), in daylight (昼), at sunset (夕暮れ) or at night (夜), in clear weather, rain, snow or fog. The sky changes as you drive, so a sunset journey ends under the stars.
 - **A city that is busy 街のにぎわい:** passengers get on and off, people cross town under umbrellas, and Hotarugaoka holds a summer festival (夏祭り) with lanterns, food stalls and fireworks on clear evenings.
 - **Japanese announcements 車内放送:** spoken in Japanese, with captions in Japanese and English.
@@ -90,7 +99,11 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 | N | Neutral |
 | X | Emergency brake |
 | D | Doors |
-| C | Camera: cab, behind, front, side, trackside, passenger window or above |
+| C / Shift + C | Next or previous camera, out of 13 |
+| 1 to 9 | Jump straight to one of the first nine cameras |
+| Drag / Q, E | Look around |
+| Scroll | Zoom in or out |
+| R / double-click | Look straight ahead again |
 | H | Horn |
 | B | Music on or off, in relax mode |
 | M | Mute |
@@ -122,12 +135,13 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite.
 - `src/track.ts`: route, stations, curves, signals and speed limits
 - `src/sim.ts`: train handling, doors, timetable and scoring
 - `src/service.ts` and `src/fleet.ts`: what can be driven, and how other trains behave
-- `src/autopilot.ts`: drives the train by itself, for relax mode and the tests
+- `src/autopilot.ts`: drives the train by itself, for autopilot, relax mode and the tests
 - `src/world.ts`: puts a line together from `railway.ts` (track, signals, stations), `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `coast.ts` (the sea and shore) and `life.ts` (people, the festival)
 - `src/site.ts`, `src/layout.ts` and `src/kit.ts`: placing objects beside the track, and shared materials
 - `src/models.ts` and `src/textures.ts`: shapes and surfaces
 - `src/atmosphere.ts`: sky, sunlight, weather and graphics quality
-- `src/train.ts`: how the trains and their cabs look
+- `src/train.ts` and `src/cab.ts`: how the trains look, and the driver's cab with its instruments
+- `src/map.ts`: the metro map and the line strip
 - `src/audio.ts`, `src/music.ts` and `src/announcer.ts`: sounds, music and announcements
 - `src/camera.ts` and `src/director.ts`: camera views, and which one relax mode picks
 - `src/main.ts`: menus, controls and display

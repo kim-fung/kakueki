@@ -3,16 +3,18 @@ import "./style.css";
 import { Announcer, createAnnouncements, type Announcement } from "./announcer.ts";
 import { Atmosphere, QUALITIES, type Quality } from "./atmosphere.ts";
 import { TrainAudio } from "./audio.ts";
-import { CameraRig, VIEWS, type View } from "./camera.ts";
+import { Cab } from "./cab.ts";
+import { CameraRig, VIEWS, VIEW_NAMES, inCab, type View } from "./camera.ts";
 import { Autopilot } from "./autopilot.ts";
 import { Director } from "./director.ts";
 import { FLEET, type TrainId } from "./fleet.ts";
+import { LineStrip, mapPoint, metroMap } from "./map.ts";
 import {
   DEFAULT_SERVICE, TIMES, WEATHERS, createPlan, dailyChallenge, dayKey, servedStations, type Incident, type Service, type Time, type Weather,
 } from "./service.ts";
 import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, tripTime, type SimEvent } from "./sim.ts";
 import { ROUTES, type RouteId } from "./track.ts";
-import { Cab, Train } from "./train.ts";
+import { Train } from "./train.ts";
 import { createWorld, setConditions, type World } from "./world.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -57,6 +59,7 @@ let challenge: string | undefined;
 /** The journey being watched in relax mode, where the train drives itself. */
 let relaxing: Service | undefined;
 let pilot = new Autopilot();
+const selfDriving = () => relaxing !== undefined || sim.service.auto;
 const director = new Director();
 let musicOn = load("music") !== "off";
 /** Seconds until the next relax journey begins, once the last stop is reached. */
@@ -130,7 +133,7 @@ function assignTrains() {
   // On the single line the train coming the other way has to fit the passing loop
   const passing: TrainId[] = sim.opposing ? ["local", "express"] : ["local", "express", "local", "vintage", "sleeper"];
   oncoming = swapTrain("oncoming", passing[seed % passing.length], oncoming);
-  cab.setTrain(id, sim.train.kanji);
+  cab.setTrain(id);
   audio.setTrain(id);
 }
 let oncomingPosition = 900;
@@ -146,7 +149,7 @@ assignTrains();
 
 function resize() {
   camera.aspect = innerWidth / innerHeight;
-  camera.fov = innerWidth < innerHeight ? 75 : 60;
+  rig.fov = camera.fov = innerWidth < innerHeight ? 75 : 60;
   camera.updateProjectionMatrix();
   atmosphere.resize();
 }
@@ -175,6 +178,7 @@ addEventListener("resize", resize);
 resize();
 
 // HUD
+const strip = new LineStrip($("line"));
 const ladder = $("ladder");
 const rungs = new Map<number, HTMLLIElement>();
 for (let n = MIN_NOTCH; n <= MAX_NOTCH; n++) {
@@ -230,6 +234,10 @@ const aspectNames = { green: "Green", yellow: "Yellow", red: "Red" };
 function currentAdvice(hint: number): [text: string, warn: boolean] {
   const signal = sim.nextSignal;
   const redAhead = signal?.aspect === "red" && signal.distance < 220 && signal.distance < sim.distanceToStop;
+  if (sim.service.auto) {
+    if (sim.doorsOpen) return [sim.target === undefined ? "Last stop." : sim.boarded ? "Closing the doors." : "Passengers boarding…", false];
+    return [redAhead && sim.velocity < 6 ? "Waiting for the signal ahead to clear." : "", false];
+  }
   if (sim.doorsOpen && sim.target === undefined) return ["Last stop. Well driven.", false];
   if (sim.doorsOpen) return [sim.boarded ? "Everyone is aboard. Close the doors." : "Passengers boarding…", false];
   if (sim.canOpenDoors) return ["Open the doors.", false];
@@ -264,7 +272,8 @@ function updateHud() {
   setText("limit-next", next && next.kmh !== limit && next.distance < 300 ? `, then ${next.kmh} in ${Math.ceil(next.distance / 10) * 10} m` : "");
   document.querySelector(".speed")!.classList.toggle("over", sim.kmh > limit + 3);
 
-  const hint = sim.expert ? 0 : sim.suggestedBrake();
+  strip.update(sim);
+  const hint = sim.expert || sim.service.auto ? 0 : sim.suggestedBrake();
   for (const [n, li] of rungs) {
     li.className = n === sim.notch ? `on ${n > 0 ? "power" : n < 0 ? "braking" : ""}` : "";
     if (hint > 0 && n === -hint) li.classList.add("hint");
@@ -284,7 +293,7 @@ function onEvent(event: SimEvent) {
       const { error, total } = event.result;
       const metres = Math.abs(error).toFixed(1);
       const stop = Math.abs(error) < 0.3 ? "Perfect stop!" : `${metres} m ${error > 0 ? "past" : "short of"} the marker.`;
-      say(`${stop} ${total} points out of 100.`, false, 5);
+      say(sim.service.auto ? `Arrived at ${event.result.station}.` : `${stop} ${total} points out of 100.`, false, 5);
       audio.chime(Math.abs(error) < 0.3 ? [784, 988, 1175] : [784, 659]);
       announceStation(announce.arrived(event.station));
       world.alight(event.station, sim.train.doors);
@@ -294,7 +303,7 @@ function onEvent(event: SimEvent) {
       audio.chime([523, 659, 784, 1047]);
       break;
     case "doors-closed":
-      say("Doors closed. Add power to set off.");
+      say(sim.service.auto ? "Doors closed." : "Doors closed. Add power to set off.");
       audio.chime([659, 784]);
       announceStation(announce.doorsClosing(sim.current));
       break;
@@ -374,7 +383,10 @@ function choose(name: string, value: string) {
     assignTrains();
     applyConditions();
   }
-  if (name === "style") service.expert = value === "expert";
+  if (name === "style") {
+    service.expert = value === "expert";
+    service.auto = value === "auto";
+  }
   if (name === "time") service.time = value as Time;
   if (name === "weather") service.weather = value as Weather;
   if (name === "time" || name === "weather") {
@@ -421,9 +433,10 @@ function showMenu() {
       : [["short", `Short ${ja("短区間")}`, short.text], ["full", `Full line ${ja("全区間")}`, full.text]],
     service.short && short.count !== full.count ? "short" : "full")}
     ${choice("style", `Driving style ${ja("運転モード")}`, [
-      ["relaxed", `Guided ${ja("ガイド付き")}`, "Shows how hard to brake"],
-      ["expert", `Expert ${ja("本格")}`, "No hints, stricter scoring"],
-    ], service.expert ? "expert" : "relaxed")}
+      ["relaxed", `Guided ${ja("ガイド付き")}`, "Brake hints"],
+      ["expert", `Expert ${ja("本格")}`, "No hints, stricter"],
+      ["auto", `Autopilot ${ja("自動運転")}`, "Drives itself"],
+    ], service.auto ? "auto" : service.expert ? "expert" : "relaxed")}
     ${choice("time", `Time ${ja("時間")}`, [
       ["sunrise", `Sunrise ${ja("朝焼け")}`], ["day", `Day ${ja("昼")}`], ["sunset", `Sunset ${ja("夕暮れ")}`], ["night", `Night ${ja("夜")}`],
     ], service.time)}
@@ -436,14 +449,16 @@ function showMenu() {
       <li>Close the doors with <b>D</b> once everyone is aboard.</li>
       <li>Press <b>↑</b> for power and <b>↓</b> to ease off, then brake.</li>
       <li>Slow to 45 at a yellow signal and stop before a red one.</li>
+      <li>Drag to look around, scroll to lean in, and press <b>C</b> to change the view.</li>
       <li>Stop just before the yellow <b>3</b> marker, with the distance near 0, and open the doors.</li>
     </ol></details>
     <div class="actions"><button class="primary" id="start" type="button">Start driving ${ja("出発進行")}</button>
+    <button id="map" type="button">Metro map ${ja("路線図")}</button>
     <button id="quality" type="button">${qualityLabel()}</button></div>`);
   const showBest = () => {
     const best = load(bestKey(service));
     const most = endOf(service.short).count * 100;
-    const record = best ? `Your best for this service is ${Number(best)} out of ${most}.` : "You haven't driven this service yet.";
+    const record = service.auto ? "The autopilot drives, so nothing is scored." : best ? `Your best for this service is ${Number(best)} out of ${most}.` : "You haven't driven this service yet.";
     setText("note", `${weatherNote(service)} ${record}`);
   };
   showBest();
@@ -462,14 +477,32 @@ function showMenu() {
     startGame();
   });
   bind("relax", () => {
-    relaxing = { ...service, expert: false, short: false };
+    relaxing = { ...service, expert: false, auto: false, short: false };
     startGame();
   });
   bind("daily", () => {
     challenge = dayKey(new Date());
     startGame();
   });
+  bind("map", showMap);
   bindQuality();
+}
+
+const mapPicture = (svg: string) => `<div class="map" tabindex="0" role="group" aria-label="Metro map">${svg}</div>`;
+
+function showMap() {
+  showPanel(`<h1>Metro map ${ja("路線図")}</h1>
+    <p>Two lines that meet where the city reaches the sea.
+      ${ja("街と海が出会う駅で、二つの路線がつながります。")}</p>
+    ${mapPicture(metroMap())}
+    <div class="actions">${Object.values(ROUTES).map(({ data }) =>
+      `<button data-route="${data.id}" type="button">Choose ${data.name}</button>`).join("")}
+    <button class="primary" id="back" type="button">Back</button></div>`);
+  panel.querySelectorAll<HTMLButtonElement>("[data-route]").forEach((button) => button.addEventListener("click", () => {
+    choose("route", button.dataset.route!);
+    showMenu();
+  }));
+  bind("back", showMenu);
 }
 
 function describe({ route, train, time, weather, short }: Service) {
@@ -488,10 +521,14 @@ function dailyCard() {
 
 function showPause() {
   showPanel(`<h1>Paused ${ja("一時停止")}</h1>
+    ${mapPicture(metroMap({ service: sim.service, sim }))}
     <div class="actions"><button class="primary" id="resume" type="button">Resume</button>
     <button id="restart" type="button">Restart</button>
     <button id="menu" type="button">Change service</button>
     <button id="quality" type="button">${qualityLabel()}</button></div>`);
+  // On a narrow screen, scroll the map to the train
+  const map = panel.querySelector<HTMLElement>(".map")!;
+  map.scrollLeft = (mapPoint(sim.service.route, sim.position)[0] / 900) * map.scrollWidth - map.clientWidth / 2;
   bind("resume", resume);
   bind("restart", startGame);
   bind("menu", leaveGame);
@@ -506,7 +543,21 @@ function verdict(share: number, passedRed: boolean): [string, string] {
   return share >= 0.4 ? ["Everyone got home", "無事に到着"] : ["Room for practice", "もう少し練習"];
 }
 
+/** The autopilot isn't scored, so its journeys end with a simple goodbye. */
+function showArrival() {
+  const { stations } = sim.route.data;
+  const [first, last] = [stations[sim.stops[0]], stations[sim.stops[sim.stops.length - 1]]];
+  showPanel(`<h1>You've arrived ${ja("終点に到着")}</h1>
+    <p>The autopilot drove you from ${first.name} to ${last.name}, stopping ${sim.results.length} times. Fancy a turn at the controls?
+      ${ja(`${first.kanji}から${last.kanji}まで、自動運転でお届けしました。`)}</p>
+    <div class="actions"><button class="primary" id="again" type="button">Ride again</button>
+    <button id="menu" type="button">Change service</button></div>`);
+  bind("again", startGame);
+  bind("menu", leaveGame);
+}
+
 function showResults() {
+  if (sim.service.auto) return showArrival();
   const { score, maxScore } = sim;
   const key = bestKey(sim.service, challenge);
   const previous = Number(load(key) ?? 0);
@@ -583,10 +634,13 @@ function resetGame() {
   announce = createAnnouncements(sim);
   sim.route.data.stations.forEach((_, i) => world.setBoarding(i, 0, sim.train.doors));
   rig.reset();
+  rig.recentre(true);
+  strip.build(sim);
   pilot = new Autopilot();
   director.start();
   departing = idle = 0;
   document.body.classList.toggle("relaxing", relaxing !== undefined);
+  document.body.classList.toggle("automatic", sim.service.auto);
   $("music").hidden = !relaxing;
   audio.setMusic(relaxing !== undefined && musicOn);
   // Give the new scene a couple of frames to appear before lifting any fade
@@ -618,7 +672,7 @@ function resume() {
   slowFrames.reset();
   audio.start();
   announcer.resume();
-  if (relaxing) void keepAwake();
+  if (selfDriving()) void keepAwake();
 }
 
 let wakeLock: WakeLockSentinel | undefined;
@@ -670,12 +724,10 @@ const actions = {
   neutral: () => changeNotch(0),
   emergency: () => changeNotch(MIN_NOTCH),
   doors: () => sim.toggleDoors(),
-  camera: () => {
-    const next = VIEWS[(VIEWS.indexOf(relaxing ? director.view : view) + 1) % VIEWS.length];
-    if (relaxing) director.cut(next);
-    else view = next;
-    rig.reset();
-  },
+  camera: () => stepView(1),
+  lookLeft: () => rig.turn(0.35, 0),
+  lookRight: () => rig.turn(-0.35, 0),
+  recentre: () => rig.recentre(),
   music: () => {
     musicOn = !musicOn;
     save("music", musicOn ? "on" : "off");
@@ -692,6 +744,20 @@ const actions = {
   },
 };
 
+function setView(next: View) {
+  if (relaxing) director.cut(next);
+  else {
+    view = next;
+    say(`Camera: ${VIEW_NAMES[next]}`, false, 1.8);
+  }
+  rig.reset();
+  rig.recentre(true);
+}
+
+function stepView(by: number) {
+  setView(VIEWS[(VIEWS.indexOf(relaxing ? director.view : view) + by + VIEWS.length) % VIEWS.length]);
+}
+
 function showMusic() {
   $("music").setAttribute("aria-pressed", String(musicOn));
   $("music").firstChild!.textContent = musicOn ? "Music on " : "Music off ";
@@ -699,8 +765,8 @@ function showMusic() {
 showMusic();
 
 /** The driving controls do nothing while the train drives itself. */
-const RELAX_ACTIONS: (keyof typeof actions)[] = ["camera", "horn", "pause", "mute", "music"];
-const allowed = (action: keyof typeof actions) => (relaxing ? RELAX_ACTIONS.includes(action) : action !== "music");
+const DRIVING: (keyof typeof actions)[] = ["power", "brake", "neutral", "emergency", "doors"];
+const allowed = (action: keyof typeof actions) => (action === "music" ? relaxing !== undefined : !(selfDriving() && DRIVING.includes(action)));
 
 function changeNotch(notch: number) {
   const before = sim.notch;
@@ -711,11 +777,18 @@ function changeNotch(notch: number) {
 const keys: Record<string, keyof typeof actions> = {
   ArrowUp: "power", KeyW: "power", ArrowDown: "brake", KeyS: "brake", KeyN: "neutral",
   KeyX: "emergency", KeyD: "doors", KeyC: "camera", KeyH: "horn", KeyM: "mute", KeyB: "music",
-  KeyP: "pause", Escape: "pause",
+  KeyP: "pause", Escape: "pause", KeyQ: "lookLeft", KeyE: "lookRight", KeyR: "recentre",
 };
 
 addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
+  // Number keys jump straight to one of the first views, and Shift+C goes back one
+  const direct = VIEWS[Number(/^Digit([1-9])$/.exec(event.code)?.[1]) - 1];
+  if (mode === "playing" && !event.repeat && (direct || (event.code === "KeyC" && event.shiftKey))) {
+    if (direct) setView(direct);
+    else stepView(-1);
+    return;
+  }
   const action = keys[event.code];
   if (!action) return;
   if (mode === "paused" && action === "pause" && !event.repeat) {
@@ -724,28 +797,51 @@ addEventListener("keydown", (event) => {
   }
   if (mode !== "playing" || !allowed(action)) return;
   event.preventDefault();
-  if (event.repeat && action !== "power" && action !== "brake") return;
+  if (event.repeat && !["power", "brake", "lookLeft", "lookRight"].includes(action)) return;
   actions[action]();
 });
 
 for (const id of ["power", "brake", "doors", "emergency", "camera", "mute", "music", "pause"] as const) {
   bind(id, () => mode === "playing" && actions[id]());
 }
+
+// Drag to look around, scroll to lean in
+const viewport = $("view");
+let dragged = { x: 0, y: 0 };
+viewport.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  viewport.setPointerCapture(event.pointerId);
+  dragged = { x: event.clientX, y: event.clientY };
+  viewport.classList.add("dragging");
+});
+viewport.addEventListener("pointermove", (event) => {
+  if (!viewport.hasPointerCapture(event.pointerId)) return;
+  rig.turn((event.clientX - dragged.x) * 0.0034, (event.clientY - dragged.y) * 0.0034);
+  dragged = { x: event.clientX, y: event.clientY };
+});
+viewport.addEventListener("lostpointercapture", () => viewport.classList.remove("dragging"));
+viewport.addEventListener("dblclick", () => rig.recentre());
+viewport.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  rig.zoom(Math.exp(-event.deltaY * 0.0012));
+}, { passive: false });
 document.addEventListener("visibilitychange", () => document.hidden && pause());
 
 // Rendering
-function updateCamera() {
+function updateCamera(dt: number) {
   const { route, position: front } = sim;
   const shown = mode === "menu" ? "chase" : relaxing ? director.view : view;
-  const inCab = shown === "cab";
-  train.setLeadingCarVisible(!inCab);
-  cab.root.visible = inCab;
-  if (inCab) {
+  const inside = inCab(shown);
+  train.setLeadingCarVisible(!inside);
+  cab.root.visible = inside;
+  cab.driver.visible = shown === "cabin";
+  if (inside) {
+    cab.update(sim, dt, atmosphere.conditions.night, selfDriving());
     const p = route.trackAt(front - 1);
     cab.root.position.set(p.x, 0, p.z);
     cab.root.rotation.y = -p.heading;
   }
-  rig.update(shown, sim, reducedMotion.matches ? 0 : Math.min(sim.velocity / 14, 1) * 0.008);
+  rig.update(shown, sim, reducedMotion.matches ? 0 : Math.min(sim.velocity / 14, 1) * 0.008, dt);
 }
 
 /** Watches frame times and lowers the graphics if the device can't keep up. */
@@ -792,7 +888,7 @@ function frame(time: number) {
     slowFrames.add(elapsed);
     accumulator += dt;
     while (accumulator >= STEP && mode === "playing") {
-      if (relaxing) pilot.step(sim, STEP);
+      if (selfDriving()) pilot.step(sim, STEP);
       sim.step(STEP);
       accumulator -= STEP;
     }
@@ -824,10 +920,9 @@ function frame(time: number) {
   oncoming.root.visible = !sim.opposing?.gone;
   oncoming.update(route, oncomingPosition, (s) => route.secondTrackAt(s), -1);
   oncoming.setDoors(sim.opposing?.waiting === true);
-  cab.setNotch(sim.notch, dt);
   world.setSignals((signal) => sim.aspect(signal));
   world.setCrossingLights(sim.clock, sim.position);
-  updateCamera();
+  updateCamera(mode === "paused" ? 0 : dt);
   updateConditions();
   atmosphere.update(clock, dt, route, sim.position, sim.velocity);
   atmosphere.render();
@@ -837,5 +932,5 @@ renderer.setAnimationLoop(frame);
 showMenu();
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { game: { get sim() { return sim; }, director, set view(v: View) { view = v; }, get world() { return world; }, renderer, scene: atmosphere.scene } });
+  Object.assign(window, { game: { get sim() { return sim; }, director, rig, metroMap, set view(v: View) { view = v; }, get world() { return world; }, renderer, scene: atmosphere.scene } });
 }

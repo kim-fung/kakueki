@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { seeded } from "./service.ts";
 
-const JP_FONT = '"Yu Gothic", "Hiragino Sans", "Noto Sans JP", sans-serif';
+export const JP_FONT = '"Yu Gothic", "Hiragino Sans", "Noto Sans JP", sans-serif';
 type Ctx = CanvasRenderingContext2D;
 
 function createCanvas(width: number, height: number) {

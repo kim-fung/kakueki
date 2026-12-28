@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { TrainId } from "./fleet.ts";
 import type { Route } from "./track.ts";
-import { carFront, carSide, canvasTexture, type Livery } from "./textures.ts";
+import { carFront, carSide, type Livery } from "./textures.ts";
 import { block, cityMaterial, merge, paint, tube } from "./models.ts";
 
 interface CarPlan {
@@ -21,7 +21,6 @@ interface Look {
   /** Length of a streamlined nose at each end of the train. */
   nose?: number;
   headlamps: [x: number, y: number, r: number][];
-  cab: { shell: number; desk: number; grip: number };
 }
 
 const LOOKS: Record<TrainId, Look> = {
@@ -29,26 +28,22 @@ const LOOKS: Record<TrainId, Look> = {
     livery: { body: "#c4c9cd", stripes: [[8, 20, "#e4573d"], [146, 16, "#e4573d"]], ribs: true, doors: [2.5, 7.5, 12.5, 17.5], windows: "wide", label: "各駅停車", mask: "#0f1318" },
     cars: [{ length: 20, side: "coach" }, { length: 20, side: "coach", pantographs: [-8] }, { length: 20, side: "coach" }],
     roof: 0x9da2a6, metal: 0.55, headlamps: [[-0.93, 1.52, 0], [0.93, 1.52, 0]],
-    cab: { shell: 0x59636b, desk: 0x2b3036, grip: 0xc8412a },
   },
   express: {
     livery: { body: "#f1f0ea", stripes: [[0, 26, "#1d3f7a"], [152, 40, "#1d3f7a"], [196, 7, "#e0a33a"]], doors: [4, 16], windows: "band", label: "急行", mask: "#10161e" },
     cars: [{ length: 20, side: "coach" }, { length: 20, side: "coach", pantographs: [-8, 8] }, { length: 20, side: "coach" }],
     roof: 0x7e8790, metal: 0.2, nose: 2.7, headlamps: [[-0.72, 1.62, 0], [0.72, 1.62, 0]],
-    cab: { shell: 0x3f4a5c, desk: 0x1e2530, grip: 0xe0a33a },
   },
   vintage: {
     livery: { body: "#efe0b8", stripes: [[0, 14, "#5d2a22"], [140, 116, "#5d2a22"], [134, 6, "#d8b257"]], rivets: true, doors: [3, 10, 17], windows: "small", label: "普通", mask: "#1c2126", vintage: true },
     cars: [{ length: 20, side: "coach", pantographs: [-6] }, { length: 20, side: "coach" }],
     roof: 0x4e5455, metal: 0.05, headlamps: [[0, 3.55, 0.17]],
-    cab: { shell: 0x7f9a80, desk: 0x5a3a24, grip: 0xc99a3c },
   },
   sleeper: {
     livery: { body: "#1f3b70", stripes: [[20, 6, "#e9e4d2"], [150, 6, "#e9e4d2"], [236, 6, "#e9e4d2"]], doors: [2, 18], windows: "berths", label: "寝台特急", mask: "#141a22" },
     engine: { body: "#23477f", stripes: [[196, 34, "#e9dfc0"]], doors: [], windows: "engine", label: "すばる", mask: "#141a22", front: "#e9dfc0" },
     cars: [{ length: 17, side: "engine", pantographs: [-5.6, 5.6] }, { length: 20, side: "coach" }, { length: 20, side: "coach" }, { length: 20, side: "coach" }],
     roof: 0x5c656d, metal: 0.12, headlamps: [[-0.42, 3.42, 0.14], [0.42, 3.42, 0.14]],
-    cab: { shell: 0x6f8794, desk: 0x2c3a44, grip: 0x1b1d20 },
   },
 };
 
@@ -266,149 +261,5 @@ export class Train {
 
   setLeadingCarVisible(visible: boolean) {
     this.cars[0].group.visible = visible;
-  }
-}
-
-const GLASS_WIDTH = 640;
-const GLASS_HEIGHT = 300;
-const PIVOT = { x: 235, y: 292 };
-const WIPER_REACH = 215;
-
-export class Cab {
-  root = new THREE.Group();
-  private handle = new THREE.Group();
-  private wiper = new THREE.Group();
-  private glass: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  private rain: CanvasRenderingContext2D;
-  private phase = 0;
-  private colors: Record<keyof Look["cab"], THREE.MeshStandardMaterial>;
-  private screen: THREE.MeshBasicMaterial;
-  private angle = -1.25;
-
-  constructor() {
-    const inside = (options: THREE.MeshStandardMaterialParameters) => cityMaterial(options, 0, 0);
-    const shell = inside({ color: 0x59636b, roughness: 0.6, emissive: 0x11161c });
-    const desk = inside({ color: 0x2b3036, roughness: 0.62, emissive: 0x0b0e12 });
-    const metal = inside({ color: 0xc8cdd2, roughness: 0.25, metalness: 0.9 });
-    const grip = inside({ color: 0xc8412a, roughness: 0.45, emissive: 0x2a0c07 });
-    const rubber = inside({ color: 0x0c0d0f, roughness: 0.7 });
-    this.colors = { shell, desk, grip };
-    const part = (parent: THREE.Object3D, material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-      mesh.position.set(x, y, z);
-      parent.add(mesh);
-      return mesh;
-    };
-    part(this.root, desk, 0, 1.82, -1.2, 2.8, 0.5, 0.7);
-    part(this.root, shell, 0, 2.08, -1.52, 2.8, 0.1, 0.12);
-    part(this.root, rubber, 0, 2.14, -1.49, 2.66, 0.025, 0.03);
-    for (const [x, w] of [[-1.36, 0.1], [1.36, 0.1], [0.66, 0.06]]) {
-      part(this.root, shell, x, 2.6, -1.5, w, 1.3, 0.1);
-      part(this.root, rubber, x + w / 2, 2.6, -1.47, 0.02, 1.1, 0.03);
-      part(this.root, rubber, x - w / 2, 2.6, -1.47, 0.02, 1.1, 0.03);
-    }
-    part(this.root, shell, 0, 3.32, -1.5, 2.8, 0.22, 0.14);
-
-    this.screen = new THREE.MeshBasicMaterial({ color: 0x9a9a9a });
-    const display = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.112), this.screen);
-    display.position.set(0.24, 2.14, -1.32);
-    display.rotation.x = -0.35;
-    this.root.add(display);
-
-    this.handle.position.set(-0.35, 2.05, -1.12);
-    part(this.handle, metal, 0, 0.07, 0, 0.03, 0.14, 0.03);
-    const bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.2, 4, 12).rotateZ(Math.PI / 2), grip);
-    bar.position.y = 0.15;
-    this.handle.add(bar);
-    this.root.add(this.handle);
-
-    const canvas = document.createElement("canvas");
-    canvas.width = GLASS_WIDTH;
-    canvas.height = GLASS_HEIGHT;
-    this.rain = canvas.getContext("2d")!;
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.generateMipmaps = false;
-    texture.minFilter = THREE.LinearFilter;
-    this.glass = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.64, 1.1),
-      new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, fog: false }),
-    );
-    this.glass.position.set(0, 2.67, -1.53);
-    this.root.add(this.glass);
-
-    this.wiper.position.set((PIVOT.x / GLASS_WIDTH - 0.5) * 2.64, 2.67 + (0.5 - PIVOT.y / GLASS_HEIGHT) * 1.1, -1.56);
-    part(this.wiper, rubber, 0, 0.4, 0, 0.018, 0.84, 0.018);
-    this.wiper.rotation.z = -this.angle;
-    this.root.add(this.wiper);
-  }
-
-  /** Repaints the cab to match the train. */
-  setTrain(id: TrainId, label: string) {
-    const { cab } = LOOKS[id];
-    for (const key of ["shell", "desk", "grip"] as const) this.colors[key].color.setHex(cab[key]);
-    this.screen.map?.dispose();
-    this.screen.map = canvasTexture(256, 96, (ctx) => {
-      ctx.fillStyle = "#07131a";
-      ctx.fillRect(0, 0, 256, 96);
-      ctx.fillStyle = "#56d7c4";
-      ctx.font = "bold 24px sans-serif";
-      ctx.fillText(label, 14, 36);
-      ctx.fillStyle = "#ffb545";
-      ctx.fillText("ATS 正常", 14, 74);
-      ctx.fillStyle = "#2f7f95";
-      for (let i = 0; i < 6; i++) ctx.fillRect(150 + i * 16, 80 - i * 10, 10, 10 + i * 10);
-    });
-    this.screen.needsUpdate = true;
-  }
-
-  setNotch(notch: number, dt: number) {
-    const target = notch * 0.11;
-    this.handle.rotation.x += (target - this.handle.rotation.x) * Math.min(1, dt * 14);
-  }
-
-  clearGlass() {
-    this.rain.clearRect(0, 0, GLASS_WIDTH, GLASS_HEIGHT);
-    this.glass.material.map!.needsUpdate = true;
-    this.phase = 0;
-    this.angle = -1.25;
-    this.wiper.rotation.z = -this.angle;
-  }
-
-  /** Adds drops or melting snowflakes to the windscreen and sweeps them away with the wiper. */
-  updateGlass(dt: number, speed: number, snow = false, outside = true) {
-    const ctx = this.rain;
-    ctx.globalCompositeOperation = "destination-out";
-    ctx.fillStyle = `rgba(0,0,0,${Math.min(dt * 0.22, 0.05)})`;
-    ctx.fillRect(0, 0, GLASS_WIDTH, GLASS_HEIGHT);
-    ctx.globalCompositeOperation = "source-over";
-    const drops = outside ? Math.floor(dt * (120 + speed * 14) * (snow ? 0.45 : 1) + Math.random()) : 0;
-    for (let i = 0; i < drops; i++) {
-      const x = Math.random() * GLASS_WIDTH;
-      const y = Math.random() * GLASS_HEIGHT;
-      const r = (0.8 + Math.random() ** 3 * 4) * (snow ? 1.25 : 1);
-      const g = ctx.createRadialGradient(x - r * 0.3, y + r * 0.4, 0, x, y, r);
-      g.addColorStop(0, snow ? "rgba(240,244,250,0.6)" : "rgba(225,232,245,0.5)");
-      g.addColorStop(0.6, snow ? "rgba(225,232,242,0.35)" : "rgba(150,165,190,0.2)");
-      g.addColorStop(1, snow ? "rgba(225,232,242,0)" : "rgba(10,14,22,0.35)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.ellipse(x, y, r * 0.85, r * 1.1, 0, 0, 7);
-      ctx.fill();
-    }
-
-    this.phase = (this.phase + dt / 1.5) % 1;
-    const previous = this.angle;
-    this.angle = -1.25 * Math.cos(this.phase * Math.PI * 2);
-    this.wiper.rotation.z = -this.angle;
-    ctx.globalCompositeOperation = "destination-out";
-    ctx.fillStyle = "#000";
-    ctx.beginPath();
-    ctx.moveTo(PIVOT.x, PIVOT.y);
-    const [from, to] = [Math.min(previous, this.angle) - 0.02, Math.max(previous, this.angle) + 0.02];
-    ctx.arc(PIVOT.x, PIVOT.y, WIPER_REACH, from - Math.PI / 2, to - Math.PI / 2);
-    ctx.fill();
-    ctx.globalCompositeOperation = "source-over";
-    this.glass.material.map!.needsUpdate = true;
   }
 }
