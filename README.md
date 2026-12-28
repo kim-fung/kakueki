@@ -83,7 +83,7 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 - **Surprises 出来事:** other trains run differently every time, and you may meet track work, a held train or a crowded platform.
 - **Today's challenge 本日の運転:** one trip a day, the same for everyone, with a result you can share.
 - **Scoring 採点:** each stop is marked on accuracy, punctuality and smoothness, and you can see where you lost points.
-- **Everything made in code すべてコードで生成:** there are no model, image, music or sound files in the game.
+- **Everything made in code すべてコードで生成:** there are no model, texture, music or sound files. The only pictures are screenshots of the game itself, used on the start screen.
 
 ## How to play 遊び方
 
@@ -111,7 +111,7 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 
 There are on-screen buttons for touch.
 
-In rain and snow, strong power or braking makes the wheels slip. The start screen lists the notches to avoid with the train you picked.
+In rain and snow, strong power or braking makes the wheels slip. The last page before you set off lists the notches to avoid with the train you picked.
 
 **Graphics:** the game starts on High and lowers itself if it runs slowly. You can also choose a setting on the start or pause screen.
 
@@ -144,6 +144,7 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite.
 - `src/map.ts`: the metro map and the line strip
 - `src/audio.ts`, `src/music.ts` and `src/announcer.ts`: sounds, music and announcements
 - `src/camera.ts` and `src/director.ts`: camera views, and which one relax mode picks
+- `src/setup.ts`: the pages and picture cards of the start screen
 - `src/main.ts`: menus, controls and display
 
 ## Licence ライセンス

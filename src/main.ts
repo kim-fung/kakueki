@@ -3,6 +3,9 @@ import "./style.css";
 import { Announcer, createAnnouncements, type Announcement } from "./announcer.ts";
 import { Atmosphere, QUALITIES, type Quality } from "./atmosphere.ts";
 import { TrainAudio } from "./audio.ts";
+import {
+  STEPS, STEP_NAMES, TIME_NAMES, WEATHER_NAMES, ja, lineCards, picks, pictureButtons, preload, preview, progress, timeCards, trainCards, weatherCards, type Step, type Way,
+} from "./setup.ts";
 import { Cab } from "./cab.ts";
 import { CameraRig, VIEWS, VIEW_NAMES, inCab, type View } from "./camera.ts";
 import { Autopilot } from "./autopilot.ts";
@@ -151,6 +154,7 @@ function resize() {
   camera.aspect = innerWidth / innerHeight;
   rig.fov = camera.fov = innerWidth < innerHeight ? 75 : 60;
   camera.updateProjectionMatrix();
+  frameScene();
   atmosphere.resize();
 }
 
@@ -339,9 +343,8 @@ const incidentText = (incident: Incident) => ({
 })[incident.kind];
 
 // Panels
-const ja = (text: string) => `<span class="ja" lang="ja">${text}</span>`;
-
-function showPanel(html: string) {
+function showPanel(html: string, kind = "") {
+  panel.className = kind;
   panel.innerHTML = `<section class="card">${html}</section>`;
   panel.hidden = false;
   $("hud").inert = true;
@@ -367,33 +370,23 @@ function bindQuality() {
 
 const bestKey = (service: Service, day?: string) => day ? `daily-${day}` : `best-${service.route}-${service.train}-${service.weather}-${service.expert ? "expert" : "relaxed"}-${service.short ? "short" : "full"}`;
 
-function choice(name: string, legend: string, options: [value: string, label: string, detail?: string][], selected: string) {
-  return `<fieldset class="of-${options.length}"><legend>${legend}</legend>${options.map(([value, label, detail]) =>
-    `<label><input type="radio" name="${name}" value="${value}"${value === selected ? " checked" : ""} />
-      <span><b>${label}</b>${detail ? `<small>${detail}</small>` : ""}</span></label>`).join("")}</fieldset>`;
-}
-
 /** Applies one menu choice to the service being set up. */
 function choose(name: string, value: string) {
   if (name === "trip") service.short = value === "short";
   if (name === "route") service.route = value as RouteId;
   if (name === "train") service.train = value as TrainId;
-  if (name === "train" || name === "route") {
+  if (name === "style") service.expert = value === "expert";
+  if (name === "time") service.time = value as Time;
+  if (name === "weather") service.weather = value as Weather;
+  save("service", JSON.stringify(service));
+  if (name === "trip" || name === "style") return;
+  // Building a line takes a moment, so let the choice show as picked first
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (mode !== "menu") return;
     sim = new Sim(onEvent, service);
     assignTrains();
     applyConditions();
-  }
-  if (name === "style") {
-    service.expert = value === "expert";
-    service.auto = value === "auto";
-  }
-  if (name === "time") service.time = value as Time;
-  if (name === "weather") service.weather = value as Weather;
-  if (name === "time" || name === "weather") {
-    sim = new Sim(onEvent, service);
-    applyConditions();
-  }
-  save("service", JSON.stringify(service));
+  }));
 }
 
 const weatherNames: Record<Weather, string> = { clear: "clear", rain: "rain", snow: "snow", fog: "fog" };
@@ -407,85 +400,175 @@ function weatherNote({ weather }: Service) {
   return `${weather === "snow" ? "Slippery rails and a short view" : "Slippery rails"}: ${avoid}.`;
 }
 
+/** How the player wants to travel, remembered for next time. */
+let way: Way = load("relax") === "yes" ? "relax" : service.auto ? "auto" : "drive";
+
+function setWay(next: Way) {
+  way = next;
+  service.auto = way === "auto";
+  save("relax", way === "relax" ? "yes" : "no");
+}
+
+/** What the scene beside the start screen looks at on each page. */
+const MENU_VIEWS: Record<Step | "home", View> = { home: "chase", line: "aerial", train: "front", sky: "chase", ready: "cab" };
+let menuView: View = "chase";
+
+/** Where a journey with the current choices ends, and how long it takes. */
+function journey(short: boolean) {
+  const { stations } = ROUTES[service.route].data;
+  const stops = servedStations({ ...service, short });
+  const minutes = Math.round(tripTime({ ...service, short }) / 60);
+  const count = stops.length - 1;
+  return { count, end: stations[stops[count]].name, minutes, text: `${count} stops to ${stations[stops[count]].name}, ${minutes} min` };
+}
+
+function begin() {
+  challenge = undefined;
+  if (way === "relax") relaxing = { ...service, expert: false, auto: false, short: false };
+  save("service", JSON.stringify(service));
+  startGame();
+}
+
+const summary = () => [
+  ROUTES[service.route].data.name, FLEET[service.train].name, TIME_NAMES[service.time][0], WEATHER_NAMES[service.weather][0],
+].map((text, i) => (i ? text.toLowerCase() : text)).join(", ");
+
+const howToDrive = `<ol>
+  <li>Close the doors with <b>D</b> once everyone is aboard.</li>
+  <li>Press <b>↑</b> for power and <b>↓</b> to ease off, then brake.</li>
+  <li>Slow to 45 at a yellow signal and stop before a red one.</li>
+  <li>Stop just before the yellow <b>3</b> marker, with the distance near 0, and open the doors.</li>
+  <li>Drag to look around, scroll to lean in, and press <b>C</b> to change the view.</li>
+</ol>`;
+
+function showHelp() {
+  showPanel(`<h1>How to drive ${ja("運転方法")}</h1>
+    <p>You drive with one lever. Up gives more power, and down slows the train.
+      ${ja("レバーひとつで、出発から停車まで。")}</p>
+    ${howToDrive}
+    <div class="actions"><button class="primary" id="back" type="button">Back</button></div>`, "setup help");
+  bind("back", showMenu);
+}
+
+/** Opens the start screen on its first page. */
 function showMenu() {
   mode = "menu";
+  menuView = MENU_VIEWS.home;
+  frameScene();
   $("hud").hidden = true;
-  const { stations } = ROUTES[service.route].data;
-  const endOf = (short: boolean) => {
-    const stops = servedStations({ ...service, short });
-    const minutes = Math.round(tripTime({ ...service, short }) / 60);
-    const count = stops.length - 1;
-    return { count, text: `${count} stops to ${stations[stops[count]].name}, ${minutes} min` };
-  };
-  const [short, full] = [endOf(true), endOf(false)];
+  const returning = load("service") !== null;
+  const verb = { drive: "Start driving", auto: "Start autopilot", relax: "Start watching" }[way];
+  const day = dayKey(new Date());
+  const best = load(bestKey(service, day));
   showPanel(`<h1>kakueki ${ja("各駅")}</h1>
     <p>Drive the trains of Tokyo, from neon streets to the edge of the sea.
       ${ja("ネオンの街から、海辺の線路まで。東京の電車を運転しよう。")}</p>
-    <div class="extras">${dailyCard()}
-    <div class="extra relax"><div><b>Relax mode ${ja("車窓の旅")}</b>
-      <small>Sit back while the train drives itself, with changing views and quiet music.</small></div>
-      <button id="relax" type="button">Watch</button></div></div>
-    <div class="setup">
-    ${choice("route", `Line ${ja("路線")}`, Object.values(ROUTES).map(({ data }) => [data.id, `${data.name} ${ja(data.kanji)}`, data.detail]), service.route)}
-    ${choice("train", `Train ${ja("車両")}`, Object.values(FLEET).map((t) => [t.id, `${t.name} ${ja(t.kanji)}`, t.detail]), service.train)}
-    ${choice("trip", `Journey ${ja("区間")}`, short.count === full.count
-      ? [["full", `Full line ${ja("全区間")}`, full.text]]
-      : [["short", `Short ${ja("短区間")}`, short.text], ["full", `Full line ${ja("全区間")}`, full.text]],
-    service.short && short.count !== full.count ? "short" : "full")}
-    ${choice("style", `Driving style ${ja("運転モード")}`, [
-      ["relaxed", `Guided ${ja("ガイド付き")}`, "Brake hints"],
-      ["expert", `Expert ${ja("本格")}`, "No hints, stricter"],
-      ["auto", `Autopilot ${ja("自動運転")}`, "Drives itself"],
-    ], service.auto ? "auto" : service.expert ? "expert" : "relaxed")}
-    ${choice("time", `Time ${ja("時間")}`, [
-      ["sunrise", `Sunrise ${ja("朝焼け")}`], ["day", `Day ${ja("昼")}`], ["sunset", `Sunset ${ja("夕暮れ")}`], ["night", `Night ${ja("夜")}`],
-    ], service.time)}
-    ${choice("weather", `Weather ${ja("天気")}`, [
-      ["clear", `Clear ${ja("晴れ")}`], ["rain", `Rain ${ja("雨")}`], ["snow", `Snow ${ja("雪")}`], ["fog", `Fog ${ja("霧")}`],
-    ], service.weather)}
-    </div>
-    <p id="note"></p>
-    <details><summary>How to drive ${ja("運転方法")}</summary><ol>
-      <li>Close the doors with <b>D</b> once everyone is aboard.</li>
-      <li>Press <b>↑</b> for power and <b>↓</b> to ease off, then brake.</li>
-      <li>Slow to 45 at a yellow signal and stop before a red one.</li>
-      <li>Drag to look around, scroll to lean in, and press <b>C</b> to change the view.</li>
-      <li>Stop just before the yellow <b>3</b> marker, with the distance near 0, and open the doors.</li>
-    </ol></details>
-    <div class="actions"><button class="primary" id="start" type="button">Start driving ${ja("出発進行")}</button>
+    <h2>How would you like to travel? ${ja("旅のスタイル")}</h2>
+    ${pictureButtons([
+      { value: "drive", name: "Drive", japanese: "運転する", detail: "Take the controls and stop on the mark", picture: "mode-drive" },
+      { value: "autopilot", name: "Autopilot", japanese: "自動運転", detail: "Sit in the cab while it drives itself", picture: "mode-auto" },
+      { value: "relax", name: "Relax", japanese: "車窓の旅", detail: "Changing views and quiet music", picture: "mode-relax" },
+      { value: "daily", name: "Today's challenge", japanese: "本日の運転", detail: `${describe(dailyChallenge(day).service)}${best ? `. Your best: ${Number(best)}` : ""}`, picture: "mode-daily" },
+    ])}
+    <div class="again"><div><b>${returning ? `Same as last time ${ja("前回と同じ")}` : `First time here? ${ja("はじめての方へ")}`}</b>
+      <small>${returning ? summary() : `An easy first drive, about ${journey(service.short).minutes} minutes`}</small></div>
+      <button class="primary" id="start" type="button">${verb} ${ja("出発進行")}</button></div>
+    <div class="actions"><button id="help" type="button">How to drive ${ja("運転方法")}</button>
     <button id="map" type="button">Metro map ${ja("路線図")}</button>
-    <button id="quality" type="button">${qualityLabel()}</button></div>`);
-  const showBest = () => {
-    const best = load(bestKey(service));
-    const most = endOf(service.short).count * 100;
-    const record = service.auto ? "The autopilot drives, so nothing is scored." : best ? `Your best for this service is ${Number(best)} out of ${most}.` : "You haven't driven this service yet.";
-    setText("note", `${weatherNote(service)} ${record}`);
-  };
-  showBest();
-  panel.querySelectorAll<HTMLInputElement>("input").forEach((input) => input.addEventListener("change", () => {
-    choose(input.name, input.value);
-    if (input.name === "train" || input.name === "route") {
-      // Each train serves different stations, so the journeys on offer change too
-      const { scrollTop } = panel;
-      showMenu();
-      panel.scrollTop = scrollTop;
-      panel.querySelector<HTMLInputElement>(`[name="${input.name}"]:checked`)?.focus({ preventScroll: true });
-    } else showBest();
-  }));
-  bind("start", () => {
-    challenge = undefined;
-    startGame();
-  });
-  bind("relax", () => {
-    relaxing = { ...service, expert: false, auto: false, short: false };
-    startGame();
-  });
+    <button id="quality" type="button">${qualityLabel()}</button></div>`, "setup");
+  for (const [id, next] of [["drive", "drive"], ["autopilot", "auto"], ["relax", "relax"]] as const) {
+    bind(id, () => {
+      setWay(next);
+      showStep("line");
+    });
+  }
+  bind("start", begin);
   bind("daily", () => {
-    challenge = dayKey(new Date());
+    challenge = day;
     startGame();
   });
+  bind("help", showHelp);
   bind("map", showMap);
   bindQuality();
+  preload("line", service.route);
+}
+
+function showStep(step: Step) {
+  menuView = MENU_VIEWS[step];
+  const steps = STEPS[way];
+  const at = steps.indexOf(step);
+  const last = at === steps.length - 1;
+  const [, japanese, title] = STEP_NAMES[step];
+  const verb = { drive: "Start driving", auto: "Start autopilot", relax: "Start watching" }[way];
+  const pages: Record<Step, () => string> = {
+    line: () => picks("route", "Line", lineCards(), service.route),
+    train: () => picks("train", "Train", trainCards(), service.train, 2),
+    sky: () => picks("time", `Time ${ja("時間")}`, timeCards(service.route), service.time)
+      + picks("weather", `Weather ${ja("天気")}`, weatherCards(service.route), service.weather),
+    ready: readyPage,
+  };
+  showPanel(`${progress(way, step)}
+    <form aria-labelledby="title"><h1 id="title" tabindex="-1">${title} ${ja(japanese)}</h1>
+    <div class="page ${step}">${pages[step]()}</div>
+    <div class="actions"><button id="back" type="button">Back</button>
+    <span></span>
+    ${last ? "" : `<button id="skip" type="button">${verb.replace(/ (.+)/, '<span class="more"> $1</span>')} now</button>`}
+    <button class="primary" type="submit"${last ? ' id="start"' : ""}>${last ? `${verb} ${ja("出発進行")}` : `Next<span class="more">: ${STEP_NAMES[steps[at + 1]][0].toLowerCase()}</span>`}</button></div></form>`, "setup");
+  // Start reading from the heading, so the choices are next in line for the keyboard.
+  // The final page needs no choices, so there the start button keeps the focus.
+  if (step !== "ready") $("title").focus({ preventScroll: true });
+  panel.querySelector("form")!.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (last) begin();
+    else showStep(steps[at + 1]);
+  });
+  panel.querySelectorAll<HTMLInputElement>("input").forEach((input) => input.addEventListener("change", () => {
+    choose(input.name, input.value);
+    if (step === "ready") setText("note", readyNote());
+  }));
+  panel.querySelectorAll<HTMLButtonElement>("[data-step]").forEach((button) =>
+    button.addEventListener("click", () => showStep(button.dataset.step as Step)));
+  bind("back", () => (at ? showStep(steps[at - 1]) : showMenu()));
+  if (!last) bind("skip", begin);
+  preload(steps[at + 1], service.route);
+}
+
+function readyPage() {
+  const { data } = ROUTES[service.route];
+  const [time, weather] = [TIME_NAMES[service.time], WEATHER_NAMES[service.weather]];
+  const chosen: [step: Step, picture: string, text: string, japanese: string][] = [
+    ["line", `line-${service.route}`, data.name, data.kanji],
+    ["train", `train-${service.train}`, FLEET[service.train].name, FLEET[service.train].kanji],
+    ["sky", `${service.route}-${service.weather === "clear" ? service.time : service.weather}`, `${time[0]}, ${weather[0].toLowerCase()}`, `${time[1]}・${weather[1]}`],
+  ];
+  const [short, full] = [journey(true), journey(false)];
+  const single = short.count === full.count;
+  return `<div class="picks chosen" style="--columns:3">${chosen.map(([step, picture, text, japanese]) =>
+      `<button class="face" type="button" data-step="${step}"><img src="${preview(picture)}" width="576" height="324" alt="" />
+        <span class="text"><b>${text}</b><small lang="ja">${japanese}</small><em>Change</em></span></button>`).join("")}</div>
+    ${picks("trip", `Journey ${ja("区間")}`, [
+      ...(single ? [] : [{ value: "short", name: "Short", japanese: "短区間", detail: short.text }]),
+      { value: "full", name: "Full line", japanese: "全区間", detail: full.text },
+    ], service.short && !single ? "short" : "full")}
+    ${way === "drive" ? picks("style", `Driving style ${ja("運転モード")}`, [
+      { value: "relaxed", name: "Guided", japanese: "ガイド付き", detail: "Shows when and how hard to brake" },
+      { value: "expert", name: "Expert", japanese: "本格", detail: "No hints, and stricter scoring" },
+    ], service.expert ? "expert" : "relaxed") : ""}
+    <p id="note" role="status">${readyNote()}</p>
+    ${way === "drive" ? `<details><summary>How to drive ${ja("運転方法")}</summary>${howToDrive}</details>` : ""}`;
+}
+
+function readyNote() {
+  if (service.auto) return "The train drives itself, so nothing is scored.";
+  const best = load(bestKey(service));
+  return `${weatherNote(service)} ${best ? `Your best for this service is ${Number(best)} out of ${journey(service.short).count * 100}.` : "You haven't driven this service yet."}`;
+}
+
+/** Moves the picture aside so the start screen doesn't cover the train. */
+function frameScene() {
+  const card = Math.min(660, innerWidth);
+  if (mode === "menu" && innerWidth >= 1000) camera.setViewOffset(innerWidth, innerHeight, -(card + 24) / 2, 0, innerWidth, innerHeight);
+  else camera.clearViewOffset();
 }
 
 const mapPicture = (svg: string) => `<div class="map" tabindex="0" role="group" aria-label="Metro map">${svg}</div>`;
@@ -500,7 +583,7 @@ function showMap() {
     <button class="primary" id="back" type="button">Back</button></div>`);
   panel.querySelectorAll<HTMLButtonElement>("[data-route]").forEach((button) => button.addEventListener("click", () => {
     choose("route", button.dataset.route!);
-    showMenu();
+    showStep("train");
   }));
   bind("back", showMenu);
 }
@@ -508,15 +591,7 @@ function showMap() {
 function describe({ route, train, time, weather, short }: Service) {
   const stops = servedStations({ route, train, short });
   const { stations, name } = ROUTES[route].data;
-  return `${name}, ${FLEET[train].name.toLowerCase()} to ${stations[stops[stops.length - 1]].name}, ${time}, ${weatherNames[weather]}, expert rules`;
-}
-
-function dailyCard() {
-  const day = dayKey(new Date());
-  const best = load(bestKey(service, day));
-  return `<div class="extra"><div><b>Today's challenge ${ja("本日の運転")}</b>
-    <small>${describe(dailyChallenge(day).service)}. ${best ? `Your best today is ${Number(best)}.` : "Same trip for everyone, new every day."}</small></div>
-    <button id="daily" type="button">Drive</button></div>`;
+  return `${name}, ${FLEET[train].name.toLowerCase()} to ${stations[stops[stops.length - 1]].name}, ${time}, ${weatherNames[weather]}`;
 }
 
 function showPause() {
@@ -667,6 +742,7 @@ function leaveGame() {
 
 function resume() {
   mode = "playing";
+  frameScene();
   panel.hidden = true;
   $("hud").inert = false;
   slowFrames.reset();
@@ -830,7 +906,7 @@ document.addEventListener("visibilitychange", () => document.hidden && pause());
 // Rendering
 function updateCamera(dt: number) {
   const { route, position: front } = sim;
-  const shown = mode === "menu" ? "chase" : relaxing ? director.view : view;
+  const shown = mode === "menu" ? menuView : relaxing ? director.view : view;
   const inside = inCab(shown);
   train.setLeadingCarVisible(!inside);
   cab.root.visible = inside;

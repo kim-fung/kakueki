@@ -1,0 +1,85 @@
+import { FLEET } from "./fleet.ts";
+import type { Time, Weather } from "./service.ts";
+import { ROUTES } from "./track.ts";
+
+/** Ways to use the game, chosen on the first page. */
+export type Way = "drive" | "auto" | "relax";
+/** Pages of the start screen after the first. Relax mode has nothing left to ask on the last one. */
+export type Step = "line" | "train" | "sky" | "ready";
+export const STEPS: Record<Way, Step[]> = {
+  drive: ["line", "train", "sky", "ready"],
+  auto: ["line", "train", "sky", "ready"],
+  relax: ["line", "train", "sky"],
+};
+
+export const STEP_NAMES: Record<Step, [name: string, japanese: string, title: string]> = {
+  line: ["Line", "路線", "Pick a line"],
+  train: ["Train", "車両", "Pick a train"],
+  sky: ["Time and weather", "時間と天気", "Pick the time and weather"],
+  ready: ["Journey", "出発準備", "Ready to go"],
+};
+
+export const TIME_NAMES: Record<Time, [name: string, japanese: string]> = {
+  sunrise: ["Sunrise", "朝焼け"], day: ["Day", "昼"], sunset: ["Sunset", "夕暮れ"], night: ["Night", "夜"],
+};
+export const WEATHER_NAMES: Record<Weather, [name: string, japanese: string]> = {
+  clear: ["Clear", "晴れ"], rain: ["Rain", "雨"], snow: ["Snow", "雪"], fog: ["Fog", "霧"],
+};
+
+export const ja = (text: string) => `<span class="ja" lang="ja">${text}</span>`;
+
+/** Address of one of the preview pictures, which are all taken from the game. */
+export const preview = (name: string) => `${import.meta.env.BASE_URL}preview/${name}.webp`;
+
+interface Card {
+  value: string;
+  name: string;
+  japanese: string;
+  detail?: string;
+  picture?: string;
+}
+
+const face = ({ name, japanese, detail, picture }: Card) =>
+  `${picture ? `<img src="${preview(picture)}" width="576" height="324" alt="" decoding="async" />` : ""}
+    <span class="text"><b>${name} ${ja(japanese)}</b>${detail ? `<small>${detail}</small>` : ""}</span>`;
+
+/** A group of choices where one is always selected. */
+export function picks(name: string, legend: string, cards: Card[], selected: string, columns = cards.length) {
+  return `<fieldset class="picks" style="--columns:${columns}"><legend>${legend}</legend>${cards.map((card) =>
+    `<label><input type="radio" name="${name}" value="${card.value}"${card.value === selected ? " checked" : ""} />
+      <span class="face">${face(card)}</span></label>`).join("")}</fieldset>`;
+}
+
+/** Picture buttons that act straight away. */
+export function pictureButtons(cards: Card[]) {
+  return `<div class="picks" style="--columns:2">${cards.map((card) =>
+    `<button class="face" id="${card.value}" type="button">${face(card)}</button>`).join("")}</div>`;
+}
+
+/** Links to every step, showing which one this is. */
+export function progress(way: Way, step: Step) {
+  const steps = STEPS[way];
+  const now = steps.indexOf(step);
+  return `<nav class="steps" aria-label="Setup steps"><ol>${steps.map((id, i) =>
+    `<li><button type="button" data-step="${id}"${i === now ? ' aria-current="step"' : ""}${i < now ? ' class="done"' : ""}><i>${i + 1}</i>${STEP_NAMES[id][0]}</button></li>`).join("")}</ol></nav>`;
+}
+
+export const lineCards = (): Card[] => Object.values(ROUTES).map(({ data }) => ({
+  value: data.id, name: data.name, japanese: data.kanji, detail: `${data.detail}. ${data.stations.length} stations.`, picture: `line-${data.id}`,
+}));
+
+export const trainCards = (): Card[] => Object.values(FLEET).map((train) => ({
+  value: train.id, name: train.name, japanese: train.kanji, detail: train.detail, picture: `train-${train.id}`,
+}));
+
+const skyCards = (names: Record<string, [string, string]>, route: string): Card[] => Object.entries(names).map(([value, [name, japanese]]) => ({
+  value, name, japanese, picture: `${route}-${value}`,
+}));
+export const timeCards = (route: string) => skyCards(TIME_NAMES, route);
+export const weatherCards = (route: string) => skyCards(WEATHER_NAMES, route);
+
+/** Fetches a page's pictures early, so they are there when the page opens. */
+export function preload(step: Step | undefined, route: string) {
+  const cards = step === "line" ? lineCards() : step === "train" ? trainCards() : step === "sky" ? [...timeCards(route), ...weatherCards(route)] : [];
+  for (const { picture } of cards) new Image().src = preview(picture!);
+}

@@ -1,5 +1,11 @@
 # Changelog 更新履歴
 
+## 2.2.0
+
+- A new start screen that asks one thing at a time: how to travel, then the line, the train, the time and weather, and the journey.
+- Every choice has a picture taken from the game, and the scene beside it changes as you choose.
+- One button starts the same journey as last time, and you can set off early from any page.
+
 ## 2.1.0
 
 - A rebuilt cab with a live speedometer, ATS panel, brake pressures and train information screen. The Vintage and Night trains have dials and a paper timetable.

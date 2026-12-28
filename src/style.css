@@ -161,14 +161,6 @@ footer { justify-content: space-between; margin-top: auto; }
   border-radius: 14px;
   padding: 28px;
 }
-.card:has(.setup) { width: min(900px, 100%); padding-top: 18px; }
-.setup .of-4 label .ja { display: block; }
-.setup fieldset:nth-child(2) label .ja { display: inline-block; }
-.card:has(.setup) h1 { margin-bottom: 4px; font-size: 1.6rem; }
-.card:has(.setup) p { margin-bottom: 12px; }
-.card:has(.setup) fieldset { margin-bottom: 9px; }
-.setup label > span { padding: 7px 11px; }
-.setup .of-4 { grid-template-columns: repeat(4, 1fr); }
 .card h1 { margin: 0 0 8px; font-size: 1.9rem; text-wrap: balance; }
 .ja { font-family: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; }
 .card h1 .ja, .card h2 .ja, .card legend .ja, .card label .ja { display: inline-block; font-weight: 500; color: var(--muted); }
@@ -177,22 +169,63 @@ footer { justify-content: space-between; margin-top: auto; }
 .card p .ja { display: block; margin-top: 2px; font-size: 0.92rem; color: var(--muted); }
 .card h2 { margin: 0 0 6px; font-size: 1rem; }
 .card ul { padding-left: 1.2em; margin: 0 0 20px; line-height: 1.55; }
-.extras { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; margin: 0 0 12px; }
-.extra { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; background: rgb(255 210 62 / 0.12); border-radius: 8px; }
-.extra.relax { background: rgb(110 200 220 / 0.14); }
-.extra .ja { font-weight: 500; font-size: 0.88em; color: var(--muted); }
 .copy { width: 100%; margin: 0 0 16px; padding: 10px; font: inherit; color: var(--ink); background: #0e131f; border: 1px solid var(--line); border-radius: 8px; resize: none; }
 .card fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border: 0; padding: 0; margin: 0 0 14px; }
-.card fieldset.of-1 { grid-template-columns: 1fr; }
-.card fieldset.of-3 { grid-template-columns: repeat(3, 1fr); }
-.setup .of-3 label .ja { display: block; }
+/* Start screen: a panel on one side, with the scene it describes on the other */
+#panel.setup { justify-items: start; padding: 16px; background: linear-gradient(90deg, rgb(16 20 32 / 0.6) 30%, transparent 75%); }
+/* One height for every page keeps the buttons in the same place */
+.setup .card { display: flex; flex-direction: column; width: min(660px, 100%); min-height: min(100dvh - 32px, 700px); padding: 20px 24px; }
+.setup h1 { margin-bottom: 4px; font-size: 1.6rem; }
+.setup h1:focus { outline: none; }
+.setup h2 { margin-bottom: 8px; }
+.setup .card > p { margin-bottom: 14px; }
+.setup .ja { font-weight: 500; font-size: 0.88em; color: var(--muted); }
+.setup form { display: contents; }
+.setup .page { margin: 10px 0 0; }
+
+.setup .steps { display: block; margin: 0; }
+.card .steps ol { display: flex; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; line-height: 1.3; }
+.steps li { flex: 1; }
+.steps button { width: 100%; height: 100%; min-height: 40px; padding: 6px 4px; font-size: 0.85rem; font-weight: 500; color: var(--muted); background: none; border: 0; border-bottom: 3px solid var(--line); border-radius: 4px 4px 0 0; }
+.steps button:hover { color: var(--ink); background: rgb(255 255 255 / 0.06); }
+.steps button.done { border-color: rgb(255 122 92 / 0.5); }
+.steps [aria-current] { color: var(--ink); font-weight: 700; border-color: var(--accent); }
+.steps i { margin-right: 6px; font-style: normal; opacity: 0.7; }
+
+.picks { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 10px; margin: 0 0 16px; }
+.card fieldset.picks { grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.line legend, .train legend { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.card .picks .face { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; padding: 0; overflow: hidden; text-align: left; font-weight: 400; background: #1c2335; border: 2px solid var(--line); border-radius: 10px; }
+.card .picks button.face:hover, .card .picks label:hover .face { border-color: rgb(255 255 255 / 0.5); }
+.picks img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; background: #263049; }
+.picks .text { display: block; padding: 8px 12px 10px; }
+.picks .face:not(:has(img)) .text { padding-right: 38px; }
+.picks .text b { display: block; line-height: 1.35; }
+.picks .ja { white-space: nowrap; }
+.card .picks input:checked + .face { border-color: var(--accent); background: #4a2f35; box-shadow: 0 0 0 1px var(--accent); }
+/* A tick as well as a colour, so the choice is clear to everyone */
+.picks input:checked + .face::after { content: "✓"; position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; display: grid; place-items: center; font-size: 0.85rem; font-weight: 800; color: #23130e; background: var(--accent); border-radius: 50%; }
+.setup .card > .picks img { aspect-ratio: 5 / 2; }
+.line .picks { --columns: 1 !important; }
+.line .picks img { aspect-ratio: 7 / 2; }
+.sky .picks .text { padding: 6px 8px 8px; font-size: 0.92rem; }
+.sky .picks label .ja { display: block; }
+.chosen .text { padding: 7px 10px 8px; }
+.chosen img { aspect-ratio: 21 / 9; }
+.chosen em { display: block; margin-top: 3px; font-size: 0.82rem; font-style: normal; text-decoration: underline; color: var(--ink); }
+
+.again { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0 0 14px; padding: 10px 12px; background: rgb(255 122 92 / 0.13); border-radius: 10px; }
+.again .primary { flex: none; background: var(--accent); color: #23130e; border-color: transparent; }
+.again .primary:hover { background: #ff9378; }
+.primary .ja { color: inherit !important; }
+.setup .actions { margin: auto -24px -20px; padding: 12px 24px 20px; }
+.setup .actions > span:empty { flex: 1; }
+.setup .actions .more { white-space: pre; }
+
 .card:has(.map) { width: min(960px, 100%); }
 .map { margin: 0 0 16px; overflow-x: auto; border-radius: 12px; }
 .map:focus-visible { outline: 3px solid var(--warn); outline-offset: 2px; }
 .map svg { display: block; width: 100%; min-width: 680px; }
-.setup { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
-.setup fieldset:nth-child(-n + 2) { grid-column: 1 / -1; }
-.setup fieldset:nth-child(2) { grid-template-columns: repeat(4, 1fr); }
 .card legend { padding: 0 0 6px; font-weight: 600; }
 .card label { position: relative; cursor: pointer; }
 .card input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -221,11 +254,8 @@ footer { justify-content: space-between; margin-top: auto; }
   #ladder li, #ladder li.hint { padding: 1px 0; font-size: 0.75rem; }
 }
 
-@media (max-width: 680px) {
-  .extras { grid-template-columns: 1fr; }
-  .setup { grid-template-columns: 1fr; }
-  .setup fieldset:nth-child(2) { grid-template-columns: 1fr 1fr; }
-  .setup label > span { padding: 7px 9px; }
+@media (max-width: 999px) {
+  #panel.setup { justify-items: center; background: rgb(16 20 32 / 0.45); }
 }
 
 @media (max-width: 760px) {
@@ -251,6 +281,21 @@ footer { justify-content: space-between; margin-top: auto; }
   .controls button { padding: 0 6px; font-size: 0.9rem; }
   .card { padding: 20px; }
   .actions { margin: 0 -20px -20px; padding: 12px 20px 20px; }
+  #panel.setup { padding: 0; place-items: start stretch; }
+  .setup .card { min-height: 100dvh; padding: 16px; border-radius: 0; }
+  .line .picks img { aspect-ratio: 2; }
+  .setup .actions { margin: auto -16px -16px; padding: 12px 16px 16px; bottom: 0; border-radius: 0; }
+  .setup .actions button { padding: 0 11px; font-size: 0.92rem; }
+  .setup .actions .more, .setup .actions button:not(.primary) .ja { display: none; }
+  .setup .actions .primary { min-width: 88px; }
+  .steps button { font-size: 0.76rem; }
+  .steps i { display: block; margin: 0; }
+  .sky .picks { --columns: 2 !important; }
+  .sky .picks img { aspect-ratio: 21 / 9; }
+  .sky .picks label .ja { display: inline; }
+  .picks .text { padding: 7px 9px 9px; }
+  .chosen .text b { font-size: 0.85rem; }
+  .again { flex-direction: column; align-items: stretch; gap: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -258,6 +303,9 @@ footer { justify-content: space-between; margin-top: auto; }
 }
 
 @media (max-height: 500px) {
+  .line .picks { --columns: 2 !important; }
+  .line .picks img { aspect-ratio: 5 / 2; }
+  .setup .page { margin-top: 4px; }
   header, footer { padding: 6px 12px; }
   header { gap: 6px 12px; flex-wrap: nowrap; white-space: nowrap; }
   .next, .stat { min-width: 0; font-size: 0.82rem; }
