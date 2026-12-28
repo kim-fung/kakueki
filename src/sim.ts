@@ -184,6 +184,16 @@ export function runningTime(route: Route, train: TrainSpec, from: number, to: nu
   return time;
 }
 
+/** Rough length of a whole trip in seconds, for the menu. */
+export function tripTime(service: Pick<Service, "route" | "train" | "short" | "weather">): number {
+  const route = ROUTES[service.route];
+  const stops = servedStations(service);
+  return stops.slice(1).reduce((total, station, i) => {
+    const from = route.data.stations[stops[i]].stop;
+    return total + BOARDING_TIME + 12 + runningTime(route, FLEET[service.train], from, route.data.stations[station].stop, isSlippery(service.weather));
+  }, 0);
+}
+
 export class Sim {
   readonly service: Service;
   readonly route: Route;

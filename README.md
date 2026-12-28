@@ -7,9 +7,9 @@
 
 ![Driving through a rainy, neon-lit Tokyo street at night](public/rainy-night.jpg)
 
-kakueki is a short train simulator that runs in the browser. Close the doors, follow the signals, and bring the train to rest exactly at the platform marker. Drive a short trip of three stops in about five minutes, or the full line of seven in about eleven.
+kakueki is a short train simulator that runs in the browser. Close the doors, follow the signals, and bring the train to rest exactly at the platform marker. A short trip takes about six minutes and the full line about fourteen.
 
-kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュレーターです。ドアを閉め、信号に従い、停止位置にぴったり電車を止めましょう。3駅の短区間は約5分、7駅の全区間は約11分です。
+kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュレーターです。ドアを閉め、信号に従い、停止位置にぴったり電車を止めましょう。短区間は約6分、全区間は約14分です。
 
 | Over the river 川を渡る | Station stop 駅に到着 |
 |---|---|
@@ -53,6 +53,7 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 
 - **A line across the city 路線:** eight stations, two river bridges, a hillside tunnel and a quiet suburb.
 - **Working signals 信号:** a train runs ahead of you. Slow to 45 km/h after a yellow signal and stop before a red one, or lose 50 points.
+- **Four trains 車両:** the all-stops local (各駅停車), the express (急行) that skips stations, a vintage two-car set (旧型電車) with slow brakes, and a heavy night train (寝台特急) pulled by an engine. Each drives and sounds different.
 - **Two driving styles 運転モード:** Relaxed (のんびり) shows how hard to brake. Expert (本格) hides the hints and tightens the timetable and stopping distance.
 - **Time and weather 時間と天気:** start at sunrise (朝焼け), in daylight (昼), at sunset (夕暮れ) or at night (夜), in clear weather, rain, snow or fog. The sky changes as you drive, so a sunset journey ends under the stars.
 - **A city that is busy 街のにぎわい:** passengers get on and off, people cross town under umbrellas, and Hotarugaoka holds a summer festival (夏祭り) with lanterns, food stalls and fireworks on clear evenings.
@@ -76,7 +77,7 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 | N | Neutral |
 | X | Emergency brake |
 | D | Doors |
-| C | Camera |
+| C | Camera: cab, behind, front, side, trackside, passenger window or above |
 | H | Horn |
 | M | Mute |
 | P / Esc | Pause |
@@ -112,7 +113,7 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite.
 - `src/site.ts`, `src/layout.ts` and `src/kit.ts`: placing objects beside the track, and shared materials
 - `src/models.ts` and `src/textures.ts`: shapes and surfaces
 - `src/atmosphere.ts`: sky, sunlight, weather and graphics quality
-- `src/train.ts`: train and cab models
+- `src/train.ts`: how the trains and their cabs look
 - `src/audio.ts` and `src/announcer.ts`: sounds and announcements
 - `src/main.ts`: camera, controls and display
 

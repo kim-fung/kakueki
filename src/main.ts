@@ -3,11 +3,12 @@ import "./style.css";
 import { Announcer, createAnnouncements, type Announcement } from "./announcer.ts";
 import { Atmosphere, QUALITIES, type Quality } from "./atmosphere.ts";
 import { TrainAudio } from "./audio.ts";
-import { FLEET } from "./fleet.ts";
+import { CameraRig, VIEWS, type View } from "./camera.ts";
+import { FLEET, type TrainId } from "./fleet.ts";
 import {
   DEFAULT_SERVICE, TIMES, WEATHERS, createPlan, dailyChallenge, dayKey, servedStations, type Incident, type Service, type Time, type Weather,
 } from "./service.ts";
-import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, type SimEvent } from "./sim.ts";
+import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, tripTime, type SimEvent } from "./sim.ts";
 import { ROUTES } from "./track.ts";
 import { Cab, Train } from "./train.ts";
 import { createWorld, setConditions } from "./world.ts";
@@ -37,7 +38,7 @@ function loadService(): Service {
   try {
     const saved = JSON.parse(load("service") ?? "{}") as Partial<Service>;
     const service = { ...DEFAULT_SERVICE, ...saved };
-    if (TIMES.includes(service.time) && WEATHERS.includes(service.weather) && service.route in ROUTES) return service;
+    if (TIMES.includes(service.time) && WEATHERS.includes(service.weather) && service.route in ROUTES && service.train in FLEET) return service;
   } catch {
     // Fall through to the default
   }
@@ -46,7 +47,7 @@ function loadService(): Service {
 
 type Mode = "menu" | "playing" | "paused" | "finished";
 let mode: Mode = "menu";
-let view: "cab" | "outside" = "cab";
+let view: View = "cab";
 /** The service set up in the menu. The one being driven is `sim.service`. */
 const service = loadService();
 /** Date of the daily challenge being driven, if it is one. */
@@ -76,11 +77,34 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.2, 1300);
 const atmosphere = new Atmosphere(renderer, camera);
 const world = createWorld(service.route);
 world.activate();
-const train = new Train();
-const leader = new Train();
-const oncoming = new Train();
 const cab = new Cab();
-atmosphere.scene.add(world.root, train.root, leader.root, oncoming.root, cab.root);
+const rig = new CameraRig(camera);
+atmosphere.scene.add(world.root, cab.root, rig.frame);
+
+/** Trains are built the first time they are needed, then swapped in and out. */
+const depot = new Map<string, Train>();
+function swapTrain(role: string, id: TrainId, previous?: Train): Train {
+  const key = `${role}-${id}`;
+  if (!depot.has(key)) depot.set(key, new Train(id));
+  const next = depot.get(key)!;
+  if (previous && previous !== next) atmosphere.scene.remove(previous.root);
+  atmosphere.scene.add(next.root);
+  return next;
+}
+let train = swapTrain("player", service.train);
+let leader = swapTrain("leader", "local");
+let oncoming = swapTrain("oncoming", "local");
+
+/** Brings out the trains for the service about to run. */
+function assignTrains() {
+  const { train: id } = sim.service;
+  const { seed } = sim.plan;
+  train = swapTrain("player", id, train);
+  leader = swapTrain("leader", id === "local" ? "local" : "express", leader);
+  oncoming = swapTrain("oncoming", (["local", "express", "local", "vintage", "sleeper"] as const)[seed % 5], oncoming);
+  cab.setTrain(id, sim.train.kanji);
+  audio.setTrain(id);
+}
 let oncomingPosition = 900;
 
 const audio = new TrainAudio();
@@ -89,6 +113,8 @@ let captionTime = 0;
 /** Stations whose next-stop and arrival announcements have already played. */
 let nextAnnounced = 0;
 let approachAnnounced = 0;
+
+assignTrains();
 
 function resize() {
   camera.aspect = innerWidth / innerHeight;
@@ -310,6 +336,11 @@ function choice(name: string, legend: string, options: [value: string, label: st
 /** Applies one menu choice to the service being set up. */
 function choose(name: string, value: string) {
   if (name === "trip") service.short = value === "short";
+  if (name === "train") {
+    service.train = value as TrainId;
+    sim = new Sim(onEvent, service);
+    assignTrains();
+  }
   if (name === "style") service.expert = value === "expert";
   if (name === "time") service.time = value as Time;
   if (name === "weather") service.weather = value as Weather;
@@ -335,17 +366,21 @@ function showMenu() {
   const { stations } = ROUTES[service.route].data;
   const endOf = (short: boolean) => {
     const stops = servedStations({ ...service, short });
-    return { count: stops.length - 1, name: stations[stops[stops.length - 1]].name };
+    const minutes = Math.round(tripTime({ ...service, short }) / 60);
+    const count = stops.length - 1;
+    return { count, text: `${count} stops to ${stations[stops[count]].name}, about ${minutes} minutes` };
   };
   const [short, full] = [endOf(true), endOf(false)];
   showPanel(`<h1>kakueki ${ja("各駅")}</h1>
-    <p>Drive a local train across Tokyo, over the rivers and through the hills.
-      ${ja("川を渡り、トンネルを抜けて。東京の各駅停車を運転しよう。")}</p>
+    <p>Drive across Tokyo, over the rivers and through the hills.
+      ${ja("川を渡り、トンネルを抜けて。東京の電車を運転しよう。")}</p>
     ${dailyCard()}
-    ${choice("trip", `Journey ${ja("区間")}`, [
-      ["short", `Short ${ja("短区間")}`, `${short.count} stops to ${short.name}, about 5 minutes`],
-      ["full", `Full line ${ja("全区間")}`, `${full.count} stops to ${full.name}, about 11 minutes`],
-    ], service.short ? "short" : "full")}
+    <div class="setup">
+    ${choice("train", `Train ${ja("車両")}`, Object.values(FLEET).map((t) => [t.id, `${t.name} ${ja(t.kanji)}`, t.detail]), service.train)}
+    ${choice("trip", `Journey ${ja("区間")}`, short.count === full.count
+      ? [["full", `Full line ${ja("全区間")}`, full.text]]
+      : [["short", `Short ${ja("短区間")}`, short.text], ["full", `Full line ${ja("全区間")}`, full.text]],
+    service.short && short.count !== full.count ? "short" : "full")}
     ${choice("style", `Driving style ${ja("運転モード")}`, [
       ["relaxed", `Relaxed ${ja("のんびり")}`, "Shows how hard to brake"],
       ["expert", `Expert ${ja("本格")}`, "No hints, tighter stops and times"],
@@ -356,6 +391,7 @@ function showMenu() {
     ${choice("weather", `Weather ${ja("天気")}`, [
       ["clear", `Clear ${ja("晴れ")}`], ["rain", `Rain ${ja("雨")}`], ["snow", `Snow ${ja("雪")}`], ["fog", `Fog ${ja("霧")}`],
     ], service.weather)}
+    </div>
     <p id="note"></p>
     <details><summary>How to drive ${ja("運転方法")}</summary><ol>
       <li>Close the doors with <b>D</b> once everyone is aboard.</li>
@@ -374,7 +410,11 @@ function showMenu() {
   showBest();
   panel.querySelectorAll<HTMLInputElement>("input").forEach((input) => input.addEventListener("change", () => {
     choose(input.name, input.value);
-    showBest();
+    if (input.name === "train") {
+      // Each train serves different stations, so the journeys on offer change too
+      showMenu();
+      panel.querySelector<HTMLInputElement>('[name="train"]:checked')?.focus({ preventScroll: true });
+    } else showBest();
   }));
   bind("start", () => {
     challenge = undefined;
@@ -493,9 +533,11 @@ function resetGame() {
   const seed = daily?.seed ?? Math.floor(Math.random() * 2 ** 31);
   sim = new Sim(onEvent, chosen, createPlan(chosen, seed));
   world.setWorks(sim.slowZone);
+  assignTrains();
   applyConditions();
   announce = createAnnouncements(sim);
   sim.route.data.stations.forEach((_, i) => world.setBoarding(i, 0, sim.train.doors));
+  rig.reset();
   messageUntil = 0;
   oncomingPosition = 900;
   nextAnnounced = approachAnnounced = 0;
@@ -540,7 +582,10 @@ const actions = {
   neutral: () => changeNotch(0),
   emergency: () => changeNotch(MIN_NOTCH),
   doors: () => sim.toggleDoors(),
-  camera: () => { view = view === "cab" ? "outside" : "cab"; },
+  camera: () => {
+    view = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length];
+    rig.reset();
+  },
   horn: () => audio.horn(),
   pause,
   mute: () => {
@@ -583,45 +628,18 @@ for (const id of ["power", "brake", "doors", "emergency", "camera", "mute", "pau
 document.addEventListener("visibilitychange", () => document.hidden && pause());
 
 // Rendering
-const eye = new THREE.Vector3();
-const lookAt = new THREE.Vector3();
-
 function updateCamera() {
   const { route, position: front } = sim;
-  const inCab = view === "cab" && mode !== "menu";
+  const shown = mode === "menu" ? "chase" : view;
+  const inCab = shown === "cab";
   train.setLeadingCarVisible(!inCab);
   cab.root.visible = inCab;
   if (inCab) {
     const p = route.trackAt(front - 1);
     cab.root.position.set(p.x, 0, p.z);
     cab.root.rotation.y = -p.heading;
-    const sway = reducedMotion.matches ? 0 : Math.min(sim.velocity / 14, 1) * 0.008;
-    const seat = route.offsetAt(front - 1, -0.35 + Math.sin(front * 0.21) * sway);
-    const ahead = route.offsetAt(front + 29, -0.35);
-    eye.set(seat.x, 2.6 + Math.sin(front * 0.5) * sway, seat.z);
-    lookAt.set(ahead.x, 1.7, ahead.z);
-  } else {
-    const back = front - 82;
-    // Come down beside the train wherever a tunnel or truss is in the way
-    const low = closeness(back);
-    const p = route.offsetAt(back, 9.5 - low * 4.2);
-    const ahead = route.offsetAt(front + 5, 0);
-    eye.set(p.x, 12 - low * 8.4, p.z);
-    lookAt.set(ahead.x, 1 + low, ahead.z);
   }
-  camera.position.copy(eye);
-  camera.lookAt(lookAt);
-}
-
-/** From 0 in the open to 1 inside a tunnel or bridge. */
-function closeness(s: number) {
-  const { tunnels, bridges } = sim.route.data;
-  let near = 0;
-  for (const z of [...tunnels, ...bridges]) {
-    const gap = Math.max(z.from - s, s - z.to, 0);
-    near = Math.max(near, 1 - Math.min(gap / 60, 1));
-  }
-  return near * near * (3 - 2 * near);
+  rig.update(shown, sim, reducedMotion.matches ? 0 : Math.min(sim.velocity / 14, 1) * 0.008);
 }
 
 /** Watches frame times and lowers the graphics if the device can't keep up. */
@@ -706,5 +724,5 @@ renderer.setAnimationLoop(frame);
 showMenu();
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { game: { get sim() { return sim; }, set view(v: typeof view) { view = v; }, get world() { return world; }, renderer, scene: atmosphere.scene } });
+  Object.assign(window, { game: { get sim() { return sim; }, set view(v: View) { view = v; }, get world() { return world; }, renderer, scene: atmosphere.scene } });
 }

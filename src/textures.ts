@@ -458,99 +458,227 @@ export function warningSign(top: string, bottom: string) {
 export const stopMarker = () => plate("3", "#ffd23e", "#20232a", 100);
 export const speedSign = (kmh: number) => plate(String(kmh), "#fafafa", "#16181d", 82);
 
-export function carSide(doorsOpen: boolean, glow = false) {
+/** How a train is painted. Heights are in texture pixels from the roof down, out of 256. */
+export interface Livery {
+  body: string;
+  stripes: [y: number, height: number, color: string][];
+  /** Door centres in metres from the front of a 20 m car. */
+  doors: number[];
+  windows: "wide" | "band" | "small" | "berths" | "engine";
+  label: string;
+  mask: string;
+  front?: string;
+  ribs?: boolean;
+  rivets?: boolean;
+  vintage?: boolean;
+}
+
+export function carSide(livery: Livery, doorsOpen: boolean, glow = false) {
   return canvasTexture(2048, 256, (ctx) => {
     const random = seeded(12);
-    ctx.fillStyle = glow ? "#000" : "#c4c9cd";
+    const metre = 102.4;
+    ctx.fillStyle = glow ? "#000" : livery.body;
     ctx.fillRect(0, 0, 2048, 256);
     if (!glow) {
-      ctx.fillStyle = "rgba(70,80,90,0.22)";
-      for (let y = 168; y < 250; y += 9) ctx.fillRect(0, y, 2048, 2);
-      ctx.fillStyle = "#e4573d";
-      ctx.fillRect(0, 8, 2048, 20);
-      ctx.fillRect(0, 146, 2048, 16);
+      if (livery.ribs) {
+        ctx.fillStyle = "rgba(70,80,90,0.22)";
+        for (let y = 168; y < 250; y += 9) ctx.fillRect(0, y, 2048, 2);
+      }
+      for (const [y, height, color] of livery.stripes) {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, y, 2048, height);
+      }
+      if (livery.rivets) {
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        for (const y of [20, 130, 246]) for (let x = 6; x < 2048; x += 14) ctx.fillRect(x, y, 3, 3);
+        for (let x = 60; x < 2048; x += 250) for (let y = 26; y < 246; y += 12) ctx.fillRect(x, y, 3, 3);
+      }
     }
-    const pane = (x: number, w: number) => {
-      const g = ctx.createLinearGradient(0, 46, 0, 134);
+    const pane = (x: number, w: number, y = 46, h = 88, warm = true) => {
+      const g = ctx.createLinearGradient(0, y, 0, y + h);
       if (glow) {
-        g.addColorStop(0, "#fff3d6");
-        g.addColorStop(1, "#a88d66");
+        g.addColorStop(0, warm ? "#fff3d6" : "#5a4630");
+        g.addColorStop(1, warm ? "#a88d66" : "#2c2118");
       } else {
         g.addColorStop(0, "#5d6a74");
         g.addColorStop(1, "#252d34");
       }
       ctx.fillStyle = g;
-      ctx.fillRect(x, 46, w, 88);
-      // Passengers, straps and rails seen through the glass
+      ctx.fillRect(x, y, w, h);
+      // Passengers seen through the glass
       for (let i = 0; i < w / 46; i++) {
-        if (random() < 0.45) continue;
+        if (random() < 0.45 || w < 60) continue;
         const px = x + 20 + random() * (w - 40);
         ctx.fillStyle = glow ? "#3a2f26" : "#1b2026";
         ctx.beginPath();
-        ctx.arc(px, 88, 11, 0, 7);
+        ctx.arc(px, y + 42, 11, 0, 7);
         ctx.fill();
-        ctx.fillRect(px - 17, 98, 34, 36);
+        ctx.fillRect(px - 17, y + 52, 34, h - 52);
       }
       if (glow) return;
-      ctx.strokeStyle = "#70787f";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(x, 46, w, 88);
+      ctx.strokeStyle = livery.vintage ? "#6d4a2c" : "#70787f";
+      ctx.lineWidth = livery.vintage ? 6 : 4;
+      ctx.strokeRect(x, y, w, h);
     };
-    for (let i = 0; i < 4; i++) {
-      const x = 256 + i * 512;
+    /** Fills the wall between two doors with windows in the style of the train. */
+    const windows = (from: number, to: number) => {
+      const width = to - from;
+      if (width < 60) return;
+      if (livery.windows === "wide" || livery.windows === "band") {
+        const [y, h] = livery.windows === "band" ? [52, 78] : [46, 88];
+        const pieces = Math.max(1, Math.round(width / (livery.windows === "band" ? 190 : 340)));
+        const gap = livery.windows === "band" ? 8 : 22;
+        const w = (width - 40 - gap * (pieces - 1)) / pieces;
+        for (let i = 0; i < pieces; i++) pane(from + 20 + i * (w + gap), w, y, h);
+        return;
+      }
+      const pitch = livery.windows === "small" ? 96 : 128;
+      const pieces = Math.floor((width - 16) / pitch);
+      const start = from + (width - pieces * pitch) / 2;
+      for (let i = 0; i < pieces; i++) {
+        const w = livery.windows === "small" ? 70 : 84;
+        const x = start + i * pitch + (pitch - w) / 2;
+        // Some sleeping berths already have their curtains drawn
+        const awake = livery.windows === "small" || random() < 0.5;
+        pane(x, w, 48, livery.windows === "small" ? 78 : 62, awake);
+        if (livery.windows === "small" && !glow) {
+          ctx.fillStyle = "#6d4a2c";
+          ctx.fillRect(x, 84, w, 5);
+        }
+      }
+    };
+
+    if (livery.windows === "engine") {
+      pane(60, 90, 40, 74, false);
+      pane(1898, 90, 40, 74, false);
+      if (!glow) {
+        for (let i = 0; i < 6; i++) {
+          const x = 300 + i * 250;
+          ctx.fillStyle = "#16305a";
+          ctx.fillRect(x, 44, 200, 90);
+          ctx.fillStyle = "#3d62a0";
+          for (let y = 50; y < 130; y += 9) ctx.fillRect(x + 6, y, 188, 3);
+        }
+        ctx.fillStyle = "#d9b45a";
+        ctx.font = `bold 40px ${JP_FONT}`;
+        ctx.textAlign = "center";
+        ctx.fillText("EF 77", 1024, 182);
+      }
+      return;
+    }
+
+    const half = livery.doors.length > 3 ? 68 : 56;
+    const centres = livery.doors.map((d) => d * metre);
+    let cursor = 0;
+    for (const x of centres) {
+      windows(cursor, x - half);
+      cursor = x + half;
+    }
+    windows(cursor, 2048);
+    for (const x of centres) {
       if (doorsOpen) {
         ctx.fillStyle = glow ? "#ffedc6" : "#d9cfb8";
-        ctx.fillRect(x - 68, 34, 136, 218);
+        ctx.fillRect(x - half, 34, half * 2, 218);
         continue;
       }
       if (!glow) {
-        ctx.fillStyle = "#b3b9be";
-        ctx.fillRect(x - 68, 34, 136, 218);
+        ctx.fillStyle = livery.ribs ? "#b3b9be" : "rgba(0,0,0,0.12)";
+        ctx.fillRect(x - half, 34, half * 2, 218);
       }
-      pane(x - 56, 46);
-      pane(x + 10, 46);
+      if (half > 60) {
+        pane(x - 56, 46);
+        pane(x + 10, 46);
+      } else pane(x - 30, 60);
       if (!glow) {
         ctx.fillStyle = "#4b5259";
-        ctx.fillRect(x - 2, 34, 4, 218);
-        ctx.fillRect(x - 70, 34, 3, 218);
-        ctx.fillRect(x + 67, 34, 3, 218);
+        if (half > 60) ctx.fillRect(x - 2, 34, 4, 218);
+        ctx.fillRect(x - half - 2, 34, 3, 218);
+        ctx.fillRect(x + half - 1, 34, 3, 218);
       }
     }
-    for (let i = 0; i < 3; i++) pane(350 + i * 512, 324);
-    pane(34, 130);
-    pane(1884, 130);
   });
 }
 
-export function carFront(glow = false) {
+export function carFront(livery: Livery, glow = false) {
   return canvasTexture(512, 512, (ctx) => {
-    ctx.fillStyle = glow ? "#000" : "#ccd1d5";
+    ctx.fillStyle = glow ? "#000" : livery.front ?? livery.body;
     ctx.fillRect(0, 0, 512, 512);
-    if (!glow) {
-      ctx.fillStyle = "#e4573d";
-      ctx.fillRect(0, 316, 512, 44);
-      const g = ctx.createLinearGradient(0, 90, 200, 300);
+    const windscreen = (x: number, y: number, w: number, h: number) => {
+      const g = ctx.createLinearGradient(0, y, 200, y + h);
       g.addColorStop(0, "#53606c");
       g.addColorStop(0.5, "#161c23");
-      g.addColorStop(1, "#0f1318");
+      g.addColorStop(1, livery.mask);
       ctx.fillStyle = g;
-      ctx.fillRect(28, 60, 456, 238);
-      ctx.fillStyle = "#3a4148";
-      ctx.fillRect(330, 60, 8, 238);
+      ctx.fillRect(x, y, w, h);
+    };
+    const engine = livery.windows === "engine";
+    if (!glow) {
+      if (livery.vintage || engine) {
+        ctx.fillStyle = livery.vintage ? "#5d2a22" : livery.body;
+        if (livery.vintage) ctx.fillRect(0, 300, 512, 212);
+        else {
+          ctx.fillRect(0, 0, 512, 250);
+          ctx.fillRect(0, 430, 512, 82);
+        }
+        ctx.fillStyle = "#d8b257";
+        ctx.fillRect(0, livery.vintage ? 292 : 250, 512, 8);
+        for (const x of livery.vintage ? [42, 196, 350] : [48, 272]) windscreen(x, 128, livery.vintage ? 120 : 192, 124);
+        ctx.strokeStyle = livery.vintage ? "#6d4a2c" : "#c9ccc8";
+        ctx.lineWidth = 7;
+        for (const x of livery.vintage ? [42, 196, 350] : [48, 272]) ctx.strokeRect(x, 128, livery.vintage ? 120 : 192, 124);
+        if (livery.vintage) {
+          ctx.fillStyle = "rgba(0,0,0,0.3)";
+          for (let x = 10; x < 512; x += 16) for (const y of [310, 498]) ctx.fillRect(x, y, 4, 4);
+          ctx.strokeStyle = "rgba(0,0,0,0.35)";
+          ctx.lineWidth = 4;
+          ctx.strokeRect(188, 116, 136, 390);
+        }
+      } else {
+        for (const [y, height, color] of livery.stripes) {
+          ctx.fillStyle = color;
+          ctx.fillRect(0, (y / 256) * 440 + 70, 512, height * 2.4);
+        }
+        windscreen(28, 60, 456, 238);
+        ctx.fillStyle = "#3a4148";
+        ctx.fillRect(330, 60, 8, 238);
+        ctx.fillStyle = "#3c4349";
+        ctx.fillRect(40, 392, 96, 50);
+        ctx.fillRect(376, 392, 96, 50);
+      }
       ctx.strokeStyle = "#0d1013";
       ctx.lineWidth = 6;
       ctx.beginPath();
-      ctx.moveTo(180, 296);
+      ctx.moveTo(180, livery.vintage || engine ? 250 : 296);
       ctx.lineTo(90, 170);
       ctx.stroke();
-      ctx.fillStyle = "#3c4349";
-      ctx.fillRect(40, 392, 96, 50);
-      ctx.fillRect(376, 392, 96, 50);
     }
-    ctx.fillStyle = "#ffa62b";
-    ctx.font = `bold 40px ${JP_FONT}`;
     ctx.textAlign = "center";
-    ctx.fillText("各駅停車", 180, 108);
+    if (engine) {
+      // Round headboard carried on named night trains
+      ctx.fillStyle = glow ? "#4a4433" : "#1c2f66";
+      ctx.beginPath();
+      ctx.arc(256, 356, 78, 0, 7);
+      ctx.fill();
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = glow ? "#6a5a30" : "#e7c25a";
+      ctx.stroke();
+      ctx.fillStyle = "#fff3cf";
+      ctx.font = `bold 44px ${JP_FONT}`;
+      ctx.fillText(livery.label, 256, 384);
+      for (const [x, y, r] of [[222, 318, 6], [256, 306, 8], [288, 322, 5], [240, 334, 4], [276, 336, 4]]) {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, 7);
+        ctx.fill();
+      }
+      return;
+    }
+    if (livery.vintage && !glow) {
+      ctx.fillStyle = "#fbf7ea";
+      ctx.fillRect(200, 72, 112, 44);
+    }
+    ctx.fillStyle = livery.vintage ? (glow ? "#6a5a40" : "#22252a") : "#ffa62b";
+    ctx.font = `bold 40px ${JP_FONT}`;
+    ctx.fillText(livery.label, livery.vintage ? 256 : 180, 108);
   });
 }
 

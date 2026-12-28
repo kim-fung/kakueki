@@ -1,5 +1,11 @@
 # Changelog 更新履歴
 
+## 1.5.0
+
+- Three new trains: the Express, the Vintage two-car set and the Night train. Each has its own stops, acceleration, braking, cab, motor sound and horn.
+- Different trains now pass on the other track.
+- Seven camera views, including trackside and a passenger window.
+
 ## 1.4.0
 
 - Every run is different: the train ahead changes its pace, and track work, held trains and busy platforms can turn up.

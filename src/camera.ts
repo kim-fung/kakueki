@@ -1,0 +1,124 @@
+import * as THREE from "three";
+import type { Sim } from "./sim.ts";
+import type { Route } from "./track.ts";
+
+export const VIEWS = ["cab", "chase", "front", "side", "trackside", "window", "aerial"] as const;
+export type View = (typeof VIEWS)[number];
+
+const eye = new THREE.Vector3();
+const target = new THREE.Vector3();
+
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+/** From 0 in the open to 1 inside a tunnel or bridge. */
+function closeness(route: Route, s: number) {
+  let near = 0;
+  for (const z of [...route.data.tunnels, ...route.data.bridges]) {
+    const gap = Math.max(z.from - s, s - z.to, 0);
+    near = Math.max(near, 1 - Math.min(gap / 60, 1));
+  }
+  return smooth(near);
+}
+
+/** Places the camera for each way of watching the train. */
+export class CameraRig {
+  /** Window surround shown when riding as a passenger. */
+  readonly frame = new THREE.Group();
+  private camera: THREE.PerspectiveCamera;
+  private spot = { s: NaN, lateral: 0, y: 0 };
+
+  constructor(camera: THREE.PerspectiveCamera) {
+    this.camera = camera;
+    const trim = new THREE.MeshBasicMaterial({ color: 0x1b1d21, fog: false });
+    const seal = new THREE.MeshBasicMaterial({ color: 0x08090a, fog: false });
+    const bar = (x: number, y: number, w: number, h: number, z: number, material: THREE.Material) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.02), material);
+      mesh.position.set(x, y, z);
+      this.frame.add(mesh);
+    };
+    for (const [z, grow, material] of [[-0.62, 0, trim], [-0.63, 0.018, seal]] as const) {
+      bar(0, 0.72 - grow, 4, 0.6, z, material);
+      bar(0, -0.66 + grow, 4, 0.6, z, material);
+      for (const x of [-1.08, 1.08]) bar(x - Math.sign(x) * grow, 0, 0.5, 2, z, material);
+    }
+    bar(0, -0.335, 4, 0.03, -0.6, new THREE.MeshBasicMaterial({ color: 0x5a4a38, fog: false }));
+    this.frame.visible = false;
+  }
+
+  /** Makes the trackside camera pick a new place to stand. */
+  reset() {
+    this.spot.s = NaN;
+  }
+
+  update(view: View, sim: Sim, sway: number) {
+    const { route, position: front } = sim;
+    const { length } = sim.train;
+    const { camera, frame } = this;
+    const set = (point: THREE.Vector3, s: number, lateral: number, y: number) => {
+      const p = route.offsetAt(s, lateral);
+      point.set(p.x, y, p.z);
+    };
+    frame.visible = view === "window";
+    // Bring outside cameras in close wherever a tunnel or truss is in the way
+    const near = (s: number) => closeness(route, s);
+
+    if (view === "cab") {
+      set(eye, front - 1, -0.35 + Math.sin(front * 0.21) * sway, 2.6 + Math.sin(front * 0.5) * sway);
+      set(target, front + 29, -0.35, 1.7);
+    } else if (view === "chase") {
+      const back = front - length - 22;
+      const low = near(back);
+      set(eye, back, 9.5 - low * 4.2, 12 - low * 8.4);
+      set(target, front + 5, 0, 1 + low);
+    } else if (view === "front") {
+      const s = front + 13;
+      const low = near(s);
+      set(eye, s, 4.7 - low * 1.2, 3.1 - low * 0.3);
+      set(target, front - 9, 0.6, 2.2);
+    } else if (view === "side") {
+      const s = front + 7;
+      const low = near(s);
+      set(eye, s, 7.4 - low * 3, 4.4 - low * 1.2);
+      set(target, front - 32, 0.2, 1.9);
+    } else if (view === "window") {
+      const s = front - length * 0.6;
+      set(eye, s, 1.42, 2.62 + Math.sin(front * 0.5) * sway);
+      set(target, s + 9, 14, 2.3);
+    } else if (view === "aerial") {
+      const s = front - 20;
+      const low = near(s);
+      set(eye, s - 40, 40 - low * 14, 52 - low * 16);
+      set(target, front + 25, 0, 0);
+    } else {
+      this.stand(sim);
+      const { spot } = this;
+      set(eye, spot.s, spot.lateral, spot.y);
+      // Follow the front of the train in, then let the rest of it run past
+      set(target, Math.min(front - 3, spot.s + 25 + (front - spot.s) * 0.5), 0, 2.1);
+    }
+    camera.position.copy(eye);
+    camera.lookAt(target);
+    if (frame.visible) {
+      frame.position.copy(camera.position);
+      frame.quaternion.copy(camera.quaternion);
+      // Fit the opening to the shape of the screen
+      const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.62;
+      frame.scale.set((half * camera.aspect) / 0.95, half / 0.42, 1);
+    }
+  }
+
+  private stand({ route, position: front, velocity, train }: Sim) {
+    const { spot } = this;
+    if (front - spot.s < train.length + 30 && spot.s - front < 260) return;
+    const { data } = route;
+    const blocked = (s: number) =>
+      route.inTunnel(s, 25) || route.onBridge(s, 6) || data.stations.some((st) => s > st.stop - 90 && s < st.stop + 24);
+    let s = front + 45 + Math.max(velocity, 4) * 5;
+    while (blocked(s) && s < front + 700) s += 10;
+    const styles: [number, number][] = data.otherTrack
+      ? [[-5.2, 2.2], [data.otherTrack + 5.1, 1.7], [-6.4, 5.6], [data.otherTrack + 6.6, 7.2]]
+      : [[5.4, 2.1], [-4.1, 2], [7.5, 4.6], [6.2, 1.5]];
+    const [lateral, y] = styles[Math.floor(s / 37) % styles.length];
+    Object.assign(spot, { s, lateral, y });
+  }
+}

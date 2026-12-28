@@ -1,3 +1,24 @@
+import type { TrainId } from "./fleet.ts";
+
+interface Voice {
+  type: OscillatorType;
+  base: number;
+  /** Extra pitch for each metre per second. */
+  slope: number;
+  volume: number;
+  joints: number;
+  horn: [frequency: number, delay: number, length: number][];
+}
+
+const VOICES: Record<TrainId, Voice> = {
+  local: { type: "sawtooth", base: 60, slope: 34, volume: 1, joints: 1, horn: [[311, 0, 0.7], [370, 0, 0.7]] },
+  express: { type: "sawtooth", base: 90, slope: 40, volume: 0.8, joints: 0.7, horn: [[523, 0, 0.3], [659, 0.22, 0.3], [784, 0.44, 0.3], [1047, 0.66, 0.7]] },
+  vintage: { type: "triangle", base: 38, slope: 19, volume: 2.4, joints: 1.5, horn: [[233, 0, 1.1], [235, 0, 1.1]] },
+  sleeper: { type: "square", base: 48, slope: 11, volume: 0.75, joints: 1.2, horn: [[277, 0, 1.3], [330, 0.05, 1.3], [415, 0.1, 1.2]] },
+};
+/** The express motors climb a short scale as they pull away. */
+const SCALE = [175, 196, 220, 233, 262, 294, 330, 349];
+
 export class TrainAudio {
   private ctx?: AudioContext;
   private master?: GainNode;
@@ -12,6 +33,7 @@ export class TrainAudio {
   private lastJoint = 0;
   private lastBell = 0;
   muted = false;
+  private voice = VOICES.local;
 
   /** Must be called from a click or key press, or browsers keep the sound blocked. */
   start() {
@@ -80,6 +102,10 @@ export class TrainAudio {
     noise.connect(ring).connect(this.hollow).connect(this.master);
   }
 
+  setTrain(id: TrainId) {
+    this.voice = VOICES[id];
+  }
+
   suspend() {
     void this.ctx?.suspend();
   }
@@ -97,8 +123,12 @@ export class TrainAudio {
     this.echo?.gain.setTargetAtTime(around.tunnel ? 0.55 : 0, now, around.tunnel ? 0.15 : 0.4);
     this.hollow?.gain.setTargetAtTime(around.bridge ? pace * 0.9 : 0, now, 0.12);
     const working = velocity > 0.2 && notch !== 0;
-    this.motor.frequency.setTargetAtTime(60 + velocity * 34, now, 0.08);
-    this.motorGain.gain.setTargetAtTime(working ? 0.03 + Math.abs(notch) * 0.008 : 0, now, 0.15);
+    const { voice } = this;
+    const step = Math.floor(velocity / 0.8);
+    const singing = voice === VOICES.express && notch > 0 && step < SCALE.length;
+    this.motor.type = voice.type;
+    this.motor.frequency.setTargetAtTime(singing ? SCALE[step] : voice.base + velocity * voice.slope, now, singing ? 0.01 : 0.08);
+    this.motorGain.gain.setTargetAtTime(working ? (0.03 + Math.abs(notch) * 0.008) * voice.volume : 0, now, 0.15);
     this.rollFilter.frequency.setTargetAtTime(150 + velocity * 35, now, 0.1);
     this.rollGain.gain.setTargetAtTime(pace * (around.tunnel ? 0.42 : 0.3), now, 0.1);
 
@@ -106,8 +136,8 @@ export class TrainAudio {
     if (joint !== this.lastJoint) {
       this.lastJoint = joint;
       const gap = Math.min(2.1 / Math.max(velocity, 1), 0.5);
-      this.tone(95, 0, 0.06, 0.16, "triangle");
-      this.tone(85, gap, 0.06, 0.13, "triangle");
+      this.tone(95, 0, 0.06, 0.16 * voice.joints, "triangle");
+      this.tone(85, gap, 0.06, 0.13 * voice.joints, "triangle");
     }
     if (around.crossing && now - this.lastBell > 0.5) {
       this.lastBell = now;
@@ -116,8 +146,8 @@ export class TrainAudio {
   }
 
   horn() {
-    this.tone(311, 0, 0.7, 0.13, "sawtooth");
-    this.tone(370, 0, 0.7, 0.13, "sawtooth");
+    const melody = this.voice === VOICES.express;
+    for (const [frequency, delay, length] of this.voice.horn) this.tone(frequency, delay, length, 0.13, melody ? "triangle" : "sawtooth");
   }
 
   /** A distant thump that arrives a little after the flash. */

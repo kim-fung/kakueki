@@ -127,11 +127,15 @@ footer { justify-content: space-between; margin-top: auto; }
   background: rgb(16 20 32 / 0.45);
 }
 .card {
-  width: min(540px, 100%);
+  width: min(560px, 100%);
   background: rgb(20 25 38 / 0.95);
   border-radius: 14px;
   padding: 28px;
 }
+.card:has(.setup) { width: min(780px, 100%); padding-top: 20px; }
+.card:has(.setup) h1 { margin-bottom: 4px; font-size: 1.6rem; }
+.card:has(.setup) p { margin-bottom: 12px; }
+.card:has(.setup) fieldset { margin-bottom: 10px; }
 .card h1 { margin: 0 0 8px; font-size: 1.9rem; text-wrap: balance; }
 .ja { font-family: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; }
 .card h1 .ja, .card h2 .ja, .card legend .ja, .card label .ja { display: inline-block; font-weight: 500; color: var(--muted); }
@@ -145,7 +149,9 @@ footer { justify-content: space-between; margin-top: auto; }
 .daily .ja { font-weight: 500; font-size: 0.88em; color: var(--muted); }
 .copy { width: 100%; margin: 0 0 16px; padding: 10px; font: inherit; color: var(--ink); background: #0e131f; border: 1px solid var(--line); border-radius: 8px; resize: none; }
 .card fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border: 0; padding: 0; margin: 0 0 14px; }
-.card fieldset.of-4 { grid-template-columns: repeat(4, 1fr); }
+.card fieldset.of-1 { grid-template-columns: 1fr; }
+.setup { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
+.setup fieldset:first-child { grid-column: 1 / -1; grid-template-columns: repeat(4, 1fr); }
 .card legend { padding: 0 0 6px; font-weight: 600; }
 .card label { position: relative; cursor: pointer; }
 .card input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -174,6 +180,11 @@ footer { justify-content: space-between; margin-top: auto; }
   #ladder li, #ladder li.hint { padding: 1px 0; font-size: 0.75rem; }
 }
 
+@media (max-width: 680px) {
+  .setup { grid-template-columns: 1fr; }
+  .setup fieldset:first-child { grid-template-columns: 1fr 1fr; }
+}
+
 @media (max-width: 560px) {
   header { padding: 8px 12px; }
   .next { width: 100%; display: flex; gap: 8px; align-items: baseline; }
@@ -192,7 +203,6 @@ footer { justify-content: space-between; margin-top: auto; }
   .controls button { padding: 0 6px; font-size: 0.9rem; }
   .card { padding: 20px; }
   .actions { margin: 0 -20px -20px; padding: 12px 20px 20px; }
-  .card fieldset.of-4 { grid-template-columns: 1fr 1fr; }
 }
 
 @media (max-height: 500px) {
