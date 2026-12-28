@@ -1,5 +1,9 @@
 # Changelog 更新履歴
 
+## 2.3.1
+
+- Moved two level crossings that had an overhead line mast standing in the road.
+
 ## 2.3.0
 
 - The Shiokaze Line now starts in the city. It has two more stations, Kazamizaka and Mikazukibashi, and a tunnel that comes out beside the sea.

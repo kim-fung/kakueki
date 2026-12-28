@@ -245,6 +245,8 @@ test("routes are laid out sensibly", () => {
     for (const z of [...tunnels, ...bridges]) straight(z.from - 10, z.to + 10, "tunnel or bridge");
     for (const c of crossings) {
       assert.ok(!route.inTunnel(c, 40) && !route.onBridge(c, 40));
+      // Masts for the overhead line stand every 40 m from 20 m along
+      assert.ok(Math.abs(((c + 20) % 40) - 20) <= 14, `a mast stands in the road at ${id} ${c}`);
       assert.ok(stations.every((st) => c < st.stop - 80 || c > st.stop + 25), `crossing ${c}`);
     }
     assert.deepEqual(signals, [...signals].sort((a, b) => a - b));
