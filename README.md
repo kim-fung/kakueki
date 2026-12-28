@@ -80,7 +80,7 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 - **Metro map 路線図:** see both lines on the start screen, and pause to find your train on the map. A strip along the top shows your progress while you drive.
 - **Autopilot 自動運転:** stay in the cab, with every display on, while the train drives itself.
 - **Relax mode 車窓の旅:** the train drives itself while the camera moves between views and quiet music plays. At the last stop it carries on along the other line.
-- **Working signals 信号:** a train runs ahead of you, and on the single line you wait at Isonoki for one coming the other way. Slow to 45 km/h after a yellow signal and stop before a red one, or lose 50 points.
+- **Working signals 信号:** on the Hoshimi Line a train runs ahead of you. On the Shiokaze Line's single track, longer trips pass one coming the other way at Isonoki. Slow to 45 km/h after a yellow signal and stop before a red one, or lose 50 points.
 - **Four trains 車両:** the all-stops local (各駅停車), the express (急行) that skips stations, a vintage two-car set (旧型電車) with slow brakes, and a heavy night train (寝台特急) pulled by an engine. Each drives and sounds different.
 - **Driving styles 運転モード:** Guided (ガイド付き) shows how hard to brake. Expert (本格) hides the hints and tightens the timetable and stopping distance.
 - **Time and weather 時間と天気:** start at sunrise (朝焼け), in daylight (昼), at sunset (夕暮れ) or at night (夜), in clear weather, rain, snow or fog. The sky changes as you drive, so a sunset journey ends under the stars.
