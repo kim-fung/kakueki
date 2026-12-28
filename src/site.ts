@@ -19,8 +19,10 @@ export class Site {
   /** Lateral position of the second track, or 0 on a single line. */
   readonly other: number;
   readonly random: () => number;
-  /** Called every frame with the seconds passed and a running clock. */
-  readonly updates: ((dt: number, time: number) => void)[] = [];
+  /** Called every frame with the seconds passed, a running clock and where the train is. */
+  readonly updates: ((dt: number, time: number, trainPosition: number) => void)[] = [];
+  /** Points along other lines that buildings and streets have to keep clear of. */
+  readonly obstacles: THREE.Vector3[] = [];
   private glows: { position: THREE.Vector3; color: THREE.Color }[] = [];
   private wires: number[] = [];
 
@@ -51,6 +53,13 @@ export class Site {
 
   nearCrossing(s: number, margin: number) {
     return this.data.crossings.some((c) => Math.abs(c - s) < margin);
+  }
+
+  /** Whether another line passes within a distance of this spot. */
+  blocked(s: number, lateral: number, margin: number) {
+    if (!this.obstacles.length) return false;
+    const p = this.route.offsetAt(s, lateral);
+    return this.obstacles.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < margin);
   }
 
   /** Stretches of the route left over once the given spans are taken out. */

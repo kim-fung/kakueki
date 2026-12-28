@@ -48,7 +48,8 @@ export function seeded(seed: number): () => number {
 
 export function servedStations(service: Pick<Service, "route" | "train" | "short">): number[] {
   const stops = FLEET[service.train].stops[service.route];
-  return service.short ? stops.slice(0, Math.max(3, Math.ceil(stops.length / 2))) : stops;
+  // Even a short trip has a stop along the way
+  return service.short ? stops.filter((station, i) => i < 3 || station <= ROUTES[service.route].data.short) : stops;
 }
 
 export const isSlippery = (weather: Weather) => weather === "rain" || weather === "snow";
@@ -73,7 +74,9 @@ export function createPlan(service: Service, seed: number, surprises = true): Pl
   if (!surprises) return plan;
 
   const count = service.expert ? 1 + Math.floor(random() * 2) : Math.floor(random() * 2);
-  const kinds: Incident["kind"][] = ["held", "slow", "crowd"];
+  // A short trip on the single line ends before it meets another train
+  const alone = data.loop !== undefined && end < data.loop.from;
+  const kinds: Incident["kind"][] = alone ? ["slow", "crowd"] : ["held", "slow", "crowd"];
   for (let i = 0; i < count; i++) {
     const kind = kinds.splice(Math.floor(random() * kinds.length), 1)[0];
     if (kind === "held") {

@@ -368,7 +368,9 @@ function bindQuality() {
   });
 }
 
-const bestKey = (service: Service, day?: string) => day ? `daily-${day}` : `best-${service.route}-${service.train}-${service.weather}-${service.expert ? "expert" : "relaxed"}-${service.short ? "short" : "full"}`;
+/** The Shiokaze Line's scores start afresh, since it gained two stations. */
+const SCORED: Record<RouteId, string> = { hoshimi: "hoshimi", shiokaze: "shiokaze6" };
+const bestKey = (service: Service, day?: string) => day ? `daily-${day}` : `best-${SCORED[service.route]}-${service.train}-${service.weather}-${service.expert ? "expert" : "relaxed"}-${service.short ? "short" : "full"}`;
 
 /** Applies one menu choice to the service being set up. */
 function choose(name: string, value: string) {
@@ -386,7 +388,15 @@ function choose(name: string, value: string) {
     sim = new Sim(onEvent, service);
     assignTrains();
     applyConditions();
+    poseScene();
   }));
+}
+
+/** Stands the train somewhere that shows the line off while the start screen is open. */
+function poseScene() {
+  const { showcase, stations } = sim.route.data;
+  sim.current = showcase;
+  sim.position = stations[showcase].stop;
 }
 
 const weatherNames: Record<Weather, string> = { clear: "clear", rain: "rain", snow: "snow", fog: "fog" };
@@ -454,6 +464,7 @@ function showHelp() {
 function showMenu() {
   mode = "menu";
   menuView = MENU_VIEWS.home;
+  poseScene();
   frameScene();
   $("hud").hidden = true;
   const returning = load("service") !== null;
@@ -461,8 +472,8 @@ function showMenu() {
   const day = dayKey(new Date());
   const best = load(bestKey(service, day));
   showPanel(`<h1>kakueki ${ja("各駅")}</h1>
-    <p>Drive the trains of Tokyo, from neon streets to the edge of the sea.
-      ${ja("ネオンの街から、海辺の線路まで。東京の電車を運転しよう。")}</p>
+    <p>Drive the local trains of a fictional Japanese city, from neon streets to the sea.
+      ${ja("ネオンの街から、海辺の線路まで。架空の街の電車を運転しよう。")}</p>
     <h2>How would you like to travel? ${ja("旅のスタイル")}</h2>
     ${pictureButtons([
       { value: "drive", name: "Drive", japanese: "運転する", detail: "Take the controls and stop on the mark", picture: "mode-drive" },
@@ -575,8 +586,8 @@ const mapPicture = (svg: string) => `<div class="map" tabindex="0" role="group" 
 
 function showMap() {
   showPanel(`<h1>Metro map ${ja("路線図")}</h1>
-    <p>Two lines that meet where the city reaches the sea.
-      ${ja("街と海が出会う駅で、二つの路線がつながります。")}</p>
+    <p>Two lines that cross at Mikazukibashi.
+      ${ja("二つの路線は、三日月橋駅でつながります。")}</p>
     ${mapPicture(metroMap())}
     <div class="actions">${Object.values(ROUTES).map(({ data }) =>
       `<button data-route="${data.id}" type="button">Choose ${data.name}</button>`).join("")}
@@ -977,7 +988,7 @@ function frame(time: number) {
     const tunnel = route.inTunnel(sim.position);
     audio.update(sim.position, sim.velocity, sim.notch, {
       crossing: route.data.crossings.some((c) => Math.abs(c - sim.position) < 90),
-      rain: weather === "rain", tunnel, bridge: route.onBridge(sim.position, -10), sea: route.data.id === "shiokaze",
+      rain: weather === "rain", tunnel, bridge: route.onBridge(sim.position, -10), sea: sim.position > (route.data.coast ?? Infinity),
     });
     if (weather === "rain" || weather === "snow") cab.updateGlass(dt, sim.velocity, weather === "snow", !tunnel);
   }

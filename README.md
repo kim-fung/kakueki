@@ -1,15 +1,15 @@
 # kakueki 各駅
 
-**Drive the trains of Tokyo, from neon streets to the edge of the sea.**<br>
-**ネオンの街から、海辺の線路まで。東京の電車を運転しよう。**
+**Drive the local trains of a fictional Japanese city, from neon streets to the sea.**<br>
+**ネオンの街から、海辺の線路まで。架空の街の電車を運転しよう。**
 
 ### [▶ Play in your browser ブラウザで遊ぶ](https://kim-fung.github.io/kakueki/)
 
-![Driving through a rainy, neon-lit Tokyo street at night](public/rainy-night.jpg)
+![Driving along a rainy, neon-lit city street at night, with the cab's instruments and the line strip in view](public/rainy-night.jpg)
 
-kakueki is a short train simulator that runs in the browser. Close the doors, follow the signals, and bring the train to rest exactly at the platform marker. Trips take from four to fourteen minutes. Or choose relax mode, and just watch the view.
+kakueki is a short train simulator that runs in the browser. Close the doors, follow the signals, and bring the train to rest exactly at the platform marker. Trips take from six to fourteen minutes. Or choose relax mode, and just watch the view.
 
-kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュレーターです。ドアを閉め、信号に従い、停止位置にぴったり電車を止めましょう。1回の運転は約4分から14分。景色を眺めるだけの「車窓の旅」もあります。
+kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュレーターです。ドアを閉め、信号に従い、停止位置にぴったり電車を止めましょう。1回の運転は約6分から14分。景色を眺めるだけの「車窓の旅」もあります。
 
 | Over the river 川を渡る | Station stop 駅に到着 |
 |---|---|
@@ -19,11 +19,15 @@ kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュ�
 |---|---|
 | ![The Shiokaze Line running beside the sea at sunset](public/coast.jpg) | ![The night train passing through the city](public/night-train.jpg) |
 
-![Inside the driver's cab, with the driver at the controls and the sea outside](public/cab.jpg)
+| Changing lines のりかえ | In the cab 運転台 |
+|---|---|
+| ![Trains of both lines side by side at Mikazukibashi](public/interchange.jpg) | ![Inside the driver's cab, with the driver at the controls and the sea outside](public/cab.jpg) |
+
+![The start screen, with picture cards for driving, autopilot, relax mode and today's challenge](public/start.jpg)
 
 ## Metro map 路線図
 
-![Map of the Hoshimi Line and the Shiokaze Line, which meet at Shin-Hoshimi and Shiomi](public/metro-map.svg)
+![Map of the Hoshimi Line and the Shiokaze Line, which cross at Mikazukibashi](public/metro-map.svg)
 
 ## Where the name comes from 名前の由来
 
@@ -39,7 +43,7 @@ In English it would simply be "the local". It is the slowest train on the line, 
 
 「各駅」は「各駅停車」を短くした言葉です。すべての駅に止まる、いちばん身近な電車。一駅ずつ丁寧に止まることが、このゲームのテーマです。
 
-The railway is fictional. Most names on the first line look up at the night sky:
+The city and its railway are fictional. Most names on the first line look up at the night sky:
 
 - **Hoshimi Line** 星見線: "stargazing"
 - **Hoshimachi** 星町: "star town"
@@ -51,9 +55,10 @@ The railway is fictional. Most names on the first line look up at the night sky:
 - **Gingakoen** 銀河公園: "galaxy park"
 - **Shin-Hoshimi** 新星見: "new Hoshimi"
 
-The names on the second line belong to the sea:
+The names on the second line belong to the wind and the sea. It shares Mikazukibashi with the first line:
 
 - **Shiokaze Line** 潮風線: "sea breeze"
+- **Kazamizaka** 風見坂: "weathervane hill"
 - **Shiomi** 汐見: "tide view"
 - **Kamomegaura** 鴎ヶ浦: "seagull cove"
 - **Isonoki** 磯ノ木: "tree on the rocky shore"
@@ -69,7 +74,8 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 
 ## Features 特徴
 
-- **Two lines 路線:** the Hoshimi Line (星見線) crosses the city, with eight stations, two river bridges, a tunnel and a quiet suburb. The Shiokaze Line (潮風線) is a single track along the sea, with a fishing harbour, a shrine gate in the water, two cliff tunnels and a lighthouse at the end.
+- **Two lines 路線:** the Hoshimi Line (星見線) crosses the city, with eight stations, two river bridges, a tunnel and a quiet suburb. The Shiokaze Line (潮風線) starts in the city and comes out of a tunnel beside the sea, where its single track passes a fishing harbour, a shrine gate in the water and two more tunnels on the way to a lighthouse.
+- **An interchange 乗換駅:** the lines meet at Mikazukibashi (三日月橋), where you can see the other line's trains across the platform.
 - **A working cab 運転台:** drag to look around, and scroll to lean in to the instruments. The speedometer, ATS panel, brake pressures and train information screen all follow what the train is doing. Older trains have dials and a paper timetable instead.
 - **Metro map 路線図:** see both lines on the start screen, and pause to find your train on the map. A strip along the top shows your progress while you drive.
 - **Autopilot 自動運転:** stay in the cab, with every display on, while the train drives itself.
@@ -136,7 +142,7 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite.
 - `src/sim.ts`: train handling, doors, timetable and scoring
 - `src/service.ts` and `src/fleet.ts`: what can be driven, and how other trains behave
 - `src/autopilot.ts`: drives the train by itself, for autopilot, relax mode and the tests
-- `src/world.ts`: puts a line together from `railway.ts` (track, signals, stations), `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `coast.ts` (the sea and shore) and `life.ts` (people, the festival)
+- `src/world.ts`: puts a line together from `railway.ts` (track, signals, stations), `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `interchange.ts` (the other line's platforms and trains), `coast.ts` (the sea and shore) and `life.ts` (people, the festival)
 - `src/site.ts`, `src/layout.ts` and `src/kit.ts`: placing objects beside the track, and shared materials
 - `src/models.ts` and `src/textures.ts`: shapes and surfaces
 - `src/atmosphere.ts`: sky, sunlight, weather and graphics quality

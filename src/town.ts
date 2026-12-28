@@ -9,26 +9,49 @@ import {
 import { shrineAt } from "./life.ts";
 import type { Scenery, Span } from "./track.ts";
 
-/** Stretches with streets on both sides of the line, clear of rivers and hills. */
-export function streetSpans(site: Site): Span[] {
+/** Built-up stretches on one side of the line, clear of rivers and hills. */
+function openSpans(site: Site, side: number): Span[] {
   const { data } = site;
   return site.except([
+    // A single line has the sea on its right once it leaves the city
+    ...(side > 0 && !site.other ? data.scenery.filter((z) => z.kind !== "city") : []),
     ...data.bridges.map((z) => ({ from: z.from - 8, to: z.to + 8 })),
     ...data.tunnels.map((z) => ({ from: z.from - CUTTING, to: z.to + CUTTING })),
     ...data.scenery.filter((z) => z.kind === "wild"),
   ]);
 }
 
+/** Stretches with a street beside the line, which stops wherever another line is in the way. */
+export function streetSpans(site: Site, side: number): Span[] {
+  const step = 4;
+  return openSpans(site, side).flatMap(({ from, to }) => {
+    const clear: Span[] = [];
+    let start: number | undefined;
+    for (let s = from; s <= to; s += step) {
+      const shut = [7, 12, 17].some((d) => site.blocked(s, site.out(side, d), 6));
+      if (!shut) start ??= s;
+      if (start !== undefined && (shut || s + step > to)) {
+        if (s - start > 30) clear.push({ from: start, to: shut ? s - step : to });
+        start = undefined;
+      }
+    }
+    return clear;
+  });
+}
+
+/** Which sides of the line have anything built on them. */
+export const builtSides = (site: Site) => [-1, 1].filter((side) => openSpans(site, side).length > 0);
+
 export function buildTown(site: Site) {
-  const { layout, kit, route, other, random } = site;
-  const spans = streetSpans(site);
-  const sides = other ? [-1, 1] : [-1];
+  const { layout, kit, route, random } = site;
+  const sides = builtSides(site);
+  const streets = new Map(sides.map((side) => [side, streetSpans(site, side)]));
   const isKind = (s: number, ...kinds: Scenery[]) => kinds.includes(route.sceneryAt(s));
 
   // Streets
   for (const side of sides) {
     const x = (d: number) => site.out(side, d);
-    for (const { from, to } of spans) {
+    for (const { from, to } of streets.get(side)!) {
       const strip = (a: number, b: number, y: number, material: THREE.Material) => {
         const [l, r] = side < 0 ? [x(b), x(a)] : [x(a), x(b)];
         layout.ribbon([[l, y], [r, y]], from, to, material);
@@ -48,15 +71,17 @@ export function buildTown(site: Site) {
     }
   }
 
-  buildBuildings(site, spans, sides, isKind);
-  buildHouses(site, spans, sides, isKind);
+  buildBuildings(site, sides, isKind);
+  buildHouses(site, sides, isKind);
 
   // Trees along the verge
   const crowns = [crownGeometry(random), crownGeometry(random)];
-  for (const { from, to } of spans) {
+  for (const { from, to } of openSpans(site, -1)) {
     for (let s = from + 6; s < to - 4; s += site.between(7, 19)) {
       if (site.inStation(s, 6) || site.nearCrossing(s, 12)) continue;
-      const x = site.out(site.pick(sides), 6.8);
+      const side = site.pick(sides);
+      if (!streets.get(side)!.some((z) => s > z.from && s < z.to)) continue;
+      const x = site.out(side, 6.8);
       const scale = site.between(0.75, 1.2);
       const spin = random() * 6;
       const kind = random() < 0.45 ? 1 : 0;
@@ -74,7 +99,7 @@ export function buildTown(site: Site) {
   ]);
   for (const side of sides) {
     const x = (d: number) => site.out(side, d);
-    for (const { from, to } of spans) {
+    for (const { from, to } of streets.get(side)!) {
       for (let s = from + (side < 0 ? 14 : 28); s < to - 4; s += isKind(s, "city") ? 28 : 40) {
         if (site.nearCrossing(s, 7)) continue;
         const turn = side < 0 ? 0 : Math.PI;
@@ -94,12 +119,12 @@ export function buildTown(site: Site) {
       }
     }
   }
-  return buildTraffic(site, spans, sides);
+  return buildTraffic(site, streets);
 }
 
 type IsKind = (s: number, ...kinds: Scenery[]) => boolean;
 
-function buildBuildings(site: Site, spans: Span[], sides: number[], isKind: IsKind) {
+function buildBuildings(site: Site, sides: number[], isKind: IsKind) {
   const { layout, kit, data, route, random } = site;
   const variant = (style: FacadeStyle, depth: number, floors: number, bays: number) => {
     const shape = { depth, floors, bays, balconies: style === "apartment" };
@@ -133,7 +158,7 @@ function buildBuildings(site: Site, spans: Span[], sides: number[], isKind: IsKi
 
   for (const side of sides) {
     [19.4, 36, 54, 75].forEach((row, rowIndex) => {
-      for (const span of spans) {
+      for (const span of openSpans(site, side)) {
         let start = span.from + 2 + random() * 5;
         while (start < span.to - 14) {
           const v = site.pick(rowIndex === 0 ? frontRow : backRows);
@@ -148,6 +173,7 @@ function buildBuildings(site: Site, spans: Span[], sides: number[], isKind: IsKi
           start += length + 0.7 + random() * 1.6;
           if (!isKind(s, "city")) continue;
           const lateral = site.out(side, row);
+          if (site.blocked(s, lateral, v.depth / 2 + 8)) continue;
           layout.add(v.geometry, kit.facades[v.style], s, layout.place(s, lateral, STREET_Y, random() < 0.5 ? 0 : Math.PI), site.pick(kit.palettes[v.style]));
           const face = lateral - side * (v.depth / 2);
           if (rowIndex === 0) {
@@ -180,14 +206,15 @@ function buildBuildings(site: Site, spans: Span[], sides: number[], isKind: IsKi
 
   // Distant towers, kept clear of rivers, hills and the rest of the line
   if (sides.length < 2) return;
+  const spans = openSpans(site, 1);
   const towers = [0, 1, 2].map((i) => variant(i === 1 ? "office" : "glass", 24, 26 + i * 8, 8));
   for (let i = 0; i < data.length / 30; i++) {
     const s = random() * data.length;
     const x = (random() < 0.5 ? -1 : 1) * site.between(125, 385);
     const p = route.offsetAt(s, x);
-    if (!isKind(s, "city") && random() < 0.85) continue;
+    if (!isKind(s, "city") && (!site.other || random() < 0.85)) continue;
     if (!spans.some((z) => s > z.from + 25 && s < z.to - 25)) continue;
-    if (route.distanceToTrack(p.x, p.z) < 110) continue;
+    if (route.distanceToTrack(p.x, p.z) < 110 || site.blocked(s, x, 26)) continue;
     const tower = site.pick(towers);
     const stretch = 0.7 + random() * 0.6;
     layout.add(tower.geometry, kit.facades[tower.style], s, layout.place(s, x, STREET_Y, random() * 3, size(1, stretch, 1)), site.pick(kit.palettes[tower.style]));
@@ -195,7 +222,7 @@ function buildBuildings(site: Site, spans: Span[], sides: number[], isKind: IsKi
   }
 }
 
-function buildHouses(site: Site, spans: Span[], sides: number[], isKind: IsKind) {
+function buildHouses(site: Site, sides: number[], isKind: IsKind) {
   const { layout, kit, data, random } = site;
   const houses = [houseGeometry(random, 3, 8, false), houseGeometry(random, 4, 7, false), houseGeometry(random, 3, 7, false), houseGeometry(random, 4, 9, false)];
   const cottages = [houseGeometry(random, 3, 7, true), houseGeometry(random, 4, 8, true), houseGeometry(random, 5, 8, true)];
@@ -209,7 +236,7 @@ function buildHouses(site: Site, spans: Span[], sides: number[], isKind: IsKind)
 
   for (const side of sides) {
     [19, 33, 47, 62, 80].forEach((row, rowIndex) => {
-      for (const span of spans) {
+      for (const span of openSpans(site, side)) {
         let s = span.from + site.between(6, 14);
         while (s < span.to - 9) {
           const village = isKind(s, "village");
@@ -279,10 +306,10 @@ function busLights() {
   ]);
 }
 
-function buildTraffic(site: Site, spans: Span[], sides: number[]) {
+function buildTraffic(site: Site, streets: Map<number, Span[]>) {
   const { layout, data } = site;
   const vehicle = getVehicle(site);
-  const cars = spans.flatMap((span) => sides.flatMap((side) => {
+  const cars = [...streets].flatMap(([side, spans]) => spans.flatMap((span) => {
     const spacing = data.scenery.find((z) => span.from < z.to && span.to > z.from)?.kind === "village" ? 190 : 95;
     const count = Math.floor((span.to - span.from) / spacing);
     return Array.from({ length: count }, (_, i) => ({

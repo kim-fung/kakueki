@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Conditions } from "./kit.ts";
 import { setSnow, setStreetLight, setTunnels } from "./models.ts";
 import { buildCoast } from "./coast.ts";
+import { buildInterchange } from "./interchange.ts";
 import { buildFestival, buildFireworks, buildPavements } from "./life.ts";
 import { buildCrossings, buildSignals, buildStations, buildTrack, buildWorks, type Passengers } from "./railway.ts";
 import type { Aspect } from "./sim.ts";
@@ -36,13 +37,14 @@ export function createWorld(id: RouteId): World {
   const route = ROUTES[id];
   const site = new Site(route, 20);
   buildTrack(site);
-  if (id === "shiokaze") buildCoast(site);
+  if (route.data.coast !== undefined) buildCoast(site);
   else {
     buildGround(site);
     buildRivers(site);
     buildTunnels(site, { crest: 34, names: ["月見トンネル"] });
     buildLandmark(site);
   }
+  for (const transfer of route.data.transfers) buildInterchange(site, transfer);
   const updateTraffic = buildTown(site);
   const setSignals = buildSignals(site);
   const setCrossingLights = buildCrossings(site);
@@ -74,7 +76,7 @@ export function createWorld(id: RouteId): World {
       updateTraffic(dt, trainPosition);
       updatePavements(dt, trainPosition);
       updateFestival?.(dt, trainPosition);
-      for (const update of site.updates) update(dt, time);
+      for (const update of site.updates) update(dt, time, trainPosition);
       return updateFireworks?.(dt, trainPosition) ?? 0;
     },
   };

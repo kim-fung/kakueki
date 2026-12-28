@@ -190,25 +190,32 @@ export interface HillShape {
   names: string[];
   /** Material for a cliff that drops into the sea on the right of the line. */
   cliff?: THREE.Material;
+  /** Index of a tunnel that starts inland, with a hill on both sides, and comes out beside the sea. */
+  inland?: number;
 }
 
+/** How far before the end of an inland tunnel the sea cliff begins. */
+const CLIFF_START = 110;
+
 /** Height of the hill around a tunnel at a distance from the track centre. */
-function hillHeight(tunnel: Span, shape: HillShape) {
-  return (s: number, side: number, distance: number) => {
+function hillHeight(tunnel: Span, shape: HillShape, inland: boolean) {
+  return (s: number, side: number, distance: number): number => {
     const outside = Math.max(tunnel.from - s, s - tunnel.to, 0);
     // The seaward side opens out quickly to show the view
-    const near = 1 - smooth(outside / (shape.cliff && side > 0 ? 24 : CUTTING));
+    const near = 1 - smooth(outside / (shape.cliff && side > 0 && !(inland && s < tunnel.from) ? 24 : CUTTING));
     const middle = outside ? 0 : Math.sin((Math.PI * (s - tunnel.from)) / (tunnel.to - tunnel.from)) ** 0.8;
     const bumps = Math.sin(s * 0.031 + distance * 0.02 * side) * Math.cos(distance * 0.043 + side) * 3 * near;
     const rise = near * (PORTAL_TOP + 18 * smooth((distance - PORTAL_HALF) / 60)) + shape.crest * middle;
+    const edge = 1 - smooth((distance - 60) / 215);
+    const land = (rise + bumps * smooth((distance - PORTAL_HALF) / 20)) * edge - 0.75 * (1 - near * edge);
     if (shape.cliff && side > 0) {
       // Away from the portal the land narrows to the strip beside the sea wall
-      const edge = 1 - smooth((distance - 6 - 30 * near) / (9 + 15 * near));
+      const narrow = 1 - smooth((distance - 6 - 30 * near) / (9 + 15 * near));
       const top = rise * (0.75 + 0.25 * near) + bumps * smooth((distance - PORTAL_HALF) / 20) - 0.75 * (1 - near);
-      return (top + 9) * edge - 9;
+      const sea = (top + 9) * narrow - 9;
+      return inland ? THREE.MathUtils.lerp(land, sea, smooth((s - tunnel.to + CLIFF_START) / (CLIFF_START - 20))) : sea;
     }
-    const edge = 1 - smooth((distance - 60) / 215);
-    return (rise + bumps * smooth((distance - PORTAL_HALF) / 20)) * edge - 0.75 * (1 - near * edge);
+    return land;
   };
 }
 
@@ -234,7 +241,8 @@ export function buildTunnels(site: Site, shape: HillShape) {
   const coping = paint(new THREE.BoxGeometry(PORTAL_HALF * 2 + 2, 0.5, 1.9), 0xb9b3a7);
 
   data.tunnels.forEach((tunnel, index) => {
-    const height = hillHeight(tunnel, shape);
+    const inland = shape.inland === index;
+    const height = hillHeight(tunnel, shape, inland);
     const at = (s: number, lateral: number) => height(s, Math.sign(lateral - centre), Math.abs(lateral - centre));
     const left = LATERALS.map((d) => centre - d);
     const right = LATERALS.map((d) => centre + d).reverse();
@@ -242,10 +250,13 @@ export function buildTunnels(site: Site, shape: HillShape) {
     const ledge = shape.cliff ? right.findIndex((x) => x - centre > 22) : right.length - 1;
     const [land, rock] = [right.slice(0, ledge + 1), right.slice(ledge)];
     layout.surface(tunnel.from, tunnel.to, [...left, centre - 3, centre + 3, ...land], at, kit.forestFloor);
-    if (shape.cliff) layout.surface(tunnel.from, tunnel.to, rock, at, shape.cliff);
+    const turn = inland ? tunnel.to - CLIFF_START : tunnel.from;
+    if (inland) layout.surface(tunnel.from, turn, rock, at, kit.forestFloor);
+    if (shape.cliff) layout.surface(turn, tunnel.to, rock, at, shape.cliff);
     for (const [from, to] of [[tunnel.from - CUTTING, tunnel.from], [tunnel.to, tunnel.to + CUTTING]]) {
       layout.surface(from, to, left, at, kit.forestFloor);
-      layout.surface(from, to, right, at, shape.cliff ?? kit.forestFloor, 6, shape.cliff ? 4 : 8);
+      const bare = inland && from < tunnel.from ? undefined : shape.cliff;
+      layout.surface(from, to, right, at, bare ?? kit.forestFloor, 6, bare ? 4 : 8);
       for (const x of [centre - PORTAL_HALF, centre + PORTAL_HALF]) {
         layout.wall(from, to, x, -0.7, (s) => Math.max(at(s, x), -0.6) + 0.35, kit.concrete);
       }
@@ -279,7 +290,7 @@ export function buildTunnels(site: Site, shape: HillShape) {
       const s = site.between(tunnel.from - CUTTING + 4, tunnel.to + CUTTING - 4);
       const outside = s < tunnel.from || s > tunnel.to;
       const side = random() < 0.5 ? -1 : 1;
-      const distance = (outside ? PORTAL_HALF + 3 : 0) + random() ** 1.7 * (shape.cliff && side > 0 ? 34 : 215);
+      const distance = (outside ? PORTAL_HALF + 3 : 0) + random() ** 1.7 * (shape.cliff && side > 0 && !(inland && s < tunnel.to - 40) ? 34 : 215);
       const y = height(s, side, distance);
       if (y < 0.4) continue;
       const scale = site.between(1.9, 3.7);

@@ -9,12 +9,15 @@ import type { Span } from "./track.ts";
 const FLAT = -0.62;
 const SEABED = -9;
 const SEA_Y = WATER_Y + 1.1;
-const HARBOUR: Span = { from: 1095, to: 1265 };
+const HARBOUR: Span = { from: 3295, to: 3465 };
+/** Where the headland between the city and the sea drops into the water. */
+const HEADLAND = 1850;
 
-/** The sea, the shore and the hills behind it, for a line that runs along the coast. */
+/** The sea, the shore and the hills behind it, for a line that leaves the city and runs along the coast. */
 export function buildCoast(site: Site) {
   const { layout, kit, data, route, random } = site;
   const end = data.length;
+  const coast = data.coast!;
   const sand = kit.wettable(cityMaterial({ map: grainTexture("#d9c39a", ["#cdb589", "#e5d3ad", "#c2a97c"], 8000, 1.8), side: THREE.DoubleSide }, 0.4), 0.95, 0.5, 0.7);
   const rock = kit.wettable(cityMaterial({ map: grainTexture("#7d766c", ["#6b655c", "#8f887d", "#5a554e", "#9a9488"], 7000, 6), side: THREE.DoubleSide }, 0.3, 0.7), 0.95, 0.45);
 
@@ -22,6 +25,12 @@ export function buildCoast(site: Site) {
   const village = (s: number) => {
     let sum = 0;
     for (const d of [-50, -25, 0, 25, 50]) sum += route.sceneryAt(s + d) === "village" ? 0.2 : 0;
+    return smooth(sum);
+  };
+  /** 1 in the city, falling to 0 as the hills close in. */
+  const city = (s: number) => {
+    let sum = 0;
+    for (const d of [-50, -25, 0, 25, 50]) sum += route.sceneryAt(s + d) === "city" || s + d < 0 ? 0.2 : 0;
     return smooth(sum);
   };
   const inlet = (s: number, margin: number) => {
@@ -46,7 +55,7 @@ export function buildCoast(site: Site) {
 
   const hill = (s: number, lateral: number) => {
     const away = -lateral;
-    const start = 13 + 51 * village(s);
+    const start = 13 + 51 * village(s) + 400 * city(s);
     const from = start + (175 - start) * inlet(s, 45);
     const climb = smooth((away - from) / 240);
     const bumps = 6 * Math.sin(s * 0.017 + away * 0.012) * Math.cos(away * 0.023 - s * 0.006) + 9 * Math.sin(s * 0.0062 + 1);
@@ -56,6 +65,17 @@ export function buildCoast(site: Site) {
   const hillside = [-820, -640, -500, -400, -320, -260, -210, -170, -138, -110, -88, -70, -54, -40, -29, -20, -12];
   layout.surface(0, end, hillside, hill, kit.forestFloor, 7, 9);
 
+  // City ground, and on the right the headland that hides the sea from it
+  layout.surface(0, 1530, [-460, -300, -180, -100, -64], () => FLAT, kit.ground, 6.7, 20);
+  const headland = (s: number, lateral: number) => {
+    const ridge = smooth((s - 1490) / 150) * (1 - smooth((s - 1690) / 150));
+    const rise = ridge * smooth((lateral - 90) / 190) * (62 + 14 * Math.sin(lateral * 0.017) + 7 * Math.sin(lateral * 0.05 + s * 0.02));
+    return FLAT - 0.03 + rise - 9 * smooth((s - HEADLAND + 60) / 60);
+  };
+  const across = [4.8, 12, 30, 60, 90, 120, 150, 190, 230, 280, 340, 420, 520, 650, 800, 1000, 1300];
+  layout.surface(0, 1480, across, headland, kit.ground, 6.7, 20);
+  layout.surface(1480, HEADLAND, across, headland, kit.forestFloor, 7, 10);
+
   for (const { from, to } of site.except(data.bridges)) {
     layout.surface(from, to, [-66, -40, -12], () => FLAT, kit.forestFloor, 7, 20);
     layout.surface(from, to, [-12, -3], () => FLAT, kit.grass, 6, 20);
@@ -63,7 +83,7 @@ export function buildCoast(site: Site) {
     // The strip between the rails and the sea wall widens at the loop
     layout.strip(from, to, () => 0, (s) => shore(s), () => FLAT, kit.grass);
   }
-  for (const { from, to } of site.except([...data.bridges, ...data.tunnels])) {
+  for (const { from, to } of site.except([...data.bridges, ...data.tunnels], 0, coast)) {
     layout.ribbon([[0, -4.2], [0, -0.3], [0.45, -0.3], [0.45, -4.2]], from, to, kit.concrete, 4, shore);
   }
 
@@ -77,7 +97,8 @@ export function buildCoast(site: Site) {
   };
   const offshore = [0, 3, 7, 12, 18, 26, 36, 50];
   for (const zone of data.scenery) {
-    layout.surface(zone.from, zone.to, offshore, (s, d) => beach(s, d), zone.kind === "village" ? sand : rock, 5, 6, shore);
+    if (zone.to <= HEADLAND) continue;
+    layout.surface(Math.max(zone.from, HEADLAND), zone.to, offshore, (s, d) => beach(s, d), zone.kind === "village" ? sand : rock, 5, 6, shore);
   }
   for (const { from, to } of data.bridges) {
     for (const [a, b, turn] of [[from - 1, from + 16, 1], [to - 16, to + 1, -1]]) {
@@ -95,7 +116,7 @@ export function buildCoast(site: Site) {
   const foam = lightFog(new THREE.MeshBasicMaterial({ map: foamTexture(), side: THREE.DoubleSide, opacity: 0.5 }));
   kit.changes.push((c) => foam.color.setScalar(1 - c.night * 0.82));
   const surf = foam.map!.offset;
-  for (const { from, to } of site.except(data.bridges, 4)) {
+  for (const { from, to } of site.except(data.bridges, 4, coast)) {
     layout.ribbon([[5.5, SEA_Y + 0.07], [30, SEA_Y + 0.05]], from, to, foam, 24, shore);
   }
   site.updates.push((_, time) => {
@@ -109,7 +130,7 @@ export function buildCoast(site: Site) {
     const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x, y, z));
     return paint(new THREE.CylinderGeometry(0.24, 0.42, 1.25, 7).translate(0, 0.62, 0).applyQuaternion(turn), 0xaaa69c);
   }));
-  for (let s = 6; s < end; s += 2.3) {
+  for (let s = coast; s < end; s += 2.3) {
     if (route.inTunnel(s, 4) || route.onBridge(s, 6)) continue;
     const calm = village(s);
     if (calm > 0.5 || random() < calm) continue;
@@ -127,7 +148,7 @@ export function buildCoast(site: Site) {
   // Woodland on the hills, thickest near the line
   const woods = [woodlandGeometry(random), woodlandGeometry(random)];
   const shades = [0xffffff, 0xd6dcc0, 0xc2cfae, 0xdfe0b0].map((c) => new THREE.Color(c));
-  for (let i = 0; i < 9500; i++) {
+  for (let i = 0; i < 13500; i++) {
     const s = random() * end;
     const away = 15 + random() ** 1.5 * 340;
     const y = hill(s, -away);
@@ -136,7 +157,16 @@ export function buildCoast(site: Site) {
     layout.add(site.pick(woods), kit.foliage[random() < 0.06 ? 1 : 2], s, layout.place(s, -away, y + scale * 0.5, random() * 6, size(scale, scale * site.between(0.9, 1.35), scale)), site.pick(shades));
   }
 
-  buildTunnels(site, { crest: 24, names: ["夕凪トンネル", "岬トンネル"], cliff: rock });
+  for (let i = 0; i < 1500; i++) {
+    const s = site.between(1500, HEADLAND - 40);
+    const lateral = 100 + random() ** 1.4 * 800;
+    const y = headland(s, lateral);
+    if (y < 4) continue;
+    const scale = site.between(2.4, 4.4);
+    layout.add(site.pick(woods), kit.foliage[2], s, layout.place(s, lateral, y + scale * 0.5, random() * 6, size(scale, scale * site.between(0.9, 1.3), scale)), site.pick(shades));
+  }
+
+  buildTunnels(site, { crest: 24, names: ["風見トンネル", "夕凪トンネル", "岬トンネル"], cliff: rock, inland: 0 });
   buildFlowers(site);
   buildHarbour(site, HARBOUR);
   buildSeaSights(site);
@@ -283,7 +313,7 @@ function buildSeaSights(site: Site) {
     ...[-5, 5].flatMap((x) => [tube(0.55, 13, x, 5, 0, red, 14), ...[-2.6, 2.6].map((z) => tube(0.32, 7.5, x, 2.4, z, red, 10)), block(0.3, 0.45, 6, x, 4.4, 0, red)]),
     block(12.6, 0.8, 0.9, 0, 9, 0, red), block(15.4, 0.9, 1.3, 0, 11.6, 0, red), block(16.4, 0.42, 1.8, 0, 12.25, 0, 0x2b3134), block(1.3, 1.8, 0.3, 0, 10.2, 0, 0x2b3134),
   ]);
-  const s = 2170;
+  const s = 4370;
   layout.add(gate, kit.props, s, layout.place(s, 74, SEA_Y - 1, 0.35));
   for (const x of [66, 82]) site.glow(s - 2, x, SEA_Y + 1.5, 0xffb060, 2.6);
 
@@ -300,7 +330,7 @@ function buildSeaSights(site: Site) {
   };
   const shapes = [island(1), island(4), island(8)];
   const woods = woodlandGeometry(random);
-  for (const [along, lateral, width, height] of [[700, 520, 70, 24], [1750, 640, 130, 46], [2420, 330, 34, 15], [3050, 720, 160, 60], [3950, 430, 52, 20], [4700, 760, 140, 40]]) {
+  for (const [along, lateral, width, height] of [[2900, 520, 70, 24], [3950, 640, 130, 46], [4620, 330, 34, 15], [5250, 720, 160, 60], [6150, 430, 52, 20], [6900, 760, 140, 40]]) {
     layout.add(shapes[along % 3], kit.forestFloor, along, layout.place(along, lateral, SEA_Y - 0.5, along, size(width, height, width * 0.7)));
     for (let i = 0; i < 46; i++) {
       const angle = random() * Math.PI * 2;
@@ -318,7 +348,7 @@ function buildSeaSights(site: Site) {
     return g;
   }));
   for (let i = 0; i < 26; i++) {
-    const along = (i + random()) * (data.length / 26);
+    const along = data.coast! + 60 + (i + random()) * ((data.length - data.coast! - 60) / 26);
     const lateral = site.between(95, 330);
     layout.add(i % 3 ? site.pick(boats) : sail, kit.props, along, layout.place(along, lateral, SEA_Y, random() * 6));
     // Squid boats carry bright lamps at night
@@ -388,7 +418,7 @@ function buildTurbines(site: Site, hill: (s: number, lateral: number) => number)
   ]);
   const blades = merge([0, 1, 2].map((i) =>
     paint(new THREE.BoxGeometry(1.1, 22, 0.24).translate(0, 11.5, 0).rotateZ((i * Math.PI * 2) / 3), 0xf4f5f5)));
-  const rotors = [[560, -230], [690, -270], [2830, -240], [2960, -215], [4560, -210]].map(([s, lateral]) => {
+  const rotors = [[2760, -230], [2890, -270], [5030, -240], [5160, -215], [6760, -210]].map(([s, lateral]) => {
     const y = hill(s, lateral) - 1;
     layout.add(mast, kit.props, s, layout.place(s, lateral, y, 0.5));
     const rotor = new THREE.Mesh(blades, kit.props);

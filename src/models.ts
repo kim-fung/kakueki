@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-const MAX_TUNNELS = 2;
+const MAX_TUNNELS = 3;
 
 /** Values shared by every material in the scene. */
 const shared = {

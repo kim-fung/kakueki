@@ -90,11 +90,14 @@ export function buildTrack(site: Site) {
     ...data.bridges.map((z) => ({ from: z.from - 1, to: z.to + 1 })),
     ...data.tunnels.map((z) => ({ from: z.from - CUTTING, to: z.to + CUTTING })),
   ];
-  for (const { from, to } of site.except(gaps)) {
-    for (const x of walls) {
-      layout.ribbon([[x, -0.62], [x, 0.15], [x + 0.2, 0.15], [x + 0.2, -0.62]], from, to, kit.concrete);
-      for (let s = from; s < to - 2; s += 2) layout.add(fencePost, kit.lowProps, s, layout.place(s, x + 0.1, 0.15));
-    }
+  // Where a single line runs through the city, there are streets on its right as well
+  const open = site.except([...gaps, ...data.scenery.filter((z) => z.kind !== "city")]);
+  for (const { from, to, x } of [
+    ...site.except(gaps).flatMap((z) => walls.map((x) => ({ ...z, x }))), ...(other ? [] : open.map((z) => ({ ...z, x: 4.2 }))),
+  ]) {
+    if (site.blocked((from + to) / 2, x, 5)) continue;
+    layout.ribbon([[x, -0.62], [x, 0.15], [x + 0.2, 0.15], [x + 0.2, -0.62]], from, to, kit.concrete);
+    for (let s = from; s < to - 2; s += 2) layout.add(fencePost, kit.lowProps, s, layout.place(s, x + 0.1, 0.15));
   }
 
   // Speed limit signs
@@ -172,13 +175,14 @@ export function buildCrossings(site: Site) {
   ]);
   for (const c of data.crossings) {
     // On the coast the road ends at the sea wall
-    const width = other ? 180 : 96;
+    const through = other > 0 || site.route.sceneryAt(c) === "city";
+    const width = through ? 180 : 96;
     const road = new THREE.Mesh(new THREE.BoxGeometry(width, 0.56, 8), kit.asphalt);
-    road.applyMatrix4(layout.place(c, other ? 2 : 5 - width / 2, -0.3));
+    road.applyMatrix4(layout.place(c, through ? other / 2 : 5 - width / 2, -0.3));
     road.receiveShadow = true;
     layout.addMesh(road, c);
     const edge = other ? 6.6 : 5;
-    for (const [x, outward] of [[-edge, -1], [other ? other + edge : 4.3, 1]]) {
+    for (const [x, outward] of [[-edge, -1], [through ? other + edge : 4.3, 1]]) {
       layout.add(barrier, kit.props, c, layout.place(c, x, 0.85));
       for (const d of [-4.5, 4.5]) {
         layout.add(post, kit.props, c, layout.place(c + d, x, -0.1));
@@ -188,7 +192,7 @@ export function buildCrossings(site: Site) {
           layout.addMesh(mesh, c);
         });
       }
-      if (!other && outward > 0) continue;
+      if (!through && outward > 0) continue;
       const waiting = layout.place(c + outward * 1.9, x + outward * (other ? 10.5 : 5), -0.02, outward * Math.PI / 2);
       layout.add(car.body, car.paint, c, waiting, vehicleColor(site));
       layout.add(car.trim, car.paint, c, waiting);
@@ -309,7 +313,7 @@ export interface Passengers {
   alight(station: number, doors: number[]): void;
 }
 
-export function buildStations(site: Site): Passengers {
+export function buildStations(site: Site, destination?: string): Passengers {
   const { layout, kit, data, other, random } = site;
   const parts = (stationKit ??= createStationKit(site));
   const terminus = data.stations[data.stations.length - 1];
@@ -318,7 +322,7 @@ export function buildStations(site: Site): Passengers {
     const from = station.stop - PLATFORM_BACK;
     const to = station.stop + PLATFORM_FRONT;
     const signMaterial = kit.bright(new THREE.MeshBasicMaterial({ map: stationSign(station.kanji, station.name) }), 0.9, 0.85);
-    const boardMaterial = kit.bright(new THREE.MeshBasicMaterial({ map: departureBoard(terminus.kanji) }), 1.1, 1.8);
+    const boardMaterial = kit.bright(new THREE.MeshBasicMaterial({ map: departureBoard(destination ?? terminus.kanji) }), 1.1, 1.8);
     const second = other || (data.loop?.station === index ? site.route.secondTrackAt(station.stop) : 0);
     for (const side of second ? [-1, 1] : [-1]) {
       const at = (x: number) => (side < 0 ? -x : second + x);
@@ -330,7 +334,9 @@ export function buildStations(site: Site): Passengers {
       layout.ribbon(span([[1.6, 0.95], [1.6, 1.1], [7.2, 1.1]]), from, to, parts.platform);
       layout.ribbon(span([[1.62, 1.112], [1.74, 1.112]]), from, to, kit.line);
       layout.ribbon(span([[2.35, 1.114], [2.65, 1.114]]), from, to, parts.tactile, 1);
-      layout.ribbon(span([[7.1, 1.1], [7.1, 2.5]]), from, to, parts.wall);
+      // Leave a way round the back wall to the other line's platform
+      const shared = data.transfers.some((t) => t.station === index && Math.sign(t.lateral) === side) ? 9 : 0;
+      layout.ribbon(span([[7.1, 1.1], [7.1, 2.5]]), from + shared, to - shared, parts.wall);
       layout.ribbon(span([[2.2, 4.5], [2.2, 4.62], [7.5, 4.95], [7.5, 4.83], [2.2, 4.5]]), from + 4, to - 4, parts.canopy);
       for (let s = from + 8; s < to - 4; s += 10) {
         layout.add(parts.column, kit.props, s, layout.place(s, at(4.9), 1.1));

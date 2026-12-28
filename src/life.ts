@@ -5,7 +5,7 @@ import { Crowd, YUKATA, cyclistGeometry, stride } from "./people.ts";
 import { STREET_Y, type Site } from "./site.ts";
 import { smooth } from "./terrain.ts";
 import { canvasTexture } from "./textures.ts";
-import { streetSpans } from "./town.ts";
+import { builtSides, streetSpans } from "./town.ts";
 import type { Span } from "./track.ts";
 
 const WALKERS = 74;
@@ -15,8 +15,8 @@ const WINDOW = 400;
 
 /** People and bicycles on the pavements, kept to the stretch around the train. */
 export function buildPavements(site: Site) {
-  const spans = streetSpans(site);
-  const sides = site.other ? [-1, 1] : [-1];
+  const sides = builtSides(site);
+  const streets = new Map(sides.map((side) => [side, streetSpans(site, side)]));
   const crowd = new Crowd(site, WALKERS, { umbrellas: true });
   const walkers = Array.from({ length: WALKERS }, () => ({
     s: site.random() * WINDOW, side: site.pick(sides), direction: site.random() < 0.5 ? 1 : -1,
@@ -35,19 +35,19 @@ export function buildPavements(site: Site) {
     const start = position - BEHIND;
     /** Keeps someone within the moving stretch, which carries on past the end they leave by. */
     const wrap = (s: number) => start + ((((s - start) % WINDOW) + WINDOW) % WINDOW);
-    const open = (s: number, margin: number) => spans.some((z) => s > z.from + margin && s < z.to - margin);
+    const open = (side: number, s: number, margin: number) => streets.get(side)!.some((z) => s > z.from + margin && s < z.to - margin);
     walkers.forEach((w, i) => {
       const step = w.speed * dt;
       w.walked += step;
       w.s = wrap(w.s + step * w.direction);
       const quiet = site.route.sceneryAt(w.s) !== "city";
-      if (!open(w.s, 3) || (quiet && i % 3) || site.nearCrossing(w.s, 5)) crowd.hide(i);
+      if (!open(w.side, w.s, 3) || (quiet && i % 3) || site.nearCrossing(w.s, 5)) crowd.hide(i);
       else crowd.place(i, w.s, site.out(w.side, w.lateral), -0.34 + stride(w.walked), w.direction > 0 ? 0 : Math.PI, w.height);
     });
     crowd.commit();
     riders.forEach((r, i) => {
       r.s = wrap(r.s + r.speed * r.direction * dt);
-      const matrix = open(r.s, 4)
+      const matrix = open(r.side, r.s, 4)
         ? site.layout.place(r.s, site.out(r.side, r.direction * r.side > 0 ? 12.1 : 8.4), STREET_Y, r.direction > 0 ? 0 : Math.PI)
         : new THREE.Matrix4().makeScale(0, 0, 0);
       bikes.setMatrixAt(i, matrix);

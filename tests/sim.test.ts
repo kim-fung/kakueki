@@ -6,6 +6,7 @@ import { WEATHERS, createPlan, dailyChallenge, dayKey, type Service } from "../s
 import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
 import { ROUTES, type RouteId } from "../src/track.ts";
 
+import { createAnnouncements } from "../src/announcer.ts";
 import { mapPoint } from "../src/map.ts";
 
 const DT = 1 / 60;
@@ -261,6 +262,38 @@ test("the map marker moves steadily from one end of each line to the other", () 
       assert.ok((nx - x) * direction >= 0, `${id} goes backwards at ${s}`);
       assert.ok(Math.hypot(nx - x, ny - y) < 4, `${id} jumps at ${s}`);
       [x, y] = [nx, ny];
+    }
+  }
+});
+
+test("lines that meet agree on where, in the world and on the map", () => {
+  for (const id of routes) {
+    for (const { station, line, lateral } of ROUTES[id].data.transfers) {
+      const back = ROUTES[line].data.transfers.find((t) => t.line === id);
+      assert.ok(back, `${line} doesn't list ${id}`);
+      const [here, there] = [ROUTES[id].data.stations[station], ROUTES[line].data.stations[back.station]];
+      assert.deepEqual([here.name, here.kanji, here.kana], [there.name, there.kanji, there.kana]);
+      assert.equal(lateral, -back.lateral);
+      assert.deepEqual(mapPoint(id, here.stop), mapPoint(line, there.stop));
+    }
+  }
+});
+
+test("the announcer says where to change lines", () => {
+  const { next } = createAnnouncements(new Sim(undefined, { route: "shiokaze" }));
+  assert.match(next(1).english, /Change here for the Hoshimi Line/);
+  assert.match(next(1).japanese, /星見線は、お乗り換えです/);
+  assert.doesNotMatch(next(2).english, /Change here/);
+});
+
+test("short trips stop somewhere along the way and never promise a train they won't meet", () => {
+  for (const route of routes) {
+    for (const train of trains) {
+      const { stops, service } = new Sim(undefined, { route, train, short: true });
+      assert.ok(stops.length >= 3);
+      const { loop, stations } = ROUTES[route].data;
+      if (!loop || stations[stops[stops.length - 1]].stop > loop.from) continue;
+      for (let seed = 1; seed <= 30; seed++) assert.ok(createPlan({ ...service, expert: true }, seed).incidents.every((i) => i.kind !== "held"));
     }
   }
 });

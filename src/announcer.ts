@@ -1,5 +1,6 @@
 import type { Incident } from "./service.ts";
 import type { Sim } from "./sim.ts";
+import { ROUTES } from "./track.ts";
 
 export interface Announcement {
   /** Text for the voice. Station names are in kana so they are never misread. */
@@ -10,13 +11,23 @@ export interface Announcement {
 
 /** What the announcer says on one particular service. */
 export function createAnnouncements({ route, train, stops, opposing }: Sim) {
-  const { stations, name, kanji: lineKanji, kana: lineKana } = route.data;
+  const { stations, transfers, name, kanji: lineKanji, kana: lineKana } = route.data;
   const isTerminus = (station: number) => station === stops[stops.length - 1];
   const announcement = (template: string, station: number, english: string): Announcement => {
     const fill = (station: string, line: string, service: string) =>
       template.replaceAll("{name}", station).replaceAll("{line}", line).replaceAll("{service}", service);
     const { kana, kanji } = stations[station];
     return { speech: fill(kana, lineKana, train.kana), japanese: fill(kanji, lineKanji, train.kanji), english };
+  };
+  /** Adds the lines you can change to at a station. */
+  const withTransfers = (station: number, said: Announcement): Announcement => {
+    const lines = transfers.filter((t) => t.station === station).map((t) => ROUTES[t.line].data);
+    if (!lines.length) return said;
+    const change = (names: string[]) => `${names.join("、")}は、お乗り換えです。`;
+    return {
+      speech: said.speech + change(lines.map((l) => l.kana)), japanese: said.japanese + change(lines.map((l) => l.kanji)),
+      english: `${said.english} Change here for the ${lines.map((l) => l.name).join(" and the ")}.`,
+    };
   };
   return {
     boarding: (station: number) => announcement(
@@ -26,10 +37,10 @@ export function createAnnouncements({ route, train, stops, opposing }: Sim) {
     doorsClosing: (station: number) => announcement(
       "ドアを閉めます。ご注意ください。", station, "The doors are closing. Please take care.",
     ),
-    next: (station: number) => announcement(
+    next: (station: number) => withTransfers(station, announcement(
       isTerminus(station) ? "次は、{name}、{name}。この電車の終点です。" : "次は、{name}、{name}です。", station,
       `Next stop, ${stations[station].name}${isTerminus(station) ? ", where this train terminates" : ""}.`,
-    ),
+    )),
     incident: (kind: Incident["kind"], station: number) => announcement(...({
       held: opposing
         ? ["反対方向の電車が遅れているため、行き違いの駅でしばらく停車いたします。", station, "The train coming the other way is late. We will wait for it at the passing loop."]

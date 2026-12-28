@@ -1,5 +1,13 @@
 # Changelog 更新履歴
 
+## 2.3.0
+
+- The Shiokaze Line now starts in the city. It has two more stations, Kazamizaka and Mikazukibashi, and a tunnel that comes out beside the sea.
+- Mikazukibashi is an interchange: both lines stop side by side under a new station hall, with their own trains, signs and announcements.
+- The metro map shows the two lines crossing.
+- The game is now described as a fictional Japanese city.
+- New pictures of the game with the current cab and display.
+
 ## 2.2.0
 
 - A new start screen that asks one thing at a time: how to travel, then the line, the train, the time and weather, and the journey.

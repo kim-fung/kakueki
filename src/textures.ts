@@ -383,6 +383,62 @@ export function stationSign(kanji: string, name: string) {
   });
 }
 
+/** Hanging sign that points to another line. */
+export function transferSign(kanji: string, name: string, code: string, color: string) {
+  return canvasTexture(512, 128, (ctx) => {
+    ctx.fillStyle = "#1d2430";
+    ctx.fillRect(0, 0, 512, 128);
+    lineBadge(ctx, 18, 20, 88, code, color);
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "left";
+    ctx.font = `bold 50px ${JP_FONT}`;
+    ctx.fillText(`${kanji} のりかえ`, 128, 66, 370);
+    ctx.font = `600 28px ${JP_FONT}`;
+    ctx.fillText(`Change for the ${name}`, 128, 106, 370);
+  });
+}
+
+function lineBadge(ctx: Ctx, x: number, y: number, side: number, code: string, color: string) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, side, side);
+  ctx.fillStyle = "#141a27";
+  ctx.textAlign = "center";
+  ctx.font = `800 ${side * 0.72}px ${JP_FONT}`;
+  ctx.fillText(code, x + side / 2, y + side * 0.76);
+}
+
+/** Windows of a station hall above the tracks, with the station's name across the middle. */
+export function concourseFront(kanji: string, name: string, lines: { kanji: string; code: string; color: string }[]) {
+  return canvasTexture(1536, 160, (ctx) => {
+    ctx.fillStyle = "#3b444c";
+    ctx.fillRect(0, 0, 1536, 160);
+    for (let x = 10; x < 1526; x += 50) {
+      const g = ctx.createLinearGradient(0, 14, 0, 146);
+      g.addColorStop(0, "#fff3d6");
+      g.addColorStop(1, "#d8b98a");
+      ctx.fillStyle = g;
+      ctx.fillRect(x, 14, 44, 132);
+      ctx.fillStyle = "rgba(40,48,58,0.35)";
+      ctx.fillRect(x, 92, 44, 4);
+    }
+    ctx.fillStyle = "#17305c";
+    ctx.fillRect(428, 0, 680, 160);
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.font = `bold 78px ${JP_FONT}`;
+    ctx.fillText(`${kanji}駅`, 690, 88);
+    ctx.font = `600 34px ${JP_FONT}`;
+    ctx.fillText(`${name} Station`, 690, 136);
+    lines.forEach((line, i) => {
+      lineBadge(ctx, 916, 16 + i * 68, 58, line.code, line.color);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "left";
+      ctx.font = `bold 34px ${JP_FONT}`;
+      ctx.fillText(line.kanji, 988, 57 + i * 68);
+    });
+  });
+}
+
 export function departureBoard(destination: string) {
   return canvasTexture(512, 160, (ctx) => {
     ctx.fillStyle = "#0b0d10";

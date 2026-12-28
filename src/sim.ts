@@ -123,13 +123,14 @@ class Opposing {
   private dwell = 6;
   private passed = false;
 
-  constructor(route: Route, plan: Plan) {
+  /** `expected` is when the player should reach the loop, so that neither train waits for long. */
+  constructor(route: Route, plan: Plan, expected: number) {
     const loop = route.data.loop!;
     this.loop = loop;
     this.waitAt = route.data.stations[loop.station].stop - OTHER_TRAIN_LENGTH;
     this.position = route.data.length - 1150;
     const held = plan.incidents.find((i) => i.kind === "held");
-    this.delay = 70 + plan.opposingDelay + (held?.seconds ?? 0);
+    this.delay = Math.max(expected - 140, 0) + plan.opposingDelay + (held?.seconds ?? 0);
   }
 
   get gone(): boolean {
@@ -242,7 +243,7 @@ export class Sim {
     this.stops = servedStations(this.service);
     this.current = this.stops[0];
     this.position = this.route.data.stations[this.current].stop;
-    if (this.route.data.loop) this.opposing = new Opposing(this.route, this.plan);
+    if (this.route.data.loop) this.opposing = new Opposing(this.route, this.plan, this.timeToLoop());
     else this.leader = new Leader(this.route, this.train.stops[this.service.route], this.plan);
     this.clock = START_CLOCK[this.service.time];
     this.dueAt = this.clock + BOARDING_TIME + this.legTime(0, 1);
@@ -439,6 +440,14 @@ export class Sim {
     if (this.kmh > this.limit + 3) this.overspeedTime += dt;
     if (this.slipping) this.slipTime += dt;
     if (this.target !== undefined && this.distanceToStop < -this.maxOvershoot) this.missStation();
+  }
+
+  /** Seconds a steady driver needs to reach the passing loop, with every stop on the way. */
+  private timeToLoop(): number {
+    const { stations, loop } = this.route.data;
+    const stops = this.train.stops[this.service.route].filter((i) => i <= loop!.station);
+    return stops.slice(1).reduce((total, station, i) =>
+      total + BOARDING_TIME + 3 + runningTime(this.route, this.train, stations[stops[i]].stop, stations[station].stop, this.slippery), 0);
   }
 
   private legTime(from: number, to: number): number {

@@ -18,6 +18,13 @@ export interface Loop extends Span {
   station: number;
 }
 
+/** A station shared with another line, whose platforms are `lateral` metres to the right (negative is left). */
+export interface Transfer {
+  station: number;
+  line: RouteId;
+  lateral: number;
+}
+
 export interface RouteData {
   id: RouteId;
   name: string;
@@ -40,6 +47,14 @@ export interface RouteData {
   scenery: (Span & { kind: Scenery })[];
   festival?: Span;
   loop?: Loop;
+  /** Listed on both of the lines that meet. */
+  transfers: Transfer[];
+  /** The last station a short trip can reach. */
+  short: number;
+  /** Station shown beside the start screen. */
+  showcase: number;
+  /** Where the line comes out beside the sea, if it does. */
+  coast?: number;
 }
 
 export type RouteId = "hoshimi" | "shiokaze";
@@ -192,39 +207,52 @@ export const ROUTES: Record<RouteId, Route> = {
       { from: 4650, to: 8200, kind: "city" },
     ],
     festival: { from: 3590, to: 3860 },
+    transfers: [{ station: 5, line: "shiokaze", lateral: -12 }],
+    short: 3,
+    showcase: 0,
   }),
   shiokaze: new Route({
     id: "shiokaze",
     name: "Shiokaze Line",
     kanji: "潮風線",
     kana: "しおかぜせん",
-    detail: "Single track along the sea",
-    length: 4900,
+    detail: "Out of the city and along the sea",
+    length: 7100,
     otherTrack: 0,
     stations: [
-      { name: "Shiomi", kanji: "汐見", kana: "しおみ", stop: 160 },
-      { name: "Kamomegaura", kanji: "鴎ヶ浦", kana: "かもめがうら", stop: 1300 },
-      { name: "Isonoki", kanji: "磯ノ木", kana: "いそのき", stop: 2500 },
-      { name: "Todaimae", kanji: "灯台前", kana: "とうだいまえ", stop: 4300 },
+      { name: "Kazamizaka", kanji: "風見坂", kana: "かざみざか", stop: 160 },
+      { name: "Mikazukibashi", kanji: "三日月橋", kana: "みかづきばし", stop: 1180 },
+      { name: "Shiomi", kanji: "汐見", kana: "しおみ", stop: 2360 },
+      { name: "Kamomegaura", kanji: "鴎ヶ浦", kana: "かもめがうら", stop: 3500 },
+      { name: "Isonoki", kanji: "磯ノ木", kana: "いそのき", stop: 4700 },
+      { name: "Todaimae", kanji: "灯台前", kana: "とうだいまえ", stop: 6500 },
     ],
+    transfers: [{ station: 1, line: "hoshimi", lateral: 12 }],
+    short: 3,
+    showcase: 2,
+    coast: 1960,
     limits: [
-      { from: 0, kmh: 55 }, { from: 420, kmh: 65 }, { from: 1120, kmh: 50 }, { from: 1420, kmh: 60 },
-      { from: 2330, kmh: 45 }, { from: 2660, kmh: 65 }, { from: 3450, kmh: 55 }, { from: 3720, kmh: 65 },
+      { from: 0, kmh: 50 }, { from: 620, kmh: 55 }, { from: 1000, kmh: 50 }, { from: 1570, kmh: 60 },
+      { from: 2200, kmh: 55 }, { from: 2620, kmh: 65 }, { from: 3320, kmh: 50 }, { from: 3620, kmh: 60 },
+      { from: 4530, kmh: 45 }, { from: 4860, kmh: 65 }, { from: 5650, kmh: 55 }, { from: 5920, kmh: 65 },
     ],
-    signals: [320, 1100, 1335, 2230, 2535, 3400, 4080, 4335],
-    crossings: [880, 1395, 4000],
+    signals: [320, 1000, 1215, 1580, 2160, 2395, 3300, 3535, 4430, 4735, 5600, 6280, 6535],
+    crossings: [430, 940, 1440, 3080, 3595, 6200],
     curves: [
-      { from: 250, to: 850, angle: 0.5 }, { from: 1420, to: 1720, angle: -0.28 },
-      { from: 2060, to: 2320, angle: 0.24 }, { from: 2670, to: 3020, angle: -0.32 },
-      { from: 3690, to: 4120, angle: 0.4 },
+      { from: 250, to: 600, angle: 0.45 }, { from: 640, to: 900, angle: -0.5 }, { from: 1270, to: 1560, angle: -0.3 },
+      { from: 1990, to: 2250, angle: 0.25 },
+      { from: 2450, to: 3050, angle: 0.5 }, { from: 3620, to: 3920, angle: -0.28 },
+      { from: 4260, to: 4520, angle: 0.24 }, { from: 4870, to: 5220, angle: -0.32 },
+      { from: 5890, to: 6320, angle: 0.4 },
     ],
-    tunnels: [{ from: 1760, to: 2020 }, { from: 3060, to: 3330 }],
-    bridges: [{ from: 3480, to: 3660 }],
+    tunnels: [{ from: 1640, to: 1960 }, { from: 3960, to: 4220 }, { from: 5260, to: 5530 }],
+    bridges: [{ from: 5680, to: 5860 }],
     scenery: [
-      { from: 0, to: 480, kind: "village" }, { from: 480, to: 820, kind: "wild" }, { from: 820, to: 1500, kind: "village" },
-      { from: 1500, to: 2280, kind: "wild" }, { from: 2280, to: 2800, kind: "village" }, { from: 2800, to: 3820, kind: "wild" },
-      { from: 3820, to: 4420, kind: "village" }, { from: 4420, to: 4900, kind: "wild" },
+      { from: 0, to: 1480, kind: "city" }, { from: 1480, to: 2200, kind: "wild" },
+      { from: 2200, to: 2680, kind: "village" }, { from: 2680, to: 3020, kind: "wild" }, { from: 3020, to: 3700, kind: "village" },
+      { from: 3700, to: 4480, kind: "wild" }, { from: 4480, to: 5000, kind: "village" }, { from: 5000, to: 6020, kind: "wild" },
+      { from: 6020, to: 6620, kind: "village" }, { from: 6620, to: 7100, kind: "wild" },
     ],
-    loop: { from: 2340, to: 2650, station: 2 },
+    loop: { from: 4540, to: 4850, station: 4 },
   }),
 };

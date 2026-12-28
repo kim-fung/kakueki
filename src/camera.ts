@@ -33,7 +33,8 @@ function closeness(s: number, spans: Span[]) {
 const standAhead = ({ position, velocity }: Sim) => position + 45 + Math.max(velocity, 4) * 5;
 
 const blocked = (route: Route, s: number) =>
-  route.inTunnel(s, 25) || route.onBridge(s, 6) || route.data.stations.some((st) => s > st.stop - 90 && s < st.stop + 24);
+  route.inTunnel(s, 25) || route.onBridge(s, 6) || route.data.stations.some((st) => s > st.stop - 90 && s < st.stop + 24)
+  || route.data.crossings.some((c) => Math.abs(c - s) < 9);
 
 /** Places the camera for each way of watching the train. */
 export class CameraRig {
@@ -178,14 +179,14 @@ export class CameraRig {
       const flat = Math.cos(lift) * reach;
       let aside = Math.sin(angle - heading) * flat;
       // Keep between the buildings in town
-      if (route.data.otherTrack && route.sceneryAt(front) !== "wild") aside = THREE.MathUtils.clamp(aside, -12, route.data.otherTrack + 11);
+      if (route.data.otherTrack ? route.sceneryAt(front) !== "wild" : route.sceneryAt(front) === "city") aside = THREE.MathUtils.clamp(aside, -12, route.data.otherTrack + 11);
       set(eye, front - length * 0.45 + Math.cos(angle - heading) * flat, aside, Math.max(2 + Math.sin(lift) * reach, 1.2));
     } else if (view === "aerial") {
       const s = front - 20;
       // Climb to clear the top of a hill
       const hill = closeness(s, route.data.tunnels);
       // In the city, stay over the tracks where no building can block the view
-      set(eye, s - 40, route.data.otherTrack ? 7 : 40, 52 + hill * 34);
+      set(eye, s - 40, route.data.otherTrack || route.sceneryAt(front + 60) === "city" ? 7 : 40, 52 + hill * 34);
       set(target, front + 25, 0, 0);
     } else {
       this.stand(sim);
