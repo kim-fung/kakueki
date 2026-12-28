@@ -1,3 +1,4 @@
+import type { HornId } from "./collection.ts";
 import type { TrainId } from "./fleet.ts";
 import { Music } from "./music.ts";
 
@@ -16,6 +17,11 @@ const VOICES: Record<TrainId, Voice> = {
   express: { type: "sawtooth", base: 90, slope: 40, volume: 0.8, joints: 0.7, horn: [[523, 0, 0.3], [659, 0.22, 0.3], [784, 0.44, 0.3], [1047, 0.66, 0.7]] },
   vintage: { type: "triangle", base: 38, slope: 19, volume: 2.4, joints: 1.5, horn: [[233, 0, 1.1], [235, 0, 1.1]] },
   sleeper: { type: "square", base: 48, slope: 11, volume: 0.75, joints: 1.2, horn: [[277, 0, 1.3], [330, 0.05, 1.3], [415, 0.1, 1.2]] },
+};
+/** Horns that can be earned, which fit any train. */
+const HORNS: Record<HornId, { notes: Voice["horn"]; type: OscillatorType }> = {
+  melody: { type: "triangle", notes: [[659, 0, 0.24], [784, 0.17, 0.24], [988, 0.34, 0.24], [1319, 0.51, 0.3], [1175, 0.72, 0.24], [988, 0.89, 0.24], [1319, 1.06, 0.9], [988, 1.06, 0.9]] },
+  whistle: { type: "sine", notes: [[523, 0, 0.35], [659, 0, 0.35], [784, 0.02, 0.35], [523, 0.5, 1.7], [659, 0.5, 1.7], [784, 0.52, 1.7], [932, 0.54, 1.6]] },
 };
 /** The express motors climb a short scale as they pull away. */
 const SCALE = [175, 196, 220, 233, 262, 294, 330, 349];
@@ -38,6 +44,7 @@ export class TrainAudio {
   private lastBell = 0;
   muted = false;
   private voice = VOICES.local;
+  private special?: HornId;
 
   /** Must be called from a click or key press, or browsers keep the sound blocked. */
   start() {
@@ -120,6 +127,11 @@ export class TrainAudio {
     this.voice = VOICES[id];
   }
 
+  /** Swaps the train's own horn for one that was earned. */
+  setHorn(id?: HornId) {
+    this.special = id;
+  }
+
   setMusic(playing: boolean) {
     this.musicWanted = playing;
     this.music?.setPlaying(playing);
@@ -169,6 +181,11 @@ export class TrainAudio {
   }
 
   horn() {
+    if (this.special) {
+      const { notes, type } = HORNS[this.special];
+      for (const [frequency, delay, length] of notes) this.tone(frequency, delay, length, 0.14, type);
+      return;
+    }
     const melody = this.voice === VOICES.express;
     for (const [frequency, delay, length] of this.voice.horn) this.tone(frequency, delay, length, 0.13, melody ? "triangle" : "sawtooth");
   }

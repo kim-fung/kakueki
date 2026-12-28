@@ -139,13 +139,13 @@ export class LineStrip {
 
   build(sim: Sim) {
     const { data } = sim.route;
-    const end = sim.stops[sim.stops.length - 1];
+    const [start, end] = [sim.stops[0], sim.stops[sim.stops.length - 1]];
     this.root.style.setProperty("--route", LINE_COLORS[data.id]);
-    this.root.innerHTML = `<div class="rail"><i class="done"></i><i class="other"></i>${data.stations.slice(0, end + 1).map((station, i) =>
-      `<span class="stop${sim.stops.includes(i) ? "" : " skipped"}" style="left:${this.share(sim, station.stop) * 100}%"><b>${station.name}</b></span>`).join("")}<i class="own"></i></div>`;
+    this.root.innerHTML = `<div class="rail"><i class="done"></i><i class="other"></i>${data.stations.slice(start, end + 1).map((station, i) =>
+      `<span class="stop${sim.stops.includes(start + i) ? "" : " skipped"}" style="left:${this.share(sim, station.stop) * 100}%"><b>${station.name}</b></span>`).join("")}<i class="own"></i></div>`;
     const find = (name: string) => this.root.querySelector<HTMLElement>(name)!;
     [this.own, this.other, this.done] = [find(".own"), find(".other"), find(".done")];
-    this.marks = [...this.root.querySelectorAll<HTMLElement>(".stop")].map((element, i) => [i, element]);
+    this.marks = [...this.root.querySelectorAll<HTMLElement>(".stop")].map((element, i) => [start + i, element]);
     this.state = "";
     this.update(sim);
   }

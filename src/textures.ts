@@ -538,6 +538,8 @@ export interface Livery {
   ribs?: boolean;
   rivets?: boolean;
   vintage?: boolean;
+  /** Colour of the stars or snowflakes scattered over the paint. */
+  flecks?: string;
 }
 
 export function carSide(livery: Livery, doorsOpen: boolean, glow = false) {
@@ -554,6 +556,17 @@ export function carSide(livery: Livery, doorsOpen: boolean, glow = false) {
       for (const [y, height, color] of livery.stripes) {
         ctx.fillStyle = color;
         ctx.fillRect(0, y, 2048, height);
+      }
+      if (livery.flecks) {
+        const scatter = seeded(31);
+        ctx.fillStyle = livery.flecks;
+        for (let i = 0; i < 420; i++) {
+          ctx.globalAlpha = 0.35 + scatter() * 0.65;
+          ctx.beginPath();
+          ctx.arc(scatter() * 2048, 34 + scatter() ** 0.6 * 214, 0.9 + scatter() ** 4 * 4, 0, 7);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
       }
       if (livery.rivets) {
         ctx.fillStyle = "rgba(0,0,0,0.28)";
@@ -708,7 +721,7 @@ export function carFront(livery: Livery, glow = false) {
     const lounge = livery.windows === "lounge";
     if (!glow) {
       if (livery.vintage || lounge) {
-        ctx.fillStyle = livery.vintage ? "#5d2a22" : livery.body;
+        ctx.fillStyle = livery.vintage ? livery.stripes[1][2] : livery.body;
         if (livery.vintage) ctx.fillRect(0, 300, 512, 212);
         else {
           ctx.fillRect(0, 0, 512, 250);

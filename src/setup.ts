@@ -1,4 +1,4 @@
-import { FLEET } from "./fleet.ts";
+import { FLEET, type TrainId } from "./fleet.ts";
 import type { Time, Weather } from "./service.ts";
 import { ROUTES } from "./track.ts";
 
@@ -68,9 +68,11 @@ export const lineCards = (): Card[] => Object.values(ROUTES).map(({ data }) => (
   value: data.id, name: data.name, japanese: data.kanji, detail: `${data.detail}. ${data.stations.length} stations.`, picture: `line-${data.id}`,
 }));
 
-export const trainCards = (): Card[] => Object.values(FLEET).map((train) => ({
-  value: train.id, name: train.name, japanese: train.kanji, detail: train.detail, picture: `train-${train.id}`,
+/** `painted` gives the earned livery a train wears, if any. */
+export const trainCards = (painted: (train: TrainId) => string | undefined): Card[] => Object.values(FLEET).map((train) => ({
+  value: train.id, name: train.name, japanese: train.kanji, detail: train.detail, picture: trainPicture(train.id, painted(train.id)),
 }));
+export const trainPicture = (train: TrainId, paint?: string) => `train-${train}${paint ? `-${paint}` : ""}`;
 
 const skyCards = (names: Record<string, [string, string]>, route: string): Card[] => Object.entries(names).map(([value, [name, japanese]]) => ({
   value, name, japanese, picture: `${route}-${value}`,
@@ -79,7 +81,7 @@ export const timeCards = (route: string) => skyCards(TIME_NAMES, route);
 export const weatherCards = (route: string) => skyCards(WEATHER_NAMES, route);
 
 /** Fetches a page's pictures early, so they are there when the page opens. */
-export function preload(step: Step | undefined, route: string) {
-  const cards = step === "line" ? lineCards() : step === "train" ? trainCards() : step === "sky" ? [...timeCards(route), ...weatherCards(route)] : [];
+export function preload(step: Step | undefined, route: string, painted: (train: TrainId) => string | undefined) {
+  const cards = step === "line" ? lineCards() : step === "train" ? trainCards(painted) : step === "sky" ? [...timeCards(route), ...weatherCards(route)] : [];
   for (const { picture } of cards) new Image().src = preview(picture!);
 }

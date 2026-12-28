@@ -27,6 +27,10 @@ kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュ�
 |---|---|
 | ![Trains of both lines side by side at Mikazukibashi](public/interchange.jpg) | ![Inside the driver's cab, with the driver at the controls and the sea outside](public/cab.jpg) |
 
+| Stamp book 駅スタンプ |
+|---|
+| ![The stamp book, with a rubber stamp for every station visited](public/stamp-book.jpg) |
+
 ![The start screen, with picture cards for driving, autopilot, relax mode and today's challenge](public/start.jpg)
 
 ## Metro map 路線図
@@ -89,10 +93,13 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 - **Three lines 路線:** the Hoshimi Line (星見線) crosses the city, with eight stations, two river bridges, a tunnel and a quiet suburb. The Shiokaze Line (潮風線) starts in the city and comes out of a tunnel beside the sea, where its single track passes a fishing harbour, a shrine gate in the water and two more tunnels on the way to a lighthouse. The Yukimi Line (雪見線) climbs from the lighthouse past rice terraces and over a gorge to a snowy hot spring town, then drops through a bamboo grove back to the city.
 - **Hills 坂道:** the Yukimi Line rises and falls by about 85 metres. Hold the brake before you set off uphill or the train rolls back, and brake early on the way down. The display shows how steep the track is.
 - **Interchanges 乗換駅:** the lines meet at Mikazukibashi (三日月橋), Todaimae (灯台前) and Tsukimidai (月見台), where you can see the other line's trains beside yours.
+- **Change trains のりかえ:** carry on along another line in the same trip. When you stop at Mikazukibashi, or reach the end of the Shiokaze or Yukimi line, press T to change. Your score, the clock and the sky all carry over, so you can go right round the loop.
+- **Stamp book 駅スタンプ:** drive to a station to collect its stamp, as travellers do in Japan. There are 17, each with its own picture. Stop within 30 cm of the marker for a gold star.
+- **Rewards ごほうび:** good driving earns a new livery for each train and two horns. The stamp book shows how to earn them, and switches them on and off.
 - **A working cab 運転台:** drag to look around, and scroll to lean in to the instruments. The speedometer, ATS panel, brake pressures and train information screen all follow what the train is doing. Older trains have dials and a paper timetable instead.
 - **Metro map 路線図:** see all three lines on the start screen, and pause to find your train on the map. A strip along the top shows your progress while you drive.
 - **Autopilot 自動運転:** stay in the cab, with every display on, while the train drives itself.
-- **Relax mode 車窓の旅:** the train drives itself while the camera moves between views and quiet music plays. At the last stop it carries on along the next line.
+- **Relax mode 車窓の旅:** the train drives itself while the camera moves between views and quiet music plays. At the last stop it changes to the next line.
 - **Working signals 信号:** on the Hoshimi Line a train runs ahead of you. On the single track of the Shiokaze and Yukimi lines, longer trips pass one coming the other way. Slow to 45 km/h after a yellow signal and stop before a red one, or lose 50 points.
 - **Four trains 車両:** the all-stops local (各駅停車), the express (急行) that skips stations, a vintage two-car set (旧型電車) with slow brakes, and a heavy night train (寝台特急) led by a lounge car with tall windows. Each drives and sounds different.
 - **Driving styles 運転モード:** Guided (ガイド付き) shows how hard to brake. Expert (本格) hides the hints and tightens the timetable and stopping distance.
@@ -124,6 +131,7 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 | Scroll | Zoom in or out |
 | R / double-click | Look straight ahead again |
 | H | Horn |
+| T | Change trains, when stopped where another line begins or carries on |
 | B | Music on or off, in relax mode |
 | M | Mute |
 | P / Esc | Pause |
@@ -156,6 +164,8 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite.
 - `src/track.ts`: routes, stations, curves, hills, signals and speed limits
 - `src/sim.ts`: train handling, doors, timetable and scoring
 - `src/service.ts` and `src/fleet.ts`: what can be driven, and how other trains behave
+- `src/network.ts`: where you can change trains, and the score for a whole trip
+- `src/collection.ts` and `src/stamps.ts`: the stamp book and rewards, and the drawing on each stamp
 - `src/autopilot.ts`: drives the train by itself, for autopilot, relax mode and the tests
 - `src/world.ts`: puts a line together from `railway.ts` (track, signals, stations), `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `interchange.ts` (the other line's platforms and trains), `coast.ts` (the sea and shore), `mountain.ts` (the valley, gorge and hot spring town) and `life.ts` (people, the festival)
 - `src/site.ts`, `src/layout.ts` and `src/kit.ts`: placing objects beside the track, and shared materials

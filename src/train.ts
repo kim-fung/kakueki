@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { PaintId } from "./collection.ts";
 import type { TrainId } from "./fleet.ts";
 import type { Route } from "./track.ts";
 import { carFront, carSide, type Livery } from "./textures.ts";
@@ -21,6 +22,8 @@ interface Look {
   metal: number;
   /** Length of a streamlined nose at each end of the train. */
   nose?: number;
+  /** Colours of the nose: roof, lower band, and the thin line between them. */
+  noseColors?: [upper: number, band: number, line: number];
   headlamps: [x: number, y: number, r: number][];
 }
 
@@ -33,7 +36,7 @@ const LOOKS: Record<TrainId, Look> = {
   express: {
     livery: { body: "#f1f0ea", stripes: [[0, 26, "#1d3f7a"], [152, 40, "#1d3f7a"], [196, 7, "#e0a33a"]], doors: [4, 16], windows: "band", label: "急行", mask: "#10161e" },
     cars: [{ length: 20, side: "coach" }, { length: 20, side: "coach", pantographs: [-8, 8] }, { length: 20, side: "coach" }],
-    roof: 0x7e8790, metal: 0.2, nose: 2.7, headlamps: [[-0.72, 1.62, 0], [0.72, 1.62, 0]],
+    roof: 0x7e8790, metal: 0.2, nose: 2.7, noseColors: [0xf1f0ea, 0x1d3f7a, 0xe0a33a], headlamps: [[-0.72, 1.62, 0], [0.72, 1.62, 0]],
   },
   vintage: {
     livery: { body: "#efe0b8", stripes: [[0, 14, "#5d2a22"], [140, 116, "#5d2a22"], [134, 6, "#d8b257"]], rivets: true, doors: [3, 10, 17], windows: "small", label: "普通", mask: "#1c2126", vintage: true },
@@ -47,6 +50,31 @@ const LOOKS: Record<TrainId, Look> = {
     roof: 0x5c656d, metal: 0.12, headlamps: [[-0.42, 3.42, 0.14], [0.42, 3.42, 0.14]],
   },
 };
+
+/** Liveries that can be earned, as changes to a train's own look. */
+const PAINTS: Record<PaintId, { livery: Partial<Livery>; lounge?: Partial<Livery>; look?: Partial<Look> }> = {
+  starlight: {
+    livery: { body: "#1a2350", stripes: [[8, 16, "#e8c25a"], [146, 7, "#e8c25a"]], ribs: false, flecks: "#fff0bf" }, look: { roof: 0x39426b, metal: 0.25 },
+  },
+  breeze: {
+    livery: { body: "#f3f7f5", stripes: [[0, 26, "#1a9bab"], [152, 40, "#1a9bab"], [196, 9, "#ff9d8a"]] },
+    look: { roof: 0x8aa3a8, noseColors: [0xf3f7f5, 0x1a9bab, 0xff9d8a] },
+  },
+  snowfall: {
+    livery: { body: "#f1f4fa", stripes: [[0, 14, "#5f55a8"], [140, 116, "#5f55a8"], [134, 6, "#ffffff"]], flecks: "#ffffff" }, look: { roof: 0x6d7288 },
+  },
+  meteor: {
+    livery: { body: "#15171c", stripes: [[20, 6, "#dcae45"], [150, 6, "#dcae45"], [236, 6, "#dcae45"]], flecks: "#ffe2a0" },
+    lounge: { body: "#15171c", stripes: [[8, 6, "#dcae45"], [236, 6, "#dcae45"]], front: "#dcae45" }, look: { roof: 0x2e3138 },
+  },
+};
+
+function lookOf(id: TrainId, paint?: PaintId): Look {
+  const look = LOOKS[id];
+  if (!paint) return look;
+  const change = PAINTS[paint];
+  return { ...look, ...change.look, livery: { ...look.livery, ...change.livery }, lounge: look.lounge && { ...look.lounge, ...change.lounge } };
+}
 
 /** Cross-section of the car body: straight sides with a curved roof. */
 const outline: [number, number][] = [[1.4, 1], [1.4, 3.2]];
@@ -87,7 +115,7 @@ function endGeometry() {
 }
 
 /** Streamlined nose that narrows and drops towards -z, with a wraparound windscreen. */
-function noseGeometry(length: number) {
+function noseGeometry(length: number, [upper, band, line]: [number, number, number]) {
   const positions: number[] = [];
   const colors: number[] = [];
   const steps = 9;
@@ -102,7 +130,7 @@ function noseGeometry(length: number) {
       colors.push(color.r, color.g, color.b);
     }
   };
-  const [white, navy, glass, gold] = [0xf1f0ea, 0x1d3f7a, 0x0e141b, 0xe0a33a].map((c) => new THREE.Color(c));
+  const [white, navy, glass, gold] = [upper, band, 0x0e141b, line].map((c) => new THREE.Color(c));
   for (let k = 0; k < steps; k++) {
     const [t0, t1] = [k / steps, (k + 1) / steps];
     for (let i = 0; i < outline.length - 1; i++) {
@@ -161,8 +189,7 @@ function underframe(length: number, pantographs: number[], vintage: boolean) {
   ]);
 }
 
-function createParts(id: TrainId) {
-  const look = LOOKS[id];
+function createParts(look: Look) {
   const side = (livery: Livery, open: boolean) => ({ map: carSide(livery, open), emissiveMap: carSide(livery, open, true) });
   const front = look.lounge ?? look.livery;
   const nose = look.nose ?? 0;
@@ -177,16 +204,17 @@ function createParts(id: TrainId) {
     /** The night train ends in a plain sleeping car. */
     back: look.lounge && { map: carFront(look.livery), emissiveMap: carFront(look.livery, true) },
     end: endGeometry(),
-    noseShape: nose ? noseGeometry(nose) : undefined,
+    noseShape: nose ? noseGeometry(nose, look.noseColors!) : undefined,
     lamps: merge(lamps.map((g) => paint(g, 0xffffff))),
     tails: merge([-0.93, 0.93].map((x) => paint(new THREE.BoxGeometry(0.34, 0.16, 0.05).translate(x, 1.5, 0), 0xffffff))),
   };
 }
 
-const partsById = new Map<TrainId, ReturnType<typeof createParts>>();
-const getParts = (id: TrainId) => {
-  if (!partsById.has(id)) partsById.set(id, createParts(id));
-  return partsById.get(id)!;
+const partsById = new Map<string, ReturnType<typeof createParts>>();
+const getParts = (id: TrainId, paint?: PaintId) => {
+  const key = paint ?? id;
+  if (!partsById.has(key)) partsById.set(key, createParts(lookOf(id, paint)));
+  return partsById.get(key)!;
 };
 
 export class Train {
@@ -195,8 +223,8 @@ export class Train {
   private doorSide: THREE.MeshStandardMaterial;
   private parts: ReturnType<typeof createParts>;
 
-  constructor(id: TrainId) {
-    this.parts = getParts(id);
+  constructor(id: TrainId, paint?: PaintId) {
+    this.parts = getParts(id, paint);
     const { parts } = this;
     const { look, nose } = parts;
     const shiny = (options: THREE.MeshStandardMaterialParameters) =>

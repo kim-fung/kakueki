@@ -198,7 +198,7 @@ export function runningTime(route: Route, train: TrainSpec, from: number, to: nu
 }
 
 /** Rough length of a whole trip in seconds, for the menu. */
-export function tripTime(service: Pick<Service, "route" | "train" | "short" | "weather">): number {
+export function tripTime(service: Pick<Service, "route" | "train" | "short" | "weather" | "from">): number {
   const route = ROUTES[service.route];
   const stops = servedStations(service);
   return stops.slice(1).reduce((total, station, i) => {
@@ -260,6 +260,12 @@ export class Sim {
     else this.leader = new Leader(this.route, this.train.stops[this.service.route], this.plan);
     this.clock = START_CLOCK[this.service.time];
     this.dueAt = this.clock + BOARDING_TIME + this.legTime(0, 1);
+  }
+
+  /** Sets the time of day, for a train that takes over from another partway through a trip. */
+  startAt(clock: number): void {
+    this.dueAt += clock - this.clock;
+    this.clock = clock;
   }
 
   get expert(): boolean {
@@ -500,7 +506,7 @@ export class Sim {
   /** Seconds a steady driver needs to reach the passing loop, with every stop on the way. */
   private timeToLoop(): number {
     const { stations, loop } = this.route.data;
-    const stops = this.train.stops[this.service.route].filter((i) => i <= loop!.station);
+    const stops = servedStations({ ...this.service, short: false }).filter((i) => i <= loop!.station);
     return stops.slice(1).reduce((total, station, i) =>
       total + BOARDING_TIME + 3 + runningTime(this.route, this.train, stations[stops[i]].stop, stations[station].stop, this.slippery), 0);
   }

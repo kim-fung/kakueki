@@ -108,6 +108,22 @@ nav { margin-left: auto; display: flex; gap: 8px; }
 #caption span { display: block; }
 #caption-en { font-size: 0.9rem; color: var(--muted); }
 
+#change { align-self: center; margin-top: 10px; background: #2f6f9f; border-color: rgb(255 255 255 / 0.35); }
+#change:hover { background: #3b86bd; }
+#change .ja { font-size: 0.88em; font-weight: 500; }
+#change kbd { color: inherit; }
+
+/* The station stamp comes down with a thump, then clears the view */
+#stamp { position: absolute; right: 7%; top: 50%; width: 156px; margin-top: -78px; opacity: 0; filter: drop-shadow(0 6px 18px rgb(0 0 0 / 0.5)); }
+#stamp svg { display: block; }
+#stamp.pressed { animation: stamp 3.4s both; }
+@keyframes stamp {
+  0% { opacity: 0; transform: scale(1.7) rotate(-7deg); }
+  8% { opacity: 1; transform: scale(0.96) rotate(-4deg); animation-timing-function: ease-out; }
+  12%, 82% { opacity: 1; transform: scale(1) rotate(-4deg); }
+  100% { opacity: 0; transform: scale(1) rotate(-4deg); }
+}
+
 /* Relax mode keeps only the station name and a few buttons, which fade when nobody needs them */
 .relaxing footer, .relaxing #message, .relaxing .stat { display: none; }
 .relaxing #caption { margin: auto 0 12px; }
@@ -228,8 +244,38 @@ footer { justify-content: space-between; margin-top: auto; }
 .again .primary:hover { background: #ff9378; }
 .primary .ja { color: inherit !important; }
 .setup .actions { margin: auto -24px -20px; padding: 12px 24px 20px; }
+.setup .actions:has(#quality) { gap: 8px; }
+.setup .actions:has(#quality) button { padding: 0 10px; font-size: 0.88rem; }
 .setup .actions > span:empty { flex: 1; }
 .setup .actions .more { white-space: pre; }
+
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.card .stamps, .card .rewards { display: grid; gap: 10px; margin: 0 0 16px; padding: 0; list-style: none; line-height: 1.3; }
+.card .stamps { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+.stamps li { position: relative; text-align: center; font-size: 0.8rem; }
+.stamps svg { display: block; width: 100%; margin-bottom: 4px; }
+.stamps b { font-weight: 500; color: var(--muted); }
+.book h2 { margin-top: 4px; }
+.book h2[style] { padding-left: 10px; border-left: 4px solid var(--route); }
+.card .rewards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rewards li, .rewards label { display: block; height: 100%; }
+.card .rewards .face { position: relative; display: flex; align-items: center; gap: 12px; height: 100%; padding: 0 12px 0 0; overflow: hidden; background: #1c2335; border: 2px solid var(--line); border-radius: 10px; }
+.rewards img, .rewards i { flex: none; width: 34%; height: 100%; max-height: 92px; min-height: 82px; object-fit: cover; background: #263049; }
+.rewards i { display: grid; place-items: center; font-size: 1.8rem; font-style: normal; color: var(--warn); }
+.rewards .text { flex: 1; padding: 9px 0; }
+.rewards .text b { display: block; line-height: 1.35; }
+.rewards .ja { white-space: nowrap; }
+.rewards .goal { color: var(--ink); }
+.rewards .locked img, .rewards .locked i { filter: grayscale(1) brightness(0.55); }
+.card .rewards .locked { border-style: dashed; }
+.rewards em { flex: none; width: 38px; height: 22px; border-radius: 11px; background: #4b556c; }
+.rewards em::before { content: ""; display: block; width: 16px; height: 16px; margin: 3px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.rewards input:checked + .face em { background: var(--accent); }
+.rewards input:checked + .face em::before { transform: translateX(16px); }
+.haul { margin: 0 0 16px; padding: 12px 14px 2px; background: rgb(255 210 62 / 0.1); border-radius: 10px; }
+.card .haul .stamps { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); margin-bottom: 10px; }
+.card .haul p { margin-bottom: 10px; }
+.card .leg th { padding-top: 14px; font-size: 0.9rem; font-weight: 600; text-align: left; color: var(--ink); }
 
 .card:has(.map) { width: min(960px, 100%); }
 .map { margin: 0 0 16px; overflow-x: auto; border-radius: 12px; }
@@ -304,11 +350,15 @@ footer { justify-content: space-between; margin-top: auto; }
   .sky .picks label .ja { display: inline; }
   .picks .text { padding: 7px 9px 9px; }
   .chosen .text b { font-size: 0.85rem; }
+  .card .stamps { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
+  .card .rewards { grid-template-columns: minmax(0, 1fr); }
   .again { flex-direction: column; align-items: stretch; gap: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .relaxing header, .relaxing #line, #fade { transition: none; }
+  .relaxing header, .relaxing #line, #fade, .rewards em::before { transition: none; }
+  #stamp.pressed { animation-name: stamp-still; }
+  @keyframes stamp-still { 0%, 82% { opacity: 1; } 100% { opacity: 0; } }
 }
 
 @media (max-height: 500px) {

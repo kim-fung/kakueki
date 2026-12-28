@@ -1,5 +1,13 @@
 # Changelog 更新履歴
 
+## 2.5.0
+
+- Change trains: at Mikazukibashi, Todaimae and Tsukimidai you can carry on along another line in the same trip, with your score, the clock and the sky carried over.
+- A stamp book with a stamp for each of the 17 stations. Stop within 30 cm of the marker for a gold star.
+- Rewards for good driving: a new livery for each train, a melody horn and a steam whistle.
+- The Night train now calls at Mikazukibashi instead of Subarudai on the Hoshimi Line, so it can change lines too.
+- Relax mode changes trains where the lines meet.
+
 ## 2.4.0
 
 - A third line: the single-track Yukimi Line climbs from the lighthouse past rice terraces, over a gorge beside a waterfall and through a tunnel to a snowy hot spring town, then drops through a bamboo grove to the city.

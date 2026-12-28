@@ -7,7 +7,10 @@ import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
 import { ROUTES, type RouteId } from "../src/track.ts";
 
 import { createAnnouncements } from "../src/announcer.ts";
+import { Collection, REWARDS, STAMP_STATIONS, type Saved } from "../src/collection.ts";
 import { mapPoint } from "../src/map.ts";
+import { changesOn, connectionAt } from "../src/network.ts";
+import { hasScene, stampPicture } from "../src/stamps.ts";
 
 const DT = 1 / 60;
 const routes = Object.keys(ROUTES) as RouteId[];
@@ -355,6 +358,80 @@ test("short trips stop somewhere along the way and never promise a train they wo
       for (let seed = 1; seed <= 30; seed++) assert.ok(createPlan({ ...service, expert: true }, seed).incidents.every((i) => i.kind !== "held"));
     }
   }
+});
+
+test("every change of trains leads to a line with stops still to come", () => {
+  const found = routes.flatMap((route) => ROUTES[route].data.stations.flatMap((_, i) => {
+    const to = connectionAt(route, i);
+    return to ? [`${route} ${i} > ${to.route} ${to.from}`] : [];
+  }));
+  assert.deepEqual(found, ["hoshimi 5 > shiokaze 1", "shiokaze 1 > hoshimi 5", "shiokaze 5 > yukimi 0", "yukimi 5 > hoshimi 2"]);
+  for (const train of trains) {
+    for (const route of routes) assert.ok(changesOn({ route, train, short: false }).length, `${train} never changes on ${route}`);
+  }
+});
+
+test("a train joined partway along a line starts there, and a careful driver still does well", () => {
+  for (const train of trains) {
+    for (const [route, from] of [["hoshimi", 2], ["hoshimi", 5], ["shiokaze", 1]] as [RouteId, number][]) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const { sim, events } = complete({ route, train, from, expert: true, short: false }, seed);
+        const label = `${train} ${route} from ${from}, seed ${seed}`;
+        assert.equal(sim.stops[0], from);
+        assert.equal(sim.finished, true, `never finished: ${label}`);
+        assert.equal(events.some((e) => e.type === "red-passed"), false, `red: ${label}`);
+        assert.equal(sim.results.length, sim.stops.length - 1);
+        for (const r of sim.results) assert.ok(r.total >= 80, `${label} ${JSON.stringify(r)}`);
+        for (const i of sim.plan.incidents) if (i.kind === "crowd") assert.ok(sim.stops.slice(1, -1).includes(i.station), label);
+      }
+    }
+  }
+  const sim = new Sim(undefined, { from: 5, short: false });
+  const allowed = sim.dueAt - sim.clock;
+  sim.startAt(70000);
+  assert.equal(sim.clock, 70000);
+  assert.equal(sim.dueAt - sim.clock, allowed);
+});
+
+test("every station has its own stamp, shared where lines meet", () => {
+  assert.equal(STAMP_STATIONS.length, 17);
+  const pictures = STAMP_STATIONS.map(({ name }) => {
+    assert.ok(hasScene(name), `${name} has no picture`);
+    return stampPicture(name, { day: "2027-01-05", perfect: false });
+  });
+  assert.equal(new Set(pictures).size, 17);
+});
+
+test("stamps are kept once each and can gain a gold star", () => {
+  let saved: Saved | undefined;
+  const book = new Collection({}, (data) => { saved = structuredClone(data); });
+  assert.equal(book.visit("Kawabata", "2027-01-05", false).added, "stamp");
+  assert.equal(book.visit("Kawabata", "2027-01-06", false).added, undefined);
+  assert.equal(book.visit("Kawabata", "2027-01-07", true).added, "star");
+  assert.equal(book.visit("Kawabata", "2027-01-08", false).added, undefined);
+  assert.deepEqual(new Collection(saved).stamp("Kawabata"), { day: "2027-01-05", perfect: true });
+  assert.equal(new Collection({ stamps: { Nowhere: { day: "", perfect: true } }, earned: ["bogus"] } as unknown as Saved).count, 0);
+});
+
+test("every reward can be earned, once, and switched off", () => {
+  const book = new Collection();
+  assert.deepEqual(book.finish("hoshimi", 0.79, ["hoshimi"]), []);
+  const earned = [
+    ...book.finish("hoshimi", 0.8, []), ...book.finish("shiokaze", 1, []), ...book.finish("yukimi", 0.9, []),
+    ...book.finish("hoshimi", 1, ["shiokaze", "yukimi", "hoshimi"]),
+    ...STAMP_STATIONS.flatMap(({ name }, i) => book.visit(name, "2027-01-05", i < 5).rewards),
+  ].map((r) => r.id);
+  assert.deepEqual([...earned].sort(), REWARDS.map((r) => r.id).sort());
+  assert.deepEqual(trains.map((train) => book.paintFor(train)), ["starlight", "breeze", "snowfall", "meteor"]);
+  // Only one horn at a time
+  assert.equal(book.horn, "melody");
+  book.use("whistle", true);
+  assert.equal(book.horn, "whistle");
+  assert.equal(book.isUsing("melody"), false);
+  book.use("whistle", false);
+  assert.equal(book.horn, undefined);
+  book.use("starlight", false);
+  assert.equal(book.paintFor("local"), undefined);
 });
 
 test("autopilot services never carry over into the daily challenge", () => {

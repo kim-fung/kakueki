@@ -54,6 +54,6 @@ export const FLEET: Record<TrainId, TrainSpec> = {
     detail: "Heavy: brake early and gently",
     length: 77, accel: 0.46, baseSpeed: 11, brakeStep: 0.16, emergency: 1.15, response: 0.38,
     doors: doorsPerCar(3, [2, 18], 17),
-    stops: { hoshimi: [0, 4, 7], shiokaze: [0, 1, 4, 5], yukimi: [0, 3, 5] },
+    stops: { hoshimi: [0, 5, 7], shiokaze: [0, 1, 4, 5], yukimi: [0, 3, 5] },
   },
 };
