@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { offsetAt } from "./track.ts";
+import type { Route } from "./track.ts";
 import { carFront, carSide, canvasTexture } from "./textures.ts";
 import { block, cityMaterial, merge, paint } from "./models.ts";
 
@@ -118,11 +118,11 @@ export class Train {
   }
 
   /** `front` is the leading end's distance along the track; direction is 1 or -1. */
-  update(front: number, lateral = 0, direction = 1) {
+  update(route: Route, front: number, lateral = 0, direction = 1) {
     this.cars.forEach((car, i) => {
       const centre = front - direction * (CAR_LENGTH * (i + 0.5));
-      const a = offsetAt(centre + direction * 6.5, lateral);
-      const b = offsetAt(centre - direction * 6.5, lateral);
+      const a = route.offsetAt(centre + direction * 6.5, lateral);
+      const b = route.offsetAt(centre - direction * 6.5, lateral);
       car.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
       car.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
     });
@@ -154,11 +154,12 @@ export class Cab {
   private angle = -1.25;
 
   constructor() {
-    const shell = new THREE.MeshStandardMaterial({ color: 0x59636b, roughness: 0.6, emissive: 0x0b0e12 });
-    const desk = new THREE.MeshStandardMaterial({ color: 0x2b3036, roughness: 0.5, emissive: 0x06080a });
-    const metal = new THREE.MeshStandardMaterial({ color: 0xc8cdd2, roughness: 0.25, metalness: 0.9 });
-    const grip = new THREE.MeshStandardMaterial({ color: 0xc8412a, roughness: 0.45, emissive: 0x2a0c07 });
-    const rubber = new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.7 });
+    const inside = (options: THREE.MeshStandardMaterialParameters) => cityMaterial(options, 0, 0);
+    const shell = inside({ color: 0x59636b, roughness: 0.6, emissive: 0x0b0e12 });
+    const desk = inside({ color: 0x2b3036, roughness: 0.5, emissive: 0x06080a });
+    const metal = inside({ color: 0xc8cdd2, roughness: 0.25, metalness: 0.9 });
+    const grip = inside({ color: 0xc8412a, roughness: 0.45, emissive: 0x2a0c07 });
+    const rubber = inside({ color: 0x0c0d0f, roughness: 0.7 });
     const part = (parent: THREE.Object3D, material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
       mesh.position.set(x, y, z);
@@ -233,13 +234,13 @@ export class Cab {
   }
 
   /** Adds drops to the windscreen and sweeps them away with the wiper. */
-  updateRain(dt: number, speed: number) {
+  updateRain(dt: number, speed: number, outside = true) {
     const ctx = this.rain;
     ctx.globalCompositeOperation = "destination-out";
     ctx.fillStyle = `rgba(0,0,0,${Math.min(dt * 0.22, 0.05)})`;
     ctx.fillRect(0, 0, GLASS_WIDTH, GLASS_HEIGHT);
     ctx.globalCompositeOperation = "source-over";
-    const drops = Math.floor(dt * (120 + speed * 14) + Math.random());
+    const drops = outside ? Math.floor(dt * (120 + speed * 14) + Math.random()) : 0;
     for (let i = 0; i < drops; i++) {
       const x = Math.random() * GLASS_WIDTH;
       const y = Math.random() * GLASS_HEIGHT;

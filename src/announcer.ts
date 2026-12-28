@@ -1,4 +1,4 @@
-import { STATIONS } from "./track.ts";
+import type { Sim } from "./sim.ts";
 
 export interface Announcement {
   /** Text for the voice. Station names are in kana so they are never misread. */
@@ -7,38 +7,38 @@ export interface Announcement {
   english: string;
 }
 
-const isTerminus = (station: number) => station === STATIONS.length - 1;
-
-function announcement(template: string, station: number, english: string): Announcement {
-  const { kana, kanji } = STATIONS[station];
+/** What the announcer says on one particular service. */
+export function createAnnouncements({ route, train, stops }: Sim) {
+  const { stations, name, kanji: lineKanji, kana: lineKana } = route.data;
+  const isTerminus = (station: number) => station === stops[stops.length - 1];
+  const announcement = (template: string, station: number, english: string): Announcement => {
+    const fill = (station: string, line: string, service: string) =>
+      template.replaceAll("{name}", station).replaceAll("{line}", line).replaceAll("{service}", service);
+    const { kana, kanji } = stations[station];
+    return { speech: fill(kana, lineKana, train.kana), japanese: fill(kanji, lineKanji, train.kanji), english };
+  };
   return {
-    speech: template.replaceAll("{name}", kana),
-    japanese: template.replaceAll("{name}", kanji),
-    english,
+    boarding: (station: number) => announcement(
+      "{name}、{name}です。この電車は、{line}、{service}です。", station,
+      `This is ${stations[station].name}. ${name} ${train.name.toLowerCase()} service.`,
+    ),
+    doorsClosing: (station: number) => announcement(
+      "ドアを閉めます。ご注意ください。", station, "The doors are closing. Please take care.",
+    ),
+    next: (station: number) => announcement(
+      isTerminus(station) ? "次は、{name}、{name}。この電車の終点です。" : "次は、{name}、{name}です。", station,
+      `Next stop, ${stations[station].name}${isTerminus(station) ? ", where this train terminates" : ""}.`,
+    ),
+    approaching: (station: number) => announcement(
+      "まもなく、{name}です。左側のドアが開きます。", station,
+      `Arriving soon at ${stations[station].name}. Doors open on the left.`,
+    ),
+    arrived: (station: number) => announcement(
+      isTerminus(station) ? "{name}、終点です。ご乗車ありがとうございました。" : "{name}、{name}です。", station,
+      isTerminus(station) ? `${stations[station].name}, the last stop. Thank you for travelling with us.` : `This is ${stations[station].name}.`,
+    ),
   };
 }
-
-export const announce = {
-  boarding: (station: number) => announcement(
-    "{name}、{name}です。この電車は、星見線、各駅停車です。", station,
-    `This is ${STATIONS[station].name}. Hoshimi Line local service.`,
-  ),
-  doorsClosing: (station: number) => announcement(
-    "ドアを閉めます。ご注意ください。", station, "The doors are closing. Please take care.",
-  ),
-  next: (station: number) => announcement(
-    isTerminus(station) ? "次は、{name}、{name}。この電車の終点です。" : "次は、{name}、{name}です。", station,
-    `Next stop, ${STATIONS[station].name}${isTerminus(station) ? ", where this train terminates" : ""}.`,
-  ),
-  approaching: (station: number) => announcement(
-    "まもなく、{name}です。左側のドアが開きます。", station,
-    `Arriving soon at ${STATIONS[station].name}. Doors open on the left.`,
-  ),
-  arrived: (station: number) => announcement(
-    isTerminus(station) ? "{name}、終点です。ご乗車ありがとうございました。" : "{name}、{name}です。", station,
-    isTerminus(station) ? `${STATIONS[station].name}, the last stop. Thank you for travelling with us.` : `This is ${STATIONS[station].name}.`,
-  ),
-};
 
 export class Announcer {
   private synth = "speechSynthesis" in window ? window.speechSynthesis : undefined;

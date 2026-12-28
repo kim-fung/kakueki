@@ -1,22 +1,27 @@
-import { LIMITS, SIGNALS, STATIONS, TRACK_LENGTH, TRAIN_LENGTH, limitAt } from "./track.ts";
+import { FLEET, type TrainSpec } from "./fleet.ts";
+import { DEFAULT_SERVICE, createPlan, isSlippery, servedStations, type Incident, type Plan, type Service } from "./service.ts";
+import { ROUTES, type Route } from "./track.ts";
 
 export const MIN_NOTCH = -6;
 export const MAX_NOTCH = 4;
-export const BRAKE_STEP = 0.22;
 export const BOARDING_TIME = 8;
 export const CAUTION_KMH = 45;
+const OTHER_TRAIN_LENGTH = 60;
+/** Points lost, on top of smoothness, for passing a red signal. */
+const RED_PENALTY = 50;
 
-const START_CLOCK = 17 * 3600 + 30 * 60;
-/** Above this force, wet rails let the wheels slip and most of the grip is lost. */
-const WET_GRIP = 0.8;
-const SLIPPING_GRIP = 0.55;
+/** Above this force, slippery rails let the wheels slide and most of the grip is lost. */
+const SLIPPERY_GRIP = 0.8;
+const SLIDING_GRIP = 0.5;
+
+const START_CLOCK: Record<Service["time"], number> = {
+  sunrise: 5 * 3600 + 40 * 60,
+  day: 11 * 3600 + 10 * 60,
+  sunset: 17 * 3600 + 30 * 60,
+  night: 21 * 3600 + 15 * 60,
+};
 
 export type Aspect = "green" | "yellow" | "red";
-
-export interface SimOptions {
-  expert: boolean;
-  wet: boolean;
-}
 
 export interface StationResult {
   station: string;
@@ -28,6 +33,7 @@ export interface StationResult {
   punctuality: number;
   smoothness: number;
   total: number;
+  passedRed: boolean;
   /** Plain-language reasons for lost points. */
   notes: string[];
 }
@@ -39,6 +45,7 @@ export type SimEvent =
   | { type: "missed"; station: number }
   | { type: "refused"; reason: string }
   | { type: "red-passed" }
+  | { type: "incident"; incident: Incident }
   | { type: "finished" };
 
 export function notchLabel(notch: number): string {
@@ -49,53 +56,154 @@ export function notchLabel(notch: number): string {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
-/** The train running ahead of the player, which is what turns signals red. */
+/** The train running ahead of the player on a double-track line. */
 class Leader {
-  position = 640;
-  velocity = 12;
-  private target = 1;
+  position: number;
+  velocity: number;
+  doorsOpen = false;
+  private route: Route;
+  private stops: number[];
+  private plan: Plan;
   private dwell = 0;
-  private dwellTimes = [0, 16, 14];
+  private hold?: { at: number; seconds: number };
+
+  constructor(route: Route, stops: number[], plan: Plan) {
+    this.route = route;
+    this.plan = plan;
+    this.position = plan.leader.start;
+    this.velocity = plan.leader.speed;
+    this.stops = stops.filter((i) => route.data.stations[i].stop > this.position);
+    const held = plan.incidents.find((i) => i.kind === "held");
+    if (held) this.hold = { ...held };
+  }
 
   get gone(): boolean {
-    return this.position - TRAIN_LENGTH > TRACK_LENGTH;
+    return this.position - OTHER_TRAIN_LENGTH > this.route.data.length;
+  }
+
+  get held(): boolean {
+    return this.hold !== undefined && this.position >= this.hold.at;
   }
 
   step(dt: number) {
     if (this.gone) return;
     if (this.dwell > 0) {
       this.dwell -= dt;
+      this.doorsOpen = this.dwell > 1.5;
       return;
     }
-    const stop = STATIONS[this.target]?.stop ?? Infinity;
+    if (this.hold && this.held) {
+      this.velocity = Math.max(this.velocity - 0.9 * dt, 0);
+      this.position += this.velocity * dt;
+      this.hold.seconds -= dt;
+      if (this.hold.seconds <= 0) this.hold = undefined;
+      return;
+    }
+    const target = this.stops[0];
+    const stop = target === undefined ? Infinity : this.route.data.stations[target].stop;
     const gap = stop - this.position;
     const safe = Math.sqrt(2 * 0.7 * Math.max(gap, 0));
-    this.velocity = Math.min(this.velocity + 0.7 * dt, 12, Math.max(safe, 0.3));
+    this.velocity = Math.min(this.velocity + 0.7 * dt, this.plan.leader.speed, Math.max(safe, 0.3));
     this.position += this.velocity * dt;
     if (gap < 0.2) {
       this.velocity = 0;
-      this.dwell = this.dwellTimes[this.target];
-      this.target++;
+      this.dwell = this.plan.leader.dwell[target];
+      this.stops.shift();
     }
   }
 }
 
+/** The train coming the other way on a single line. It waits in the loop until the player arrives. */
+class Opposing {
+  position: number;
+  velocity = 0;
+  private loop: { from: number; to: number };
+  private waitAt: number;
+  private delay: number;
+  private dwell = 6;
+  private passed = false;
+
+  constructor(route: Route, plan: Plan) {
+    const loop = route.data.loop!;
+    this.loop = loop;
+    this.waitAt = route.data.stations[loop.station].stop - OTHER_TRAIN_LENGTH;
+    this.position = route.data.length - 1150;
+    const held = plan.incidents.find((i) => i.kind === "held");
+    this.delay = 70 + plan.opposingDelay + (held?.seconds ?? 0);
+  }
+
+  get gone(): boolean {
+    return this.position < -OTHER_TRAIN_LENGTH - 60;
+  }
+
+  /** True until its last car is safely off the single track ahead of the player. */
+  get blocking(): boolean {
+    return this.position + OTHER_TRAIN_LENGTH > this.loop.to;
+  }
+
+  get waiting(): boolean {
+    return !this.passed && this.position <= this.waitAt + 0.5;
+  }
+
+  step(dt: number, playerTail: number) {
+    if (this.gone) return;
+    if (this.delay > 0) {
+      this.delay -= dt;
+      return;
+    }
+    if (this.waiting) {
+      this.velocity = 0;
+      this.dwell -= dt;
+      if (this.dwell <= 0 && playerTail > this.loop.from) this.passed = true;
+      return;
+    }
+    const gap = this.passed ? Infinity : this.position - this.waitAt;
+    this.velocity = Math.min(this.velocity + 0.6 * dt, 14, Math.max(Math.sqrt(1.2 * Math.max(gap - 0.3, 0)), 0.3));
+    this.position -= this.velocity * dt;
+  }
+}
+
+/** Time a steady driver needs between two stations, used to write the timetable. */
+export function runningTime(route: Route, train: TrainSpec, from: number, to: number, slippery: boolean): number {
+  const { limits } = route.data;
+  const brake = Math.min(train.brakeStep * 2.6, slippery ? 0.5 : 0.58);
+  const accel = train.accel * (slippery ? 0.75 : 1);
+  const dt = 0.1;
+  let s = from;
+  let v = 0;
+  let time = train.accel / train.response / 2 + 1;
+  while (to - s > 0.5) {
+    let allowed = Math.min((route.limitAt(s) - 3) / 3.6, Math.sqrt(2 * brake * (to - s)));
+    for (const zone of limits) {
+      if (zone.from > s) allowed = Math.min(allowed, Math.sqrt(((zone.kmh - 3) / 3.6) ** 2 + 2 * brake * (zone.from - s)));
+    }
+    v = Math.max(Math.min(v + accel * Math.min(1, train.baseSpeed / Math.max(v, 1)) * dt, allowed), 0.4);
+    s += v * dt;
+    time += dt;
+  }
+  return time;
+}
+
 export class Sim {
-  readonly expert: boolean;
-  readonly wet: boolean;
-  readonly leader = new Leader();
-  position = STATIONS[0].stop;
+  readonly service: Service;
+  readonly route: Route;
+  readonly train: TrainSpec;
+  readonly plan: Plan;
+  readonly slippery: boolean;
+  /** Indexes of the stations this train serves. */
+  readonly stops: number[];
+  readonly leader?: Leader;
+  readonly opposing?: Opposing;
+  position: number;
   velocity = 0;
   acceleration = 0;
   notch = -3;
-  clock = START_CLOCK;
+  clock: number;
   doorsOpen = true;
   boarded = false;
   boardingTime = 0;
   /** Station whose platform the train is serving while the doors are open. */
-  current = 0;
-  /** Next station to stop at. */
-  target = 1;
+  current: number;
   dueAt: number;
   finished = false;
   slipping = false;
@@ -103,6 +211,7 @@ export class Sim {
   tripped = false;
   results: StationResult[] = [];
 
+  private next = 1;
   private cautioned = false;
   private heldAt = -1;
   private overspeedTime = 0;
@@ -110,13 +219,32 @@ export class Sim {
   private usedEmergency = false;
   private passedRed = false;
   private stopJolt = 0;
+  private announced = new Set<Incident>();
   private listener: (event: SimEvent) => void;
 
-  constructor(listener: (event: SimEvent) => void = () => {}, options: Partial<SimOptions> = {}) {
+  constructor(listener: (event: SimEvent) => void = () => {}, service: Partial<Service> = {}, plan?: Plan) {
     this.listener = listener;
-    this.expert = options.expert ?? false;
-    this.wet = options.wet ?? false;
-    this.dueAt = START_CLOCK + BOARDING_TIME + this.legTime(1);
+    this.service = { ...DEFAULT_SERVICE, ...service };
+    this.route = ROUTES[this.service.route];
+    this.train = FLEET[this.service.train];
+    this.plan = plan ?? createPlan(this.service, 1, false);
+    this.slippery = isSlippery(this.service.weather);
+    this.stops = servedStations(this.service);
+    this.current = this.stops[0];
+    this.position = this.route.data.stations[this.current].stop;
+    if (this.route.data.loop) this.opposing = new Opposing(this.route, this.plan);
+    else this.leader = new Leader(this.route, this.train.stops[this.service.route], this.plan);
+    this.clock = START_CLOCK[this.service.time];
+    this.dueAt = this.clock + BOARDING_TIME + this.legTime(0, 1);
+  }
+
+  get expert(): boolean {
+    return this.service.expert;
+  }
+
+  /** Next station to stop at, or undefined after the last one. */
+  get target(): number | undefined {
+    return this.stops[this.next];
   }
 
   get maxOvershoot(): number {
@@ -132,36 +260,84 @@ export class Sim {
   }
 
   get distanceToStop(): number {
-    return this.target < STATIONS.length ? STATIONS[this.target].stop - this.position : 0;
+    return this.target === undefined ? 0 : this.route.data.stations[this.target].stop - this.position;
   }
 
   get score(): number {
     return this.results.reduce((sum, r) => sum + r.total, 0);
   }
 
+  get maxScore(): number {
+    return (this.stops.length - 1) * 100;
+  }
+
+  /** Highest brake notch that keeps its grip in these conditions. */
+  get strongestBrake(): number {
+    return this.slippery ? Math.min(5, Math.floor(SLIPPERY_GRIP / this.train.brakeStep)) : 5;
+  }
+
+  get boardingDuration(): number {
+    const crowd = this.plan.incidents.find((i) => i.kind === "crowd" && i.station === this.current);
+    return BOARDING_TIME + (crowd?.kind === "crowd" ? crowd.seconds : 0);
+  }
+
+  get slowZone() {
+    return this.plan.incidents.find((i) => i.kind === "slow");
+  }
+
+  private limitAtPosition(s: number): number {
+    const line = this.route.limitAt(s);
+    const slow = this.slowZone;
+    return slow && s >= slow.from && s < slow.to ? Math.min(line, slow.kmh) : line;
+  }
+
   /** Current limit, including the lower speed required after a yellow signal. */
   get limit(): number {
-    const line = limitAt(this.position);
+    const line = this.limitAtPosition(this.position);
     return this.cautioned ? Math.min(line, CAUTION_KMH) : line;
+  }
+
+  limitAhead(distance: number): number {
+    return this.limitAtPosition(this.position + distance);
+  }
+
+  private get limitChanges(): number[] {
+    const slow = this.slowZone;
+    const changes = this.route.data.limits.map((z) => z.from);
+    if (slow) changes.push(slow.from, slow.to);
+    return changes.sort((a, b) => a - b);
+  }
+
+  /** The next place where the limit changes. */
+  get nextLimit(): { kmh: number; distance: number } | undefined {
+    const from = this.limitChanges.find((s) => s > this.position);
+    return from === undefined ? undefined : { kmh: this.limitAtPosition(from), distance: from - this.position };
   }
 
   get canOpenDoors(): boolean {
     const d = this.distanceToStop;
     return (
       !this.finished && !this.doorsOpen && this.velocity === 0 &&
-      this.target < STATIONS.length && d <= this.maxUndershoot && d >= -this.maxOvershoot
+      this.target !== undefined && d <= this.maxUndershoot && d >= -this.maxOvershoot
     );
   }
 
   aspect(signal: number): Aspect {
     if (this.occupied(signal)) return "red";
-    return signal + 1 < SIGNALS.length && this.occupied(signal + 1) ? "yellow" : "green";
+    return signal + 1 < this.route.data.signals.length && this.occupied(signal + 1) ? "yellow" : "green";
   }
 
   get nextSignal(): { index: number; distance: number; aspect: Aspect } | undefined {
-    const index = SIGNALS.findIndex((s) => s > this.position);
+    const { signals } = this.route.data;
+    const index = signals.findIndex((s) => s > this.position);
     if (index < 0) return undefined;
-    return { index, distance: SIGNALS[index] - this.position, aspect: this.aspect(index) };
+    return { index, distance: signals[index] - this.position, aspect: this.aspect(index) };
+  }
+
+  /** True when a red signal just ahead is what keeps the train from leaving. */
+  get heldAtRed(): boolean {
+    const signal = this.nextSignal;
+    return this.velocity === 0 && signal?.aspect === "red" && signal.distance < 60;
   }
 
   setNotch(notch: number): void {
@@ -176,7 +352,7 @@ export class Sim {
       return;
     }
     if (next > 0 && this.heldAt >= 0 && this.occupied(this.heldAt)) {
-      this.listener({ type: "refused", reason: "Wait for the train ahead to clear" });
+      this.listener({ type: "refused", reason: "Wait for the other train to clear" });
       return;
     }
     if (next === MIN_NOTCH && this.velocity > 0) this.usedEmergency = true;
@@ -190,6 +366,7 @@ export class Sim {
         this.listener({ type: "refused", reason: "Passengers are still boarding" });
         return;
       }
+      if (this.target === undefined) return;
       this.doorsOpen = false;
       this.listener({ type: "doors-closed" });
       return;
@@ -208,11 +385,16 @@ export class Sim {
     if (v < 0.3) return 0;
     const slowTo = (kmh: number, gap: number) => {
       const target = kmh / 3.6;
-      return v > target ? (v ** 2 - target ** 2) / (2 * Math.max(gap, 0.5)) : 0;
+      if (v <= target) return 0;
+      const energy = (v ** 2 - target ** 2) / 2;
+      // Allow for the distance covered while the brakes are still building up
+      const missing = Math.max(energy / Math.max(gap, 0.5) + this.acceleration, 0);
+      const lag = Math.min((v * missing) / this.train.response / 2, gap * 0.4);
+      return energy / Math.max(gap - Math.max(lag, 0), 0.5);
     };
-    let needed = this.target < STATIONS.length ? slowTo(0, this.distanceToStop) : 0;
-    for (const zone of LIMITS) {
-      if (zone.from > this.position) needed = Math.max(needed, slowTo(zone.kmh, zone.from - this.position));
+    let needed = this.target === undefined ? 0 : slowTo(0, this.distanceToStop);
+    for (const from of this.limitChanges) {
+      if (from > this.position) needed = Math.max(needed, slowTo(this.limitAtPosition(from), from - this.position));
     }
     const signal = this.nextSignal;
     if (signal?.aspect === "red") needed = Math.max(needed, slowTo(0, signal.distance - 10));
@@ -223,39 +405,55 @@ export class Sim {
   /** Brake notch to show as a hint, or 0 if none is needed yet. */
   suggestedBrake(): number {
     const needed = this.brakeNeeded();
-    if (needed < (this.wet ? 0.36 : 0.42)) return 0;
-    return clamp(Math.round(needed / BRAKE_STEP), 1, this.wet ? 3 : 5);
+    const comfortable = this.train.brakeStep * (this.slippery ? 1.65 : 1.9);
+    if (needed < comfortable) return 0;
+    return clamp(Math.round(needed / this.train.brakeStep), 1, this.strongestBrake);
   }
 
   step(dt: number): void {
     if (this.finished) return;
     this.clock += dt;
-    this.leader.step(dt);
+    this.leader?.step(dt);
+    this.opposing?.step(dt, this.position - this.train.length);
+    // Waiting for another train is not the driver's fault, so the timetable waits too
+    if (this.heldAtRed && (!this.doorsOpen || this.boarded)) this.dueAt += dt;
+    else if (this.cautioned && !this.doorsOpen && !this.passedRed) this.dueAt += dt * 0.6;
     if (this.doorsOpen) this.board(dt);
     if (this.finished) return;
 
     const before = this.position;
     this.move(dt);
     this.checkSignals(before);
+    this.checkIncidents();
 
     if (this.kmh > this.limit + 3) this.overspeedTime += dt;
     if (this.slipping) this.slipTime += dt;
-    if (this.target < STATIONS.length && this.distanceToStop < -this.maxOvershoot) this.missStation();
+    if (this.target !== undefined && this.distanceToStop < -this.maxOvershoot) this.missStation();
   }
 
-  private legTime(station: number): number {
-    return STATIONS[station].legTime * (this.expert ? 0.94 : 1) + (this.wet ? 6 : 0);
+  private legTime(from: number, to: number): number {
+    const { stations } = this.route.data;
+    const time = runningTime(
+      this.route, this.train, stations[this.stops[from]].stop, stations[this.stops[to]].stop, this.slippery,
+    );
+    const slow = this.slowZone;
+    const start = stations[this.stops[from]].stop;
+    const end = stations[this.stops[to]].stop;
+    const works = slow && slow.from > start && slow.from < end ? 14 : 0;
+    return time * (this.expert ? 1.04 : 1.09) + (this.expert ? 5 : 10) + works;
   }
 
   private occupied(signal: number): boolean {
-    if (this.leader.gone) return false;
-    const from = SIGNALS[signal];
-    const to = SIGNALS[signal + 1] ?? Infinity;
-    return this.leader.position > from && this.leader.position - TRAIN_LENGTH < to;
+    const { signals, loop } = this.route.data;
+    if (loop && this.opposing) return signals[signal] > loop.from && this.opposing.blocking;
+    if (!this.leader || this.leader.gone) return false;
+    const from = signals[signal];
+    const to = signals[signal + 1] ?? Infinity;
+    return this.leader.position > from && this.leader.position - OTHER_TRAIN_LENGTH < to;
   }
 
   private checkSignals(before: number): void {
-    const passed = SIGNALS.findIndex((s) => before < s && this.position >= s);
+    const passed = this.route.data.signals.findIndex((s) => before < s && this.position >= s);
     if (passed < 0) return;
     const aspect = this.aspect(passed);
     this.cautioned = aspect !== "green";
@@ -267,36 +465,50 @@ export class Sim {
     this.listener({ type: "red-passed" });
   }
 
+  private checkIncidents(): void {
+    for (const incident of this.plan.incidents) {
+      if (this.announced.has(incident)) continue;
+      const due =
+        incident.kind === "slow" ? incident.from - this.position < 420
+          : incident.kind === "crowd" ? this.doorsOpen && this.current === incident.station
+            : this.leader?.held === true || (this.opposing !== undefined && this.position > this.route.data.loop!.from - 700);
+      if (!due) continue;
+      this.announced.add(incident);
+      this.listener({ type: "incident", incident });
+    }
+  }
+
   private board(dt: number): void {
     this.boardingTime += dt;
-    if (this.target >= STATIONS.length) {
-      if (this.boardingTime > 5) this.finish();
+    if (this.target === undefined) {
+      if (this.boardingTime > 6) this.finish();
       return;
     }
-    if (!this.boarded && this.boardingTime >= BOARDING_TIME) {
+    if (!this.boarded && this.boardingTime >= this.boardingDuration) {
       this.boarded = true;
-      this.dueAt = this.clock + this.legTime(this.target);
+      this.dueAt = this.clock + this.legTime(this.next - 1, this.next);
       this.listener({ type: "boarded" });
     }
   }
 
   private command(): number {
+    const { accel, baseSpeed, brakeStep, emergency } = this.train;
     if (this.tripped) return -1.8;
-    if (this.notch === MIN_NOTCH) return this.wet ? -1.05 : -1.5;
-    if (this.notch <= 0) return this.notch * BRAKE_STEP;
-    return (this.notch / MAX_NOTCH) * 0.9 * Math.min(1, 11 / Math.max(this.velocity, 0.1));
+    if (this.notch === MIN_NOTCH) return this.slippery ? -emergency * 0.7 : -emergency;
+    if (this.notch <= 0) return this.notch * brakeStep;
+    return (this.notch / MAX_NOTCH) * accel * Math.min(1, baseSpeed / Math.max(this.velocity, 0.1));
   }
 
   private move(dt: number): void {
     const v = this.velocity;
     let command = this.command();
     // The emergency brake has anti-slide control, so only normal notches slip.
-    this.slipping = this.wet && !this.tripped && this.notch !== MIN_NOTCH &&
-      Math.abs(command) > WET_GRIP && (v > 0.5 || command > 0);
-    if (this.slipping) command = Math.sign(command) * SLIPPING_GRIP;
+    this.slipping = this.slippery && !this.tripped && this.notch !== MIN_NOTCH &&
+      Math.abs(command) > SLIPPERY_GRIP && (v > 0.5 || command > 0);
+    if (this.slipping) command = Math.sign(command) * SLIDING_GRIP;
 
     // Brakes and motors build up gradually, which is what makes stopping a skill.
-    const rate = this.notch === MIN_NOTCH ? 3 : 0.9;
+    const rate = this.notch === MIN_NOTCH || this.tripped ? 3 : this.train.response;
     this.acceleration += clamp(command - this.acceleration, -rate * dt, rate * dt);
 
     const drag = v > 0 ? 0.012 + 0.00015 * v * v : 0;
@@ -311,15 +523,23 @@ export class Sim {
     this.velocity = next;
     this.position += ((v + next) / 2) * dt;
 
-    const tail = this.leader.position - TRAIN_LENGTH - 3;
-    if (!this.leader.gone && this.position > tail) {
-      this.position = tail;
+    const barrier = this.barrier();
+    if (this.position > barrier) {
+      this.position = barrier;
       this.velocity = 0;
       this.tripped = false;
     }
   }
 
+  /** The furthest the train can go without meeting another one. */
+  private barrier(): number {
+    if (this.leader && !this.leader.gone) return this.leader.position - OTHER_TRAIN_LENGTH - 3;
+    if (this.opposing?.blocking) return this.route.data.loop!.to - 2;
+    return Infinity;
+  }
+
   private openDoors(): void {
+    const target = this.target!;
     const error = -this.distanceToStop;
     const lateBy = this.clock - this.dueAt;
     const spread = this.expert ? 3 : 5;
@@ -348,17 +568,18 @@ export class Sim {
     }
     if (this.passedRed) {
       smoothness = 0;
-      notes.push("Passed a red signal");
+      notes.push(`Passed a red signal: ${RED_PENALTY} points off`);
     }
     smoothness = Math.round(clamp(smoothness, 0, 20));
 
+    const total = Math.max(accuracy + punctuality + smoothness - (this.passedRed ? RED_PENALTY : 0), 0);
     const result: StationResult = {
-      station: STATIONS[this.target].name, missed: false, error, lateBy, notes,
-      accuracy, punctuality, smoothness, total: accuracy + punctuality + smoothness,
+      station: this.route.data.stations[target].name, missed: false, error, lateBy, notes,
+      accuracy, punctuality, smoothness, total, passedRed: this.passedRed,
     };
     this.results.push(result);
-    this.current = this.target;
-    this.target++;
+    this.current = target;
+    this.next++;
     this.notch = Math.min(this.notch, -3);
     this.doorsOpen = true;
     this.boarded = false;
@@ -368,17 +589,17 @@ export class Sim {
   }
 
   private missStation(): void {
-    const station = this.target;
+    const station = this.target!;
     this.results.push({
-      station: STATIONS[station].name, missed: true, error: -this.distanceToStop,
+      station: this.route.data.stations[station].name, missed: true, error: -this.distanceToStop,
       lateBy: this.clock - this.dueAt, accuracy: 0, punctuality: 0, smoothness: 0, total: 0,
-      notes: ["Passed without stopping"],
+      passedRed: this.passedRed, notes: ["Passed without stopping"],
     });
-    this.target++;
+    this.next++;
     this.resetLeg();
     this.listener({ type: "missed", station });
-    if (this.target >= STATIONS.length) this.finish();
-    else this.dueAt = this.clock + this.legTime(this.target);
+    if (this.target === undefined) this.finish();
+    else this.dueAt = this.clock + this.legTime(this.next - 1, this.next);
   }
 
   private resetLeg(): void {

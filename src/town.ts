@@ -1,0 +1,347 @@
+import * as THREE from "three";
+import { getVehicle, vehicleColor } from "./railway.ts";
+import { CUTTING, STREET_Y, type Site } from "./site.ts";
+import { size } from "./layout.ts";
+import { SHOP_ROWS, type FacadeStyle } from "./textures.ts";
+import {
+  BAY, FLOOR, block, buildingGeometry, cityMaterial, crownGeometry, houseGeometry, merge, paint, tube,
+} from "./models.ts";
+import type { Scenery, Span } from "./track.ts";
+
+/** Stretches with streets on both sides of the line, clear of rivers and hills. */
+export function streetSpans(site: Site): Span[] {
+  const { data } = site;
+  return site.except([
+    ...data.bridges.map((z) => ({ from: z.from - 8, to: z.to + 8 })),
+    ...data.tunnels.map((z) => ({ from: z.from - CUTTING, to: z.to + CUTTING })),
+    ...data.scenery.filter((z) => z.kind === "wild"),
+  ]);
+}
+
+export function buildTown(site: Site) {
+  const { layout, kit, route, other, random } = site;
+  const spans = streetSpans(site);
+  const sides = other ? [-1, 1] : [-1];
+  const isKind = (s: number, ...kinds: Scenery[]) => kinds.includes(route.sceneryAt(s));
+
+  // Streets
+  for (const side of sides) {
+    const x = (d: number) => site.out(side, d);
+    for (const { from, to } of spans) {
+      const strip = (a: number, b: number, y: number, material: THREE.Material) => {
+        const [l, r] = side < 0 ? [x(b), x(a)] : [x(a), x(b)];
+        layout.ribbon([[l, y], [r, y]], from, to, material);
+      };
+      strip(5.8, 7.6, -0.45, kit.grass);
+      strip(7.6, 12.7, STREET_Y, kit.asphalt);
+      strip(7.9, 8.02, STREET_Y + 0.015, kit.line);
+      strip(12.3, 12.42, STREET_Y + 0.015, kit.line);
+      layout.ribbon(side < 0
+        ? [[x(14.4), -0.34], [x(12.7), -0.34], [x(12.7), -0.5]]
+        : [[x(12.7), -0.5], [x(12.7), -0.34], [x(14.4), -0.34]], from, to, kit.paving);
+      // A rail closes the road off where it meets a river or a hill
+      for (const s of [from + 0.6, to - 0.6]) {
+        layout.add(kit.box, kit.props, s, layout.place(s, x(10.6), 0.05, 0, size(6.4, 0.24, 0.12)), new THREE.Color(0xe8e4d8));
+        for (const d of [7.8, 10.6, 13.4]) layout.add(kit.box, kit.props, s, layout.place(s, x(d), -0.1, 0, size(0.14, 0.9, 0.14)), new THREE.Color(0xc05a3c));
+      }
+    }
+  }
+
+  buildBuildings(site, spans, sides, isKind);
+  buildHouses(site, spans, sides, isKind);
+
+  // Trees along the verge
+  const crowns = [crownGeometry(random), crownGeometry(random)];
+  for (const { from, to } of spans) {
+    for (let s = from + 6; s < to - 4; s += site.between(7, 19)) {
+      if (site.inStation(s, 6) || site.nearCrossing(s, 12)) continue;
+      const x = site.out(site.pick(sides), 6.8);
+      const scale = site.between(0.75, 1.2);
+      const spin = random() * 6;
+      const kind = random() < 0.45 ? 1 : 0;
+      layout.add(kit.trunk, kit.props, s, layout.place(s, x, -0.45, spin, size(scale, scale, scale)));
+      layout.add(site.pick(crowns), kit.foliage[kind], s, layout.place(s, x, 2.75 * scale - 0.1, spin, size(scale, scale, scale)));
+    }
+  }
+
+  // Street lamps and utility poles
+  const utilityPole = merge([
+    tube(0.16, 10, 0, 5, 0, 0x9b9891, 10),
+    ...[8.4, 9.3].map((y) => block(1.7, 0.09, 0.09, 0, y, 0, 0x7e7f7d)),
+    tube(0.3, 0.95, 0.5, 7.4, 0, 0x8b9193, 12),
+    block(0.35, 0.5, 0.25, -0.25, 5.4, 0, 0xb9bbb8),
+  ]);
+  for (const side of sides) {
+    const x = (d: number) => site.out(side, d);
+    for (const { from, to } of spans) {
+      for (let s = from + (side < 0 ? 14 : 28); s < to - 4; s += isKind(s, "city") ? 28 : 40) {
+        if (site.nearCrossing(s, 7)) continue;
+        const turn = side < 0 ? 0 : Math.PI;
+        layout.add(kit.lampPost, kit.props, s, layout.place(s, x(7.75), STREET_Y, turn));
+        layout.add(kit.lampHead, kit.lampLight, s, layout.place(s, x(9.65), STREET_Y + 6.24, turn));
+        layout.add(kit.flat, kit.pool, s, layout.place(s, x(9.8), STREET_Y + 0.05, 0, size(12, 1, 16)), new THREE.Color(1, 0.78, 0.5));
+        layout.add(kit.flat, kit.streak, s, layout.place(s, x(9.8), STREET_Y + 0.025, 0, size(1.5, 1, 24)), new THREE.Color(1.4, 1.1, 0.7));
+        site.glow(s, x(9.65), STREET_Y + 6.15, 0xffd29a);
+      }
+      for (let s = from + 6; s < to - 3; s += 34) {
+        layout.add(utilityPole, kit.props, s, layout.place(s, x(13), STREET_Y));
+        if (s + 34 >= to - 3) continue;
+        for (const [dx, y] of [[-0.7, 8.9], [0, 8.9], [0.7, 8.9], [-0.7, 8], [0.7, 8], [0.1, 6.4], [0.15, 6], [0.1, 5.7]]) {
+          site.cable(s, x(13) + dx, y, s + 34, x(13) + dx, y, 0.35 + random() * 0.4);
+        }
+        if (random() < 0.8) site.cable(s, x(13), 6.2, s + 5, x(14.3), 5.2, 0.3, 3);
+      }
+    }
+  }
+  return buildTraffic(site, spans, sides);
+}
+
+type IsKind = (s: number, ...kinds: Scenery[]) => boolean;
+
+function buildBuildings(site: Site, spans: Span[], sides: number[], isKind: IsKind) {
+  const { layout, kit, data, route, random } = site;
+  const variant = (style: FacadeStyle, depth: number, floors: number, bays: number) => {
+    const shape = { depth, floors, bays, balconies: style === "apartment" };
+    return { ...shape, style, geometry: buildingGeometry(shape, random) };
+  };
+  const frontRow = [
+    variant("apartment", 10, 5, 4), variant("tile", 10, 4, 3), variant("old", 10, 3, 4),
+    variant("office", 10, 6, 3), variant("tile", 10, 6, 3), variant("apartment", 10, 8, 4), variant("old", 10, 4, 3),
+  ];
+  const backRows = [
+    variant("apartment", 11, 9, 5), variant("office", 12, 10, 5), variant("glass", 13, 14, 5),
+    variant("tile", 11, 8, 4), variant("apartment", 11, 13, 4), variant("office", 12, 7, 4), variant("glass", 14, 18, 5),
+  ];
+  const shopGeometry = Array.from({ length: SHOP_ROWS }, (_, row) => {
+    const g = paint(new THREE.BoxGeometry(0.4, 3.3, 1), 0xffffff, true);
+    const { uv } = g.attributes;
+    for (let i = 0; i < uv.count; i++) {
+      const face = Math.floor(i / 6);
+      if (face < 2) uv.setXY(i, uv.getX(i), (SHOP_ROWS - 1 - row + 0.01 + uv.getY(i) * 0.98) / SHOP_ROWS);
+      else uv.setXY(i, 0.004, 0.02);
+    }
+    return g;
+  });
+  const shopLight = [0xe8f4ff, 0xff9a4a, 0xe4fff0, 0x3a2a1a].map((c) => new THREE.Color(c));
+  const signGeometry = new THREE.BoxGeometry(1.1, 4.4, 0.22);
+  const boardGeometry = new THREE.PlaneGeometry(9, 4.5);
+  const boardFrame = merge([
+    block(9.3, 4.8, 0.2, 0, 0, -0.16, 0x4d5257),
+    ...[-3.5, 0, 3.5].map((x) => block(0.18, 3, 0.18, x, -3, -0.6, 0x4d5257)),
+  ]);
+
+  for (const side of sides) {
+    [19.4, 36, 54, 75].forEach((row, rowIndex) => {
+      for (const span of spans) {
+        let start = span.from + 2 + random() * 5;
+        while (start < span.to - 14) {
+          const v = site.pick(rowIndex === 0 ? frontRow : backRows);
+          const length = v.bays * BAY;
+          const s = start + length / 2;
+          if (s + length / 2 > span.to - 1) break;
+          const crossing = data.crossings.find((c) => Math.abs(c - s) < length / 2 + 7);
+          if (crossing) {
+            start = crossing + 7.5;
+            continue;
+          }
+          start += length + 0.7 + random() * 1.6;
+          if (!isKind(s, "city")) continue;
+          const lateral = site.out(side, row);
+          layout.add(v.geometry, kit.facades[v.style], s, layout.place(s, lateral, STREET_Y, random() < 0.5 ? 0 : Math.PI), site.pick(kit.palettes[v.style]));
+          const face = lateral - side * (v.depth / 2);
+          if (rowIndex === 0) {
+            const shop = Math.floor(random() * SHOP_ROWS);
+            layout.add(shopGeometry[shop], kit.shop, s, layout.place(s, face - side * 0.2, STREET_Y + 1.65, 0, size(1, 1, length - 0.4)));
+            if (shop < 3) {
+              layout.add(kit.flat, kit.pool, s, layout.place(s, face - side * 3, STREET_Y + 0.17, 0, size(7, 1, length * 1.25)), shopLight[shop]);
+              layout.add(kit.flat, kit.streak, s, layout.place(s, face - side * 3.6, STREET_Y + 0.03, 0, size(3.4, 1, 20)), shopLight[shop]);
+            }
+            const count = v.floors > 3 ? 1 + Math.floor(random() * 2) : random() < 0.6 ? 1 : 0;
+            for (let i = 0; i < count; i++) {
+              const sign = site.pick(kit.signs);
+              const z = s + (i ? -1 : 1) * (length / 2 - 0.7);
+              const reach = v.balconies ? 1.8 : 0.7;
+              layout.add(signGeometry, sign.material, z, layout.place(z, face - side * reach, 6.1));
+              layout.add(kit.flat, kit.streak, z, layout.place(z, face - side * 3.2, STREET_Y + 0.035, 0, size(1.8, 1, 22)), sign.light);
+              site.glow(z, face - side * reach, 6, sign.light.getHex(), 0.35);
+            }
+          } else if (rowIndex === 1 && random() < 0.14) {
+            const y = v.floors * FLOOR + 3.9;
+            const turn = side * -0.7;
+            layout.add(boardGeometry, site.pick(kit.boards), s, layout.place(s, face, y, turn));
+            layout.add(boardFrame, kit.props, s, layout.place(s, face, y, turn));
+          }
+          if (v.floors > 12) site.glow(s, lateral, v.floors * FLOOR + 3.5, 0xff2010, 1.2);
+        }
+      }
+    });
+  }
+
+  // Distant towers, kept clear of rivers, hills and the rest of the line
+  if (sides.length < 2) return;
+  const towers = [0, 1, 2].map((i) => variant(i === 1 ? "office" : "glass", 24, 26 + i * 8, 8));
+  for (let i = 0; i < data.length / 30; i++) {
+    const s = random() * data.length;
+    const x = (random() < 0.5 ? -1 : 1) * site.between(125, 385);
+    const p = route.offsetAt(s, x);
+    if (!isKind(s, "city") && random() < 0.85) continue;
+    if (!spans.some((z) => s > z.from + 25 && s < z.to - 25)) continue;
+    if (route.distanceToTrack(p.x, p.z) < 110) continue;
+    const tower = site.pick(towers);
+    const stretch = 0.7 + random() * 0.6;
+    layout.add(tower.geometry, kit.facades[tower.style], s, layout.place(s, x, STREET_Y, random() * 3, size(1, stretch, 1)), site.pick(kit.palettes[tower.style]));
+    for (const d of [-9, 9]) site.glow(s + d, x + d, tower.floors * FLOOR * stretch + 1, 0xff2010, 1.6);
+  }
+}
+
+function buildHouses(site: Site, spans: Span[], sides: number[], isKind: IsKind) {
+  const { layout, kit, data, random } = site;
+  const houses = [houseGeometry(random, 3, 8, false), houseGeometry(random, 4, 7, false), houseGeometry(random, 3, 7, false), houseGeometry(random, 4, 9, false)];
+  const cottages = [houseGeometry(random, 3, 7, true), houseGeometry(random, 4, 8, true), houseGeometry(random, 5, 8, true)];
+  const flats = [
+    { bays: 5, geometry: buildingGeometry({ depth: 9, floors: 3, bays: 5, balconies: true }, random) },
+    { bays: 4, geometry: buildingGeometry({ depth: 9, floors: 4, bays: 4, balconies: true }, random) },
+  ];
+  const crown = crownGeometry(random);
+  const hedge = paint(new THREE.BoxGeometry(0.7, 1.15, 1), 0xffffff);
+  const greens = [0x44592f, 0x55693a, 0x3a4d2b].map((c) => new THREE.Color(c));
+
+  for (const side of sides) {
+    [19, 33, 47, 62, 80].forEach((row, rowIndex) => {
+      for (const span of spans) {
+        let s = span.from + site.between(6, 14);
+        while (s < span.to - 9) {
+          const village = isKind(s, "village");
+          const clear = data.crossings.find((c) => Math.abs(c - s) < 15);
+          if (clear) {
+            s = clear + 15.5;
+            continue;
+          }
+          if (!isKind(s, "suburb", "village") || (village && (rowIndex > 2 || random() < 0.12 + rowIndex * 0.2))) {
+            s += 12;
+            continue;
+          }
+          const lateral = site.out(side, row + site.between(-0.8, 0.8));
+          const turn = random() < 0.5 ? 0 : Math.PI;
+          if (!village && random() < 0.13) {
+            const flat = site.pick(flats);
+            layout.add(flat.geometry, kit.facades.apartment, s, layout.place(s, lateral, STREET_Y, turn), site.pick(kit.palettes.apartment));
+            s += flat.bays * BAY + site.between(3, 6);
+            continue;
+          }
+          const geometry = site.pick(village && random() < 0.6 ? cottages : houses);
+          const quarter = random() < 0.35 ? Math.PI / 2 : 0;
+          layout.add(geometry, kit.facades.old, s, layout.place(s, lateral, STREET_Y, turn + quarter), site.pick(kit.palettes.house));
+          if (rowIndex === 0) {
+            const edge = lateral - side * 5.1;
+            layout.add(hedge, kit.lowProps, s, layout.place(s + 2, edge, STREET_Y + 0.72, 0, size(1, site.between(0.8, 1.2), 7)), site.pick(greens));
+            layout.add(kit.box, kit.lowProps, s, layout.place(s - 3.6, edge, STREET_Y + 0.6, 0, size(0.18, 1.1, 3)), new THREE.Color(0xc9c1b2));
+          }
+          if (random() < 0.5) {
+            const scale = site.between(0.7, 1.25);
+            const z = s + 7.5;
+            const x = lateral + site.between(-3, 3);
+            const spin = random() * 6;
+            layout.add(kit.trunk, kit.props, z, layout.place(z, x, STREET_Y, spin, size(scale, scale, scale)));
+            layout.add(crown, kit.foliage[random() < 0.3 ? 1 : 0], z, layout.place(z, x, 2.75 * scale - 0.2, spin, size(scale, scale, scale)));
+          }
+          s += site.between(13.5, 18);
+        }
+      }
+    });
+  }
+}
+
+const MAX_CARS = 56;
+
+function buildTraffic(site: Site, spans: Span[], sides: number[]) {
+  const { layout, data } = site;
+  const vehicle = getVehicle(site);
+  const cars = spans.flatMap((span) => sides.flatMap((side) => {
+    const spacing = data.scenery.find((z) => span.from < z.to && span.to > z.from)?.kind === "village" ? 190 : 95;
+    const count = Math.floor((span.to - span.from) / spacing);
+    return Array.from({ length: count }, (_, i) => ({
+      side, span, s: span.from + (i + site.random() * 0.5) * spacing, speed: 7.5 + (side < 0 ? 1.2 : 0), color: vehicleColor(site),
+    }));
+  }));
+  const meshes = [
+    new THREE.InstancedMesh(vehicle.body, vehicle.paint, MAX_CARS),
+    new THREE.InstancedMesh(vehicle.trim, vehicle.paint, MAX_CARS),
+    new THREE.InstancedMesh(vehicle.lamps, vehicle.lights, MAX_CARS),
+  ];
+  meshes[0].setColorAt(0, new THREE.Color());
+  for (const mesh of meshes) mesh.frustumCulled = false;
+  meshes[0].castShadow = true;
+  layout.root.add(...meshes);
+
+  return (dt: number, position: number) => {
+    let shown = 0;
+    for (const car of cars) {
+      const direction = car.side < 0 ? 1 : -1;
+      const { from, to } = car.span;
+      car.s += direction * car.speed * dt;
+      if (car.s > to - 4) car.s = from + 4;
+      if (car.s < from + 4) car.s = to - 4;
+      if (car.s < position - 160 || car.s > position + 650 || shown >= MAX_CARS) continue;
+      const matrix = layout.place(car.s, site.out(car.side, 10), STREET_Y, direction > 0 ? 0 : Math.PI);
+      for (const mesh of meshes) mesh.setMatrixAt(shown, matrix);
+      meshes[0].setColorAt(shown, car.color);
+      shown++;
+    }
+    for (const mesh of meshes) {
+      mesh.count = shown;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    meshes[0].instanceColor!.needsUpdate = true;
+  };
+}
+
+/** A red and white broadcasting tower standing over the city. */
+export function buildLandmark(site: Site) {
+  const { layout, kit, route } = site;
+  const tower = new THREE.Group();
+  const red = cityMaterial({ color: 0xd8482a, emissive: 0xff5a24, roughness: 0.6 });
+  const white = cityMaterial({ color: 0xf0ebe2, emissive: 0xffc080, roughness: 0.6 });
+  kit.glowing(red, 0, 0.9);
+  kit.glowing(white, 0, 0.8);
+  const beams: THREE.Matrix4[][] = [[], []];
+  const up = new THREE.Vector3(0, 1, 0);
+  const halfWidth = (y: number) => 1 + 23 * Math.exp(-y / 42);
+  const strut = (a: THREE.Vector3, b: THREE.Vector3, thickness: number, kind: number) => {
+    const direction = b.clone().sub(a);
+    const turn = new THREE.Quaternion().setFromUnitVectors(up, direction.clone().normalize());
+    beams[kind].push(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), turn, size(thickness, direction.length(), thickness)));
+  };
+  const corner = (i: number, y: number) => {
+    const w = halfWidth(y);
+    return new THREE.Vector3([w, w, -w, -w][i % 4], y, [w, -w, -w, w][i % 4]);
+  };
+  for (let level = 0; level < 20; level++) {
+    const y = level * 7.5;
+    const kind = Math.floor(level / 3) % 2;
+    for (let i = 0; i < 4; i++) {
+      strut(corner(i, y), corner(i, y + 7.5), 1.3 - level * 0.045, kind);
+      strut(corner(i, y), corner(i + 1, y + 7.5), 0.45, kind);
+      strut(corner(i + 1, y), corner(i, y + 7.5), 0.45, kind);
+      strut(corner(i, y), corner(i + 1, y), 0.5, kind);
+    }
+  }
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  beams.forEach((matrices, kind) => {
+    const mesh = new THREE.InstancedMesh(unit, kind ? white : red, matrices.length);
+    matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.computeBoundingSphere();
+    tower.add(mesh);
+  });
+  for (const [y, w, h] of [[62, 15, 7], [118, 6, 4]]) {
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), white);
+    deck.position.y = y;
+    tower.add(deck);
+  }
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 1, 38, 8), red);
+  mast.position.y = 168;
+  tower.add(mast);
+  const p = route.offsetAt(1950, -260);
+  tower.position.set(p.x, -0.6, p.z);
+  layout.root.add(tower);
+}

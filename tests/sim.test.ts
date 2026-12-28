@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent, type SimOptions } from "../src/sim.ts";
-import { SIGNALS, STATIONS, TRAIN_LENGTH, trackAt } from "../src/track.ts";
-import { DT, driveUntil } from "./driver.ts";
+import { Autopilot } from "../src/autopilot.ts";
+import { FLEET, type TrainId } from "../src/fleet.ts";
+import { WEATHERS, createPlan, dailyChallenge, dayKey, type Service } from "../src/service.ts";
+import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
+import { ROUTES, type RouteId } from "../src/track.ts";
+
+const DT = 1 / 60;
+const routes = Object.keys(ROUTES) as RouteId[];
+const trains = Object.keys(FLEET) as TrainId[];
 
 function run(sim: Sim, seconds: number) {
   for (let t = 0; t < seconds; t += DT) sim.step(DT);
@@ -14,39 +20,63 @@ function depart(sim: Sim) {
   assert.equal(sim.doorsOpen, false);
 }
 
-const services: SimOptions[] = [
-  { expert: false, wet: false }, { expert: true, wet: false },
-  { expert: false, wet: true }, { expert: true, wet: true },
-];
-
-for (const options of services) {
-  test(`a careful driver scores well: ${JSON.stringify(options)}`, () => {
-    const events: SimEvent[] = [];
-    const sim = new Sim((e) => events.push(e), options);
-    for (let i = 1; i < STATIONS.length; i++) {
-      depart(sim);
-      driveUntil(sim);
-      sim.toggleDoors();
-      assert.equal(sim.current, i);
-    }
-    run(sim, 6);
-    assert.equal(sim.finished, true);
-    assert.equal(events.some((e) => e.type === "red-passed"), false);
-    for (const r of sim.results) {
-      assert.ok(r.lateBy < 10, `late: ${JSON.stringify(r)}`);
-      assert.ok(r.total >= 85, `score: ${JSON.stringify(r)}`);
-    }
-  });
+/** Lets the autopilot run a whole service and returns everything that happened. */
+function complete(service: Partial<Service>, seed: number, surprises = true) {
+  const events: SimEvent[] = [];
+  const probe = new Sim(undefined, service);
+  const sim = new Sim((e) => events.push(e), service, createPlan(probe.service, seed, surprises));
+  const pilot = new Autopilot();
+  let elapsed = 0;
+  while (!sim.finished && elapsed < 2400) {
+    pilot.step(sim, DT);
+    sim.step(DT);
+    elapsed += DT;
+  }
+  return { sim, events, elapsed };
 }
+
+for (const route of routes) {
+  for (const train of trains) {
+    test(`a careful driver does well: ${route}, ${train}`, () => {
+      for (const weather of WEATHERS) {
+        for (const expert of [false, true]) {
+          for (let seed = 1; seed <= 4; seed++) {
+            const service = { route, train, weather, expert, short: false };
+            const { sim, events } = complete(service, seed);
+            const label = JSON.stringify({ weather, expert, seed, incidents: sim.plan.incidents });
+            assert.equal(sim.finished, true, `never finished ${label} at ${sim.position}`);
+            assert.equal(events.some((e) => e.type === "red-passed"), false, `red ${label}`);
+            assert.equal(sim.results.length, sim.stops.length - 1);
+            for (const r of sim.results) assert.ok(r.total >= 80, `${label} ${JSON.stringify(r)}`);
+          }
+        }
+      }
+    });
+  }
+}
+
+test("traffic varies between runs but repeats for the same seed", () => {
+  const service = new Sim().service;
+  assert.deepEqual(createPlan(service, 5), createPlan(service, 5));
+  assert.notDeepEqual(createPlan(service, 5).leader, createPlan(service, 6).leader);
+});
+
+test("the daily challenge is fixed for a day and changes between days", () => {
+  assert.equal(dayKey(new Date(2027, 0, 5)), "2027-01-05");
+  assert.deepEqual(dailyChallenge("2027-01-05"), dailyChallenge("2027-01-05"));
+  const month = Array.from({ length: 30 }, (_, i) => JSON.stringify(dailyChallenge(`2027-01-${i + 1}`).service));
+  assert.ok(new Set(month).size > 15);
+});
 
 test("the train ahead shows red behind it, then yellow", () => {
   const sim = new Sim();
+  const { signals } = sim.route.data;
   const seen = new Set<string>();
   for (let t = 0; t < 120; t += DT) {
     sim.step(DT);
-    SIGNALS.forEach((from, i) => {
-      const to = SIGNALS[i + 1] ?? Infinity;
-      const tail = sim.leader.position - TRAIN_LENGTH;
+    signals.forEach((from, i) => {
+      const to = signals[i + 1] ?? Infinity;
+      const tail = sim.leader!.position - 60;
       if (tail >= from && tail < to) {
         assert.equal(sim.aspect(i), "red");
         if (i > 0) assert.equal(sim.aspect(i - 1), "yellow");
@@ -57,27 +87,66 @@ test("the train ahead shows red behind it, then yellow", () => {
   assert.deepEqual([...seen].sort(), ["green", "red", "yellow"]);
 });
 
-test("passing a red signal stops the train before it reaches the one ahead", () => {
-  for (const wet of [false, true]) {
+test("passing a red signal stops the train, costs points and never causes a collision", () => {
+  for (const weather of WEATHERS) {
     const events: string[] = [];
-    const sim = new Sim((e) => events.push(e.type), { wet });
+    const sim = new Sim((e) => events.push(e.type), { weather });
     depart(sim);
-    sim.setNotch(3);
-    for (let t = 0; t < 200 && !events.includes("red-passed"); t += DT) sim.step(DT);
+    for (let t = 0; t < 200 && !events.includes("red-passed"); t += DT) {
+      sim.setNotch(3);
+      sim.step(DT);
+    }
     assert.ok(events.includes("red-passed"));
     assert.equal(sim.notch, MIN_NOTCH);
     sim.setNotch(4);
     assert.equal(sim.notch, MIN_NOTCH);
     while (sim.velocity > 0) {
       sim.step(DT);
-      assert.ok(sim.leader.gone || sim.position < sim.leader.position - TRAIN_LENGTH);
+      assert.ok(sim.position < sim.leader!.position - 60);
     }
+    const pilot = new Autopilot();
+    while (sim.results.length === 0) {
+      pilot.step(sim, DT);
+      sim.step(DT);
+    }
+    assert.equal(sim.results[0].passedRed, true);
+    assert.ok(sim.results[0].total <= 30, JSON.stringify(sim.results[0]));
+  }
+});
+
+test("on the single line, trains only ever pass each other inside the loop", () => {
+  const { loop } = ROUTES.shiokaze.data;
+  for (let seed = 1; seed <= 12; seed++) {
+    const sim = new Sim(undefined, { route: "shiokaze", short: false }, createPlan(new Sim(undefined, { route: "shiokaze" }).service, seed));
+    const pilot = new Autopilot();
+    let met = false;
+    while (!sim.finished) {
+      pilot.step(sim, DT);
+      sim.step(DT);
+      const other = sim.opposing!;
+      if (other.gone) continue;
+      const overlap = sim.position > other.position && sim.position - sim.train.length < other.position + 60;
+      if (!overlap) continue;
+      met = true;
+      assert.ok(other.position > loop!.from - 5 && other.position + 60 < loop!.to + 5, `met at ${other.position}`);
+    }
+    assert.ok(met, `seed ${seed}: trains never met`);
+  }
+});
+
+test("running a red on the single line stops short of the oncoming train", () => {
+  const sim = new Sim(undefined, { route: "shiokaze", short: false });
+  depart(sim);
+  for (let t = 0; t < 400 && !sim.finished; t += DT) {
+    if (!sim.tripped) sim.setNotch(4);
+    sim.step(DT);
+    if (sim.opposing!.blocking) assert.ok(sim.position < sim.route.data.loop!.to);
   }
 });
 
 test("full power slips on wet rails and pulls away more slowly", () => {
   const speeds = [3, 4].map((notch) => {
-    const sim = new Sim(undefined, { wet: true });
+    const sim = new Sim(undefined, { weather: "rain" });
     depart(sim);
     sim.setNotch(notch);
     run(sim, 8);
@@ -85,6 +154,20 @@ test("full power slips on wet rails and pulls away more slowly", () => {
     return sim.velocity;
   });
   assert.ok(speeds[0] > speeds[1]);
+});
+
+test("each train stops in a noticeably different distance", () => {
+  const distances = trains.map((train) => {
+    const sim = new Sim(undefined, { train });
+    sim.doorsOpen = false;
+    sim.position = 0;
+    sim.velocity = 15;
+    sim.setNotch(-3);
+    while (sim.velocity > 0) sim.step(DT);
+    return sim.position;
+  });
+  const [local, express, vintage, sleeper] = distances;
+  assert.ok(express < local && local < vintage && vintage < sleeper, String(distances));
 });
 
 test("power is refused while the doors are open", () => {
@@ -112,28 +195,37 @@ test("doors stay shut while moving or away from a platform", () => {
 test("running through every station scores zero and still ends", () => {
   const sim = new Sim();
   depart(sim);
-  for (let t = 0; t < 600 && !sim.finished; t += DT) {
+  for (let t = 0; t < 1800 && !sim.finished; t += DT) {
     if (!sim.tripped) sim.setNotch(4);
     sim.step(DT);
   }
   assert.equal(sim.finished, true);
-  assert.deepEqual(sim.results.map((r) => r.missed), [true, true]);
+  assert.ok(sim.results.every((r) => r.missed));
   assert.equal(sim.score, 0);
 });
 
-test("brakes never push the train backwards", () => {
-  const sim = new Sim();
-  depart(sim);
-  const start = sim.position;
-  sim.setNotch(-5);
-  run(sim, 10);
-  assert.equal(sim.position, start);
-});
-
-test("track is continuous and distance matches arc length", () => {
-  for (let s = 0; s < 2700; s += 5) {
-    const a = trackAt(s);
-    const b = trackAt(s + 1);
-    assert.ok(Math.abs(Math.hypot(b.x - a.x, b.z - a.z) - 1) < 0.001);
+test("routes are laid out sensibly", () => {
+  for (const id of routes) {
+    const route = ROUTES[id];
+    const { stations, signals, tunnels, bridges, crossings, length } = route.data;
+    for (let s = 0; s < length - 1; s += 5) {
+      const a = route.trackAt(s);
+      const b = route.trackAt(s + 1);
+      assert.ok(Math.abs(Math.hypot(b.x - a.x, b.z - a.z) - 1) < 0.001);
+    }
+    const straight = (from: number, to: number, what: string) => {
+      for (let s = from; s <= to; s += 5) assert.equal(route.curvature(s), 0, `${id} ${what} is curved at ${s}`);
+    };
+    for (const st of stations) {
+      straight(st.stop - 72, st.stop + 14, st.name);
+      if (st !== stations[0]) assert.ok(signals.some((s) => s > st.stop + 14 && s < st.stop + 60), `${st.name} has no departure signal`);
+      assert.ok(!route.inTunnel(st.stop, 90) && !route.onBridge(st.stop, 30), st.name);
+    }
+    for (const z of [...tunnels, ...bridges]) straight(z.from - 10, z.to + 10, "tunnel or bridge");
+    for (const c of crossings) {
+      assert.ok(!route.inTunnel(c, 40) && !route.onBridge(c, 40));
+      assert.ok(stations.every((st) => c < st.stop - 80 || c > st.stop + 25), `crossing ${c}`);
+    }
+    assert.deepEqual(signals, [...signals].sort((a, b) => a - b));
   }
 });

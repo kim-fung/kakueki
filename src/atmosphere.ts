@@ -3,7 +3,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { trackAt } from "./track.ts";
+import type { Route } from "./track.ts";
 
 export const QUALITIES = ["low", "medium", "high"] as const;
 export type Quality = (typeof QUALITIES)[number];
@@ -165,6 +165,8 @@ export class Atmosphere {
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
   private night = false;
+  private exposure = 1;
+  private adaptation = 1;
   private quality: Quality = "high";
 
   constructor(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera) {
@@ -230,8 +232,7 @@ export class Atmosphere {
     this.scene.environmentIntensity = night ? 1.5 : 0.8;
     this.headlight.intensity = night ? 38 : 0;
     this.headlight.visible = night;
-    this.rain.lines.visible = night;
-    this.renderer.toneMappingExposure = night ? 1.05 : 0.95;
+    this.exposure = night ? 1.05 : 0.95;
     fog.color.copy(night ? FOG.night : FOG.evening);
     fog.near = night ? 40 : 110;
     fog.far = night ? distance * 0.65 : distance;
@@ -247,8 +248,19 @@ export class Atmosphere {
     this.composer.setSize(innerWidth, innerHeight);
   }
 
-  update(time: number, trainPosition: number, speed: number) {
-    const focus = trackAt(trainPosition + 35);
+  /** How far ahead anything can be seen. */
+  get reach(): number {
+    return this.camera.far;
+  }
+
+  update(time: number, dt: number, route: Route, trainPosition: number, speed: number) {
+    // Eyes take a moment to adjust between daylight and tunnels
+    const target = route.inTunnel(trainPosition) ? 1.7 : 1;
+    this.adaptation += (target - this.adaptation) * Math.min(dt * 1.4, 1);
+    this.renderer.toneMappingExposure = this.exposure * this.adaptation;
+    this.rain.lines.visible = this.night && !route.inTunnel(trainPosition, -4);
+
+    const focus = route.trackAt(trainPosition + 35);
     // Moving in whole steps stops shadow edges from shimmering
     const grid = 6;
     const x = Math.round(focus.x / grid) * grid;
@@ -256,8 +268,8 @@ export class Atmosphere {
     this.sun.target.position.set(x, 0, z);
     this.sun.position.set(x + SUN.x * 200, SUN.y * 200, z + SUN.z * 200);
 
-    const nose = trackAt(trainPosition + 0.5);
-    const ahead = trackAt(trainPosition + 45);
+    const nose = route.trackAt(trainPosition + 0.5);
+    const ahead = route.trackAt(trainPosition + 45);
     this.headlight.position.set(nose.x, 1.7, nose.z);
     this.headlight.target.position.set(ahead.x, -0.4, ahead.z);
 

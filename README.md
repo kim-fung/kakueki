@@ -7,13 +7,13 @@
 
 ![Driving through a rainy, neon-lit Tokyo street at night](public/rainy-night.jpg)
 
-kakueki is a short train simulator that runs in the browser. Close the doors, follow the signals, and bring the train to rest exactly at the platform marker. A run has two stops and takes about four minutes.
+kakueki is a short train simulator that runs in the browser. Close the doors, follow the signals, and bring the train to rest exactly at the platform marker. Drive a short trip of three stops in about five minutes, or the full line of seven in about eleven.
 
-kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュレーターです。ドアを閉め、信号に従い、停止位置にぴったり電車を止めましょう。停車駅は2つ、1回の運転は約4分です。
+kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュレーターです。ドアを閉め、信号に従い、停止位置にぴったり電車を止めましょう。3駅の短区間は約5分、7駅の全区間は約11分です。
 
-| Clear evening 晴れた夕方 | Station stop 駅に到着 |
+| Over the river 川を渡る | Station stop 駅に到着 |
 |---|---|
-| ![Approaching a level crossing at sunset](public/evening.jpg) | ![Pulling into Kawabata station](public/station.jpg) |
+| ![Crossing a steel river bridge at sunset](public/bridge.jpg) | ![Pulling into Kawabata station](public/station.jpg) |
 
 ## Where the name comes from 名前の由来
 
@@ -35,6 +35,11 @@ The railway is fictional, and most of its names look up at the night sky:
 - **Hoshimachi** 星町: "star town"
 - **Kawabata** 川端: "riverside"
 - **Tsukimidai** 月見台: "moon-viewing heights"
+- **Hotarugaoka** 蛍ヶ丘: "firefly hill"
+- **Subarudai** 昴台: "Pleiades heights"
+- **Mikazukibashi** 三日月橋: "crescent moon bridge"
+- **Gingakoen** 銀河公園: "galaxy park"
+- **Shin-Hoshimi** 新星見: "new Hoshimi"
 
 ### The games behind it ゲームの原点
 
@@ -46,7 +51,8 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 
 ## Features 特徴
 
-- **Working signals 信号:** a train runs ahead of you. Slow to 45 km/h after a yellow signal and stop before a red one.
+- **A line across the city 路線:** eight stations, two river bridges, a hillside tunnel and a quiet suburb.
+- **Working signals 信号:** a train runs ahead of you. Slow to 45 km/h after a yellow signal and stop before a red one, or lose 50 points.
 - **Two driving styles 運転モード:** Relaxed (のんびり) shows how hard to brake. Expert (本格) hides the hints and tightens the timetable and stopping distance.
 - **Two conditions 天候:** a clear evening (晴れた夕方), or a rainy night (雨の夜) with slippery rails.
 - **Japanese announcements 車内放送:** spoken in Japanese, with captions in Japanese and English.
@@ -91,13 +97,16 @@ npm install
 npm run dev
 ```
 
-`npm test` checks the driving rules, and `npm run build` makes a production build in `dist`. Pushing to `main` publishes the game to GitHub Pages.
+`npm test` drives every service automatically to check the rules, and `npm run build` makes a production build in `dist`. Pushing to `main` publishes the game to GitHub Pages.
 
 Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite.
 
 - `src/track.ts`: route, stations, curves, signals and speed limits
 - `src/sim.ts`: train handling, doors, timetable and scoring
-- `src/world.ts`: city, streets, stations and signals
+- `src/service.ts` and `src/fleet.ts`: what can be driven, and how other trains behave
+- `src/autopilot.ts`: the self-driving logic used by the tests
+- `src/world.ts`: puts a line together from `railway.ts` (track, signals, stations), `town.ts` (streets, buildings) and `terrain.ts` (rivers, hills, tunnels)
+- `src/site.ts`, `src/layout.ts` and `src/kit.ts`: placing objects beside the track, and shared materials
 - `src/models.ts` and `src/textures.ts`: shapes and surfaces
 - `src/atmosphere.ts`: sky, lighting, rain and graphics quality
 - `src/train.ts`: train and cab models

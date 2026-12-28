@@ -1,0 +1,113 @@
+import { FLEET, type TrainId } from "./fleet.ts";
+import { ROUTES, type RouteId } from "./track.ts";
+
+export const TIMES = ["sunrise", "day", "sunset", "night"] as const;
+export const WEATHERS = ["clear", "rain", "snow", "fog"] as const;
+export type Time = (typeof TIMES)[number];
+export type Weather = (typeof WEATHERS)[number];
+
+/** Everything the player chooses before setting off. */
+export interface Service {
+  route: RouteId;
+  train: TrainId;
+  time: Time;
+  weather: Weather;
+  expert: boolean;
+  /** A short trip ends partway along the line. */
+  short: boolean;
+}
+
+export const DEFAULT_SERVICE: Service = {
+  route: "hoshimi", train: "local", time: "sunset", weather: "clear", expert: false, short: true,
+};
+
+export type Incident =
+  | { kind: "held"; at: number; seconds: number }
+  | { kind: "slow"; from: number; to: number; kmh: number }
+  | { kind: "crowd"; station: number; seconds: number };
+
+/** How other trains behave on one particular run. */
+export interface Plan {
+  seed: number;
+  leader: { start: number; speed: number; dwell: number[] };
+  /** Seconds before the train coming the other way leaves the far end of a single line. */
+  opposingDelay: number;
+  incidents: Incident[];
+}
+
+export function seeded(seed: number): () => number {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function servedStations(service: Pick<Service, "route" | "train" | "short">): number[] {
+  const stops = FLEET[service.train].stops[service.route];
+  return service.short ? stops.slice(0, Math.max(3, Math.ceil(stops.length / 2))) : stops;
+}
+
+export const isSlippery = (weather: Weather) => weather === "rain" || weather === "snow";
+
+export function createPlan(service: Service, seed: number, surprises = true): Plan {
+  const random = seeded(seed);
+  const between = (lo: number, hi: number) => lo + random() * (hi - lo);
+  const { data } = ROUTES[service.route];
+  const served = servedStations(service);
+  const end = data.stations[served[served.length - 1]].stop;
+
+  const plan: Plan = {
+    seed,
+    leader: {
+      start: between(600, 720),
+      speed: between(11.4, 13.2),
+      dwell: data.stations.map(() => between(12, 20)),
+    },
+    opposingDelay: between(0, 25),
+    incidents: [],
+  };
+  if (!surprises) return plan;
+
+  const count = service.expert ? 1 + Math.floor(random() * 2) : Math.floor(random() * 2);
+  const kinds: Incident["kind"][] = ["held", "slow", "crowd"];
+  for (let i = 0; i < count; i++) {
+    const kind = kinds.splice(Math.floor(random() * kinds.length), 1)[0];
+    if (kind === "held") {
+      plan.incidents.push({ kind, at: between(1450, Math.max(end - 900, 1500)), seconds: between(18, 35) });
+    } else if (kind === "slow") {
+      const leg = 1 + Math.floor(random() * (served.length - 1));
+      const before = data.stations[served[leg - 1]].stop;
+      const after = data.stations[served[leg]].stop;
+      const from = Math.round((before + (after - before) * between(0.35, 0.55)) / 10) * 10;
+      plan.incidents.push({ kind, from, to: from + 160, kmh: 35 });
+    } else {
+      const middle = served.slice(1, -1);
+      plan.incidents.push({ kind, station: middle[Math.floor(random() * middle.length)], seconds: 6 });
+    }
+  }
+  return plan;
+}
+
+export const dayKey = (date: Date) =>
+  [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+
+/** The same service and surprises for everyone on a given day. */
+export function dailyChallenge(day: string): { service: Service; seed: number } {
+  let seed = 2166136261;
+  for (const c of day) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
+  const random = seeded(seed);
+  const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)];
+  return {
+    seed,
+    service: {
+      route: pick(Object.keys(ROUTES) as RouteId[]),
+      train: pick(Object.keys(FLEET) as TrainId[]),
+      time: pick(TIMES),
+      weather: pick(WEATHERS),
+      expert: true,
+      short: true,
+    },
+  };
+}

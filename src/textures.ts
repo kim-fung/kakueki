@@ -1,17 +1,8 @@
 import * as THREE from "three";
+import { seeded } from "./service.ts";
 
 const JP_FONT = '"Yu Gothic", "Hiragino Sans", "Noto Sans JP", sans-serif';
 type Ctx = CanvasRenderingContext2D;
-type Random = () => number;
-
-export function seeded(seed: number): Random {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function createCanvas(width: number, height: number) {
   const canvas = document.createElement("canvas");
@@ -535,6 +526,58 @@ export function carFront(glow = false) {
     ctx.font = `bold 40px ${JP_FONT}`;
     ctx.textAlign = "center";
     ctx.fillText("各駅停車", 180, 108);
+  });
+}
+
+/** Ripples as a normal map that repeats without a visible seam. */
+export function rippleTexture() {
+  const size = 256;
+  const random = seeded(77);
+  const waves = Array.from({ length: 34 }, () => {
+    const scale = 1 + Math.floor(random() * 5) ** 2;
+    const angle = random() * Math.PI * 2;
+    return { x: Math.round(Math.cos(angle) * scale), y: Math.round(Math.sin(angle) * scale), phase: random() * 7, height: 1 / (1 + scale) ** 0.75 };
+  });
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let dx = 0;
+      let dy = 0;
+      for (const w of waves) {
+        const slope = Math.cos(((x * w.x + y * w.y) / size) * Math.PI * 2 + w.phase) * w.height;
+        dx += slope * w.x;
+        dy += slope * w.y;
+      }
+      const length = Math.hypot(dx * 0.05, dy * 0.05, 1);
+      const n = (y * size + x) * 4;
+      data[n] = 128 + (dx * 0.05 / length) * 127;
+      data[n + 1] = 128 + (dy * 0.05 / length) * 127;
+      data[n + 2] = 128 + 127 / length;
+      data[n + 3] = 255;
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function tunnelSign(text: string) {
+  return canvasTexture(512, 128, (ctx) => {
+    ctx.fillStyle = "#6d665c";
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.strokeStyle = "#3f3a33";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 6, 500, 116);
+    ctx.fillStyle = "#e9e2d2";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `bold 72px "Yu Mincho", "Hiragino Mincho ProN", serif`;
+    ctx.fillText(text, 256, 68);
   });
 }
 

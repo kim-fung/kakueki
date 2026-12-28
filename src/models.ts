@@ -1,31 +1,97 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-/** Warm light that street lamps spill onto anything near the ground. */
-const streetLight = { value: new THREE.Color(0, 0, 0) };
+const MAX_TUNNELS = 2;
+
+/** Values shared by every material in the scene. */
+const shared = {
+  /** Warm light that street lamps spill onto anything near the ground. */
+  streetLight: { value: new THREE.Color(0, 0, 0) },
+  snow: { value: 0 },
+  /** Start and end of each tunnel as x, z, x, z. */
+  tunnels: { value: Array.from({ length: MAX_TUNNELS }, () => new THREE.Vector4()) },
+};
 
 export function setStreetLight(color: THREE.Color) {
-  streetLight.value.copy(color);
+  shared.streetLight.value.copy(color);
 }
 
-/** Standard material that also picks up the street glow, without real lights. */
-export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow = 1) {
+export function setSnow(amount: number) {
+  shared.snow.value = amount;
+}
+
+export function setTunnels(tunnels: THREE.Vector4[]) {
+  shared.tunnels.value.forEach((v, i) => v.copy(tunnels[i] ?? new THREE.Vector4()));
+}
+
+/** Finds how deep a point is inside a tunnel, and how far along it is. */
+const tunnelCode = `
+  uniform vec4 tunnels[${MAX_TUNNELS}];
+  vec2 tunnelAt(vec3 p) {
+    vec2 found = vec2(0.0);
+    if (p.y > 7.6) return found;
+    for (int i = 0; i < ${MAX_TUNNELS}; i++) {
+      vec2 axis = tunnels[i].zw - tunnels[i].xy;
+      float len = length(axis);
+      if (len < 1.0) continue;
+      axis /= len;
+      vec2 q = p.xz - tunnels[i].xy;
+      float along = dot(q, axis);
+      if (abs(q.x * axis.y - q.y * axis.x) < 6.8 && along > 0.0 && along < len) found = vec2(min(along, len - along), along);
+    }
+    return found;
+  }`;
+
+const placeVertex = `#include <project_vertex>
+  vec4 placed = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+    placed = instanceMatrix * placed;
+  #endif
+  vPlace = (modelMatrix * placed).xyz;`;
+
+/** Standard material that also knows about street glow, tunnels and snow. */
+export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow = 1, snow = 1) {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.85, ...options });
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.streetLight = streetLight;
-    shader.uniforms.streetAmount = { value: glow };
+    Object.assign(shader.uniforms, shared, { streetAmount: { value: glow }, snowAmount: { value: snow } });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying float vStreetY;")
-      .replace("#include <project_vertex>", `#include <project_vertex>
-        vec4 streetPosition = vec4(transformed, 1.0);
+      .replace("#include <common>", "#include <common>\nvarying vec3 vPlace;\nvarying float vUp;")
+      .replace("#include <project_vertex>", `${placeVertex}
+        vec3 up = objectNormal;
         #ifdef USE_INSTANCING
-          streetPosition = instanceMatrix * streetPosition;
+          up = mat3(instanceMatrix) * up;
         #endif
-        vStreetY = (modelMatrix * streetPosition).y;`);
+        vUp = normalize(mat3(modelMatrix) * up).y;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vStreetY;\nuniform vec3 streetLight;\nuniform float streetAmount;")
+      .replace("#include <common>", `#include <common>
+        varying vec3 vPlace;
+        varying float vUp;
+        uniform vec3 streetLight;
+        uniform float streetAmount;
+        uniform float snow;
+        uniform float snowAmount;
+        ${tunnelCode}`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        vec2 tunnel = tunnelAt(vPlace);
+        float inside = smoothstep(0.0, 28.0, tunnel.x);
+        if (snow * snowAmount > 0.0) {
+          float drift = sin(vPlace.x * 1.7 + vPlace.z * 0.6) * sin(vPlace.z * 1.3 - vPlace.x * 0.4) * 0.18;
+          float cover = smoothstep(0.3, 0.75, vUp * (gl_FrontFacing ? 1.0 : -1.0) + drift);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.84, 0.9), cover * snow * snowAmount * (1.0 - smoothstep(0.0, 6.0, tunnel.x)));
+        }`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * streetLight * streetAmount * exp(-max(vStreetY, 0.0) / 6.0);`);
+        totalEmissiveRadiance += diffuseColor.rgb * streetLight * streetAmount * exp(-max(vPlace.y, 0.0) / 6.0) * (1.0 - inside);
+        float lamp = pow(0.5 + 0.5 * cos(tunnel.y * 0.314159), 3.0);
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.68, 0.36) * (0.05 + 0.42 * lamp) * inside;`)
+      .replace("#include <aomap_fragment>", `#include <aomap_fragment>
+        float daylight = mix(1.0, 0.03, inside);
+        reflectedLight.directDiffuse *= daylight;
+        reflectedLight.indirectDiffuse *= daylight;
+        reflectedLight.directSpecular *= daylight;
+        reflectedLight.indirectSpecular *= daylight;`)
+      .replace("#include <fog_fragment>", `#ifdef USE_FOG
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * mix(1.0, 0.04, inside), smoothstep(fogNear, fogFar, vFogDepth));
+      #endif`);
   };
   material.customProgramCacheKey = () => "city";
   return material;
@@ -200,4 +266,61 @@ export function personGeometry() {
     block(0.09, 0.26, 0.3, 0.33, 0.78, 0, 0x3a2c22),
   ]);
   return { coat, rest };
+}
+
+/** Two-storey house with a tiled roof. The ridge runs along the track. */
+export function houseGeometry(random: () => number, bays: number, depth: number, rustic = false) {
+  const length = bays * BAY;
+  const floors = rustic ? 1 : 2;
+  const height = floors * 2.9;
+  const body = paint(new THREE.BoxGeometry(depth, height, length).translate(0, height / 2, 0), 0xffffff, true);
+  const { uv } = body.attributes;
+  const u0 = Math.floor(random() * 8) / 8;
+  const v0 = Math.floor(random() * 8) / 8;
+  for (let i = 0; i < uv.count; i++) {
+    const face = Math.floor(i / 6);
+    const across = face < 2 ? bays : Math.max(1, Math.round(depth / BAY));
+    if (face === 2 || face === 3) uv.setXY(i, 0.004, 0.004);
+    else uv.setXY(i, u0 + (uv.getX(i) * across) / 8, v0 + (uv.getY(i) * floors) / 8);
+  }
+  const tiles = [0x39424f, 0x4a3b34, 0x2f3a3f, 0x5a4038][Math.floor(random() * 4)];
+  const gable = (w: number, d: number, rise: number, y: number, x = 0, color = tiles) => {
+    const shape = new THREE.Shape([[-w / 2, 0], [w / 2, 0], [w / 2, 0.16], [0, rise], [-w / 2, 0.16]].map(([a, b]) => new THREE.Vector2(a, b)));
+    return paint(new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false }).translate(x, y, -d / 2), color);
+  };
+  const parts = [
+    body,
+    gable(depth - 0.1, length - 0.1, 2.05, height, 0, 0xe2ded4),
+    gable(depth + 1.3, length + 1, 2.4, height - 0.02),
+    block(0.34, 0.24, length + 1.1, 0, height + 2.42, 0, 0x272d35),
+  ];
+  // The painted end wall would show through the roof, so keep it just inside
+  parts[1].scale(0.98, 0.94, 1.11);
+  for (const side of [-1, 1]) {
+    if (!rustic) parts.push(block(1.1, 0.14, length * 0.92, side * (depth / 2 + 0.5), 2.85, 0, tiles));
+    parts.push(block(1, 0.95, length * 0.4, side * (depth / 2 + 0.45), rustic ? -2 : 3.55, length * 0.18, 0xd9d5cb));
+    for (let i = 0; i < 4; i++) parts.push(block(0.12, 0.24, 0.07, side * (depth / 2 + 0.62), height - 0.1, (i - 1.5) * length * 0.27, 0x4b3a2e));
+  }
+  parts.push(block(0.5, 1.4, 0.5, depth * 0.2, height + 1.9, -length * 0.3, 0x8d8a84));
+  return merge(parts);
+}
+
+/** Rounded leafy mass for woodland, cheaper than a full tree crown. */
+export function woodlandGeometry(random: () => number) {
+  const cards: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 15; i++) {
+    const direction = new THREE.Vector3(random() - 0.5, random() * 0.8 - 0.15, random() - 0.5).normalize();
+    const centre = direction.clone().multiplyScalar(0.7 + random() * 0.5);
+    const turn = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(random() * 6, random() * 6, random() * 6));
+    for (const flip of [0, Math.PI]) {
+      const card = new THREE.PlaneGeometry(2.2, 2.2).rotateY(flip).applyMatrix4(turn).translate(centre.x, centre.y, centre.z);
+      const { position, normal } = card.attributes;
+      for (let v = 0; v < position.count; v++) {
+        const n = new THREE.Vector3().fromBufferAttribute(position, v).add(new THREE.Vector3(0, 0.5, 0)).normalize();
+        normal.setXYZ(v, n.x, n.y, n.z);
+      }
+      cards.push(card);
+    }
+  }
+  return merge(cards);
 }

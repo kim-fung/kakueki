@@ -1,0 +1,94 @@
+import * as THREE from "three";
+import { getKit, type Kit } from "./kit.ts";
+import { Layout } from "./layout.ts";
+import { seeded } from "./service.ts";
+import type { Route, RouteData, Span } from "./track.ts";
+
+export const PLATFORM_BACK = 72;
+export const PLATFORM_FRONT = 14;
+/** How far the approach cutting reaches in front of a tunnel. */
+export const CUTTING = 70;
+export const STREET_Y = -0.5;
+
+/** Everything the scenery builders need to know about one route. */
+export class Site {
+  readonly kit: Kit = getKit();
+  readonly layout: Layout;
+  readonly route: Route;
+  readonly data: RouteData;
+  /** Lateral position of the second track, or 0 on a single line. */
+  readonly other: number;
+  readonly random: () => number;
+  /** Called every frame with the seconds passed and a running clock. */
+  readonly updates: ((dt: number, time: number) => void)[] = [];
+  private glows: { position: THREE.Vector3; color: THREE.Color }[] = [];
+  private wires: number[] = [];
+
+  constructor(route: Route, seed: number) {
+    this.route = route;
+    this.data = route.data;
+    this.layout = new Layout(route);
+    this.other = route.data.otherTrack;
+    this.random = seeded(seed);
+  }
+
+  pick<T>(items: readonly T[]): T {
+    return items[Math.floor(this.random() * items.length)];
+  }
+
+  between(lo: number, hi: number) {
+    return lo + this.random() * (hi - lo);
+  }
+
+  /** Lateral position at a distance outwards from the railway on either side. */
+  out(side: number, distance: number) {
+    return side < 0 ? -distance : this.other + distance;
+  }
+
+  inStation(s: number, margin = 0) {
+    return this.data.stations.some((st) => s > st.stop - PLATFORM_BACK - margin && s < st.stop + PLATFORM_FRONT + margin);
+  }
+
+  nearCrossing(s: number, margin: number) {
+    return this.data.crossings.some((c) => Math.abs(c - s) < margin);
+  }
+
+  /** Stretches of the route left over once the given spans are taken out. */
+  except(spans: Span[], margin = 0, from = 0, to = this.data.length): Span[] {
+    const gaps = spans.map((z) => ({ from: z.from - margin, to: z.to + margin })).sort((a, b) => a.from - b.from);
+    const result: Span[] = [];
+    let cursor = from;
+    for (const gap of gaps) {
+      if (gap.from > cursor) result.push({ from: cursor, to: Math.min(gap.from, to) });
+      cursor = Math.max(cursor, gap.to);
+    }
+    if (cursor < to) result.push({ from: cursor, to });
+    return result.filter((z) => z.to - z.from > 1);
+  }
+
+  glow(s: number, lateral: number, y: number, color: number, strength = 1) {
+    this.glows.push({ position: this.layout.point([s, lateral, y]), color: new THREE.Color(color).multiplyScalar(strength) });
+  }
+
+  cable(s0: number, x0: number, y0: number, s1: number, x1: number, y1: number, sag: number, pieces = 6) {
+    for (let i = 0; i < pieces; i++) {
+      for (const t of [i / pieces, (i + 1) / pieces]) {
+        const p = this.route.offsetAt(s0 + (s1 - s0) * t, x0 + (x1 - x0) * t);
+        this.wires.push(p.x, y0 + (y1 - y0) * t - sag * 4 * t * (1 - t), p.z);
+      }
+    }
+  }
+
+  /** Call once every builder has run. */
+  finish() {
+    const { layout, kit, glows, wires } = this;
+    layout.build();
+    const wireGeometry = new THREE.BufferGeometry();
+    wireGeometry.setAttribute("position", new THREE.Float32BufferAttribute(wires, 3));
+    layout.root.add(new THREE.LineSegments(wireGeometry, kit.wire));
+    const glowGeometry = new THREE.BufferGeometry();
+    glowGeometry.setAttribute("position", new THREE.Float32BufferAttribute(glows.flatMap((g) => g.position.toArray()), 3));
+    glowGeometry.setAttribute("color", new THREE.Float32BufferAttribute(glows.flatMap((g) => g.color.toArray()), 3));
+    layout.root.add(new THREE.Points(glowGeometry, kit.points));
+  }
+}
