@@ -2,7 +2,8 @@ import * as THREE from "three";
 import type { Aspect } from "./sim.ts";
 import { CUTTING, PLATFORM_BACK, PLATFORM_FRONT, type Site } from "./site.ts";
 import { size } from "./layout.ts";
-import { departureBoard, grainTexture, speedSign, stationSign, stopMarker, vendingMachine } from "./textures.ts";
+import { departureBoard, grainTexture, speedSign, stationSign, stopMarker, vendingMachine, warningSign } from "./textures.ts";
+import type { Span } from "./track.ts";
 import { block, carGeometry, cityMaterial, lightFog, merge, paint, tube } from "./models.ts";
 import { Crowd, catGeometry, stride } from "./people.ts";
 
@@ -198,6 +199,55 @@ export function buildCrossings(site: Site) {
     const active = data.crossings.some((c) => trainPosition > c - 320 && trainPosition < c + 70);
     const phase = Math.floor(time * 2) % 2;
     lampMaterials.forEach((m, i) => (active && phase === i ? m.color.setRGB(4, 0.25, 0.12) : m.color.setHex(0x3a0d0a)));
+  };
+}
+
+/** Signs, cones and a work crew that can be set up anywhere along the line. */
+export function buildWorks(site: Site) {
+  const { layout, kit, route } = site;
+  const group = new THREE.Group();
+  group.visible = false;
+  layout.root.add(group);
+  const plates = [
+    new THREE.Mesh(kit.plate, new THREE.MeshBasicMaterial({ map: warningSign("工事", "徐行 35") })),
+    new THREE.Mesh(kit.plate, new THREE.MeshBasicMaterial({ map: warningSign("解除", "終わり") })),
+  ];
+  const beacon = new THREE.MeshBasicMaterial({ color: 0xff9a20 });
+  const beacons = Array.from({ length: 5 }, () => new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), beacon));
+  const cones = new THREE.InstancedMesh(merge([
+    paint(new THREE.ConeGeometry(0.17, 0.7, 12).translate(0, 0.4, 0), 0xf2551c),
+    paint(new THREE.CylinderGeometry(0.09, 0.12, 0.14, 12).translate(0, 0.42, 0), 0xf5f5f0), block(0.42, 0.05, 0.42, 0, 0.03, 0, 0x2a2c30),
+  ]), kit.props, 22);
+  cones.frustumCulled = false;
+  group.add(...plates, ...beacons, cones);
+  const crew = new Crowd(site, 5, { coats: [new THREE.Color(0xff7a1a), new THREE.Color(0xc8e02a)] });
+  site.updates.push((_, time) => {
+    if (group.visible) beacon.color.setRGB(1, 0.5, 0.1).multiplyScalar(time % 1 < 0.5 ? 3.2 : 0.3);
+  });
+
+  return (zone?: Span) => {
+    group.visible = zone !== undefined;
+    for (let i = 0; i < 5; i++) crew.hide(i);
+    if (zone) {
+      const beside = (s: number) => (route.onBridge(s, 2) || route.inTunnel(s, 2) ? -2.45 : -3.9);
+      const stand = (mesh: THREE.Object3D, s: number, x: number, y: number, scale = 1) => {
+        layout.place(s, x, y, 0, size(scale, scale, scale)).decompose(mesh.position, mesh.quaternion, mesh.scale);
+      };
+      stand(plates[0], zone.from, -2.5, 2.4, 1.35);
+      stand(plates[1], zone.to, -2.5, 2.4, 1.35);
+      const length = zone.to - zone.from;
+      beacons.forEach((b, i) => stand(b, zone.from + 8 + (i / 4) * (length - 16), beside(zone.from + (i / 4) * length), 0.62));
+      for (let i = 0; i < cones.count; i++) {
+        const s = zone.from + 4 + (i / (cones.count - 1)) * (length - 8);
+        cones.setMatrixAt(i, layout.place(s, beside(s) + 0.45, -0.42));
+      }
+      cones.instanceMatrix.needsUpdate = true;
+      for (let i = 0; i < 5; i++) {
+        const s = zone.from + length * 0.4 + i * 4.3;
+        crew.place(i, s, beside(s) - 0.4, -0.5, [-1.2, -2, 0.4, -1.5, 2.6][i], 1);
+      }
+    }
+    crew.commit();
   };
 }
 

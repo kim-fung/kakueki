@@ -1,5 +1,11 @@
 # Changelog 更新履歴
 
+## 1.4.0
+
+- Every run is different: the train ahead changes its pace, and track work, held trains and busy platforms can turn up.
+- Today's challenge: one trip a day that is the same for everyone.
+- Share your result as a short summary.
+
 ## 1.3.0
 
 - Passengers get off as well as on, and station staff see the train in. Some platforms have a cat.

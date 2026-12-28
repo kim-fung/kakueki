@@ -1,3 +1,4 @@
+import type { Incident } from "./service.ts";
 import type { Sim } from "./sim.ts";
 
 export interface Announcement {
@@ -29,6 +30,11 @@ export function createAnnouncements({ route, train, stops }: Sim) {
       isTerminus(station) ? "次は、{name}、{name}。この電車の終点です。" : "次は、{name}、{name}です。", station,
       `Next stop, ${stations[station].name}${isTerminus(station) ? ", where this train terminates" : ""}.`,
     ),
+    incident: (kind: Incident["kind"], station: number) => announcement(...({
+      held: ["前の電車との間隔を調整するため、速度を落として運転いたします。", station, "We are slowing down to keep our distance from the train ahead."],
+      slow: ["この先、線路の工事のため、速度を落として運転いたします。", station, "We will be slowing down for track work ahead."],
+      crowd: ["発車まで、しばらくお待ちください。", station, "We will be leaving shortly. Thank you for waiting."],
+    } satisfies Record<Incident["kind"], [string, number, string]>)[kind]),
     approaching: (station: number) => announcement(
       "まもなく、{name}です。左側のドアが開きます。", station,
       `Arriving soon at ${stations[station].name}. Doors open on the left.`,

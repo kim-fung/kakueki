@@ -3,7 +3,10 @@ import "./style.css";
 import { Announcer, createAnnouncements, type Announcement } from "./announcer.ts";
 import { Atmosphere, QUALITIES, type Quality } from "./atmosphere.ts";
 import { TrainAudio } from "./audio.ts";
-import { DEFAULT_SERVICE, TIMES, WEATHERS, servedStations, type Service, type Time, type Weather } from "./service.ts";
+import { FLEET } from "./fleet.ts";
+import {
+  DEFAULT_SERVICE, TIMES, WEATHERS, createPlan, dailyChallenge, dayKey, servedStations, type Incident, type Service, type Time, type Weather,
+} from "./service.ts";
 import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, type SimEvent } from "./sim.ts";
 import { ROUTES } from "./track.ts";
 import { Cab, Train } from "./train.ts";
@@ -44,7 +47,10 @@ function loadService(): Service {
 type Mode = "menu" | "playing" | "paused" | "finished";
 let mode: Mode = "menu";
 let view: "cab" | "outside" = "cab";
+/** The service set up in the menu. The one being driven is `sim.service`. */
 const service = loadService();
+/** Date of the daily challenge being driven, if it is one. */
+let challenge: string | undefined;
 let sim = new Sim(onEvent, service);
 let announce = createAnnouncements(sim);
 let messageUntil = 0;
@@ -92,7 +98,7 @@ function resize() {
 }
 
 function applyConditions() {
-  atmosphere.setService(service.time, service.weather);
+  atmosphere.setService(sim.service.time, sim.service.weather);
   cab.clearGlass();
 }
 
@@ -245,6 +251,10 @@ function onEvent(event: SimEvent) {
     case "refused":
       say(`${event.reason}.`, true, 2.5);
       break;
+    case "incident":
+      say(incidentText(event.incident), false, 6);
+      announceStation(announce.incident(event.incident.kind, sim.current));
+      break;
     case "red-passed":
       say("You passed a red signal. The automatic brake is stopping the train.", true, 6);
       audio.chime([880, 880, 880]);
@@ -255,6 +265,12 @@ function onEvent(event: SimEvent) {
       showResults();
   }
 }
+
+const incidentText = (incident: Incident) => ({
+  held: "The train ahead is being held, so expect red signals.",
+  slow: "Track work ahead. Slow to 35.",
+  crowd: "The platform is busy, so boarding will take longer.",
+})[incident.kind];
 
 // Panels
 const ja = (text: string) => `<span class="ja" lang="ja">${text}</span>`;
@@ -283,7 +299,7 @@ function bindQuality() {
   });
 }
 
-const bestKey = () => `best-${service.route}-${service.train}-${service.weather}-${service.expert ? "expert" : "relaxed"}-${service.short ? "short" : "full"}`;
+const bestKey = (service: Service, day?: string) => day ? `daily-${day}` : `best-${service.route}-${service.train}-${service.weather}-${service.expert ? "expert" : "relaxed"}-${service.short ? "short" : "full"}`;
 
 function choice(name: string, legend: string, options: [value: string, label: string, detail?: string][], selected: string) {
   return `<fieldset class="of-${options.length}"><legend>${legend}</legend>${options.map(([value, label, detail]) =>
@@ -298,11 +314,13 @@ function choose(name: string, value: string) {
   if (name === "time") service.time = value as Time;
   if (name === "weather") service.weather = value as Weather;
   if (name === "time" || name === "weather") {
-    applyConditions();
     sim = new Sim(onEvent, service);
+    applyConditions();
   }
   save("service", JSON.stringify(service));
 }
+
+const weatherNames: Record<Weather, string> = { clear: "clear", rain: "rain", snow: "snow", fog: "fog" };
 
 const weatherNotes: Record<Weather, string> = {
   clear: "Dry rails.",
@@ -323,6 +341,7 @@ function showMenu() {
   showPanel(`<h1>kakueki ${ja("各駅")}</h1>
     <p>Drive a local train across Tokyo, over the rivers and through the hills.
       ${ja("川を渡り、トンネルを抜けて。東京の各駅停車を運転しよう。")}</p>
+    ${dailyCard()}
     ${choice("trip", `Journey ${ja("区間")}`, [
       ["short", `Short ${ja("短区間")}`, `${short.count} stops to ${short.name}, about 5 minutes`],
       ["full", `Full line ${ja("全区間")}`, `${full.count} stops to ${full.name}, about 11 minutes`],
@@ -347,7 +366,7 @@ function showMenu() {
     <div class="actions"><button class="primary" id="start" type="button">Start driving ${ja("出発進行")}</button>
     <button id="quality" type="button">${qualityLabel()}</button></div>`);
   const showBest = () => {
-    const best = load(bestKey());
+    const best = load(bestKey(service));
     const most = endOf(service.short).count * 100;
     const record = best ? `Your best for this service is ${Number(best)} out of ${most}.` : "You haven't driven this service yet.";
     setText("note", `${weatherNotes[service.weather]} ${record}`);
@@ -357,8 +376,29 @@ function showMenu() {
     choose(input.name, input.value);
     showBest();
   }));
-  bind("start", startGame);
+  bind("start", () => {
+    challenge = undefined;
+    startGame();
+  });
+  bind("daily", () => {
+    challenge = dayKey(new Date());
+    startGame();
+  });
   bindQuality();
+}
+
+function describe({ route, train, time, weather, short }: Service) {
+  const stops = servedStations({ route, train, short });
+  const { stations } = ROUTES[route].data;
+  return `${FLEET[train].name} to ${stations[stops[stops.length - 1]].name}, ${time}, ${weatherNames[weather]}, expert rules`;
+}
+
+function dailyCard() {
+  const day = dayKey(new Date());
+  const best = load(bestKey(service, day));
+  return `<div class="daily"><div><b>Today's challenge ${ja("本日の運転")}</b>
+    <small>${describe(dailyChallenge(day).service)}. ${best ? `Your best today is ${Number(best)}.` : "Same trip for everyone, new every day."}</small></div>
+    <button id="daily" type="button">Drive</button></div>`;
 }
 
 function showPause() {
@@ -383,8 +423,9 @@ function verdict(share: number, passedRed: boolean): [string, string] {
 
 function showResults() {
   const { score, maxScore } = sim;
-  const previous = Number(load(bestKey()) ?? 0);
-  if (score > previous) save(bestKey(), String(score));
+  const key = bestKey(sim.service, challenge);
+  const previous = Number(load(key) ?? 0);
+  if (score > previous) save(key, String(score));
   const [title, titleJa] = verdict(score / maxScore, sim.results.some((r) => r.passedRed));
   const rows = sim.results.map((r) => r.missed
     ? `<tr><td>${r.station}</td><td colspan="3">Passed without stopping</td><td>0</td></tr>`
@@ -392,20 +433,69 @@ function showResults() {
   const notes = sim.results.filter((r) => !r.missed)
     .flatMap((r) => r.notes.map((note) => `<li>${r.station}: ${note}</li>`)).join("");
   showPanel(`<h1>${title} ${ja(titleJa)}</h1>
-    <p>You scored ${score} out of ${maxScore}.${score > previous ? " That's your best on this service." : ` Your best is ${previous}.`}</p>
+    <p>You scored ${score} out of ${maxScore}.${score > previous ? ` That's your best ${challenge ? "today" : "on this service"}.` : ` Your best is ${previous}.`}
+      ${sim.plan.incidents.length ? "<br />" + sim.plan.incidents.map(incidentRecap).join(" ") : ""}</p>
     <table><thead><tr><th>Station</th><th>Stop</th><th>On time</th><th>Smooth</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
     ${notes ? `<h2>Where you lost points ${ja("減点の内訳")}</h2><ul>${notes}</ul>` : ""}
     <div class="actions"><button class="primary" id="again" type="button">Drive again</button>
+    <button id="share" type="button">Share result</button>
     <button id="menu" type="button">Change service</button></div>`);
+  bind("share", () => void share());
   bind("again", startGame);
   bind("menu", leaveGame);
 }
 
+const incidentRecap = (incident: Incident) => ({
+  held: "The train ahead was held up.",
+  slow: "There was track work on the line.",
+  crowd: "One platform was extra busy.",
+})[incident.kind];
+
+/** A short summary that can be pasted anywhere, with one square for each stop. */
+function resultText() {
+  const { route, service: driven, score, maxScore, results } = sim;
+  const squares = results.map((r) => (r.total >= 90 ? "🟩" : r.total >= 70 ? "🟨" : r.total > 0 ? "🟧" : "🟥")).join("");
+  return [
+    `kakueki 各駅${challenge ? ` daily ${challenge}` : ""}`,
+    `${route.data.name} ${route.data.kanji}, ${driven.time}, ${weatherNames[driven.weather]}`,
+    `${squares} ${score}/${maxScore}`,
+    "https://kim-fung.github.io/kakueki/",
+  ].join("\n");
+}
+
+async function share() {
+  const text = resultText();
+  try {
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ text });
+    else {
+      await navigator.clipboard.writeText(text);
+      setText("share", "Copied");
+      setTimeout(() => $("share") && setText("share", "Share result"), 2000);
+    }
+  } catch (error) {
+    if ((error as Error).name === "AbortError" || document.querySelector(".copy")) return;
+    // Copying can be blocked, so offer the text to copy by hand
+    const box = document.createElement("textarea");
+    box.className = "copy";
+    box.readOnly = true;
+    box.rows = 4;
+    box.value = text;
+    box.setAttribute("aria-label", "Your result, ready to copy");
+    document.querySelector(".actions")!.before(box);
+    box.select();
+  }
+}
+
 function resetGame() {
-  sim = new Sim(onEvent, service);
+  const daily = challenge ? dailyChallenge(challenge) : undefined;
+  const chosen = daily?.service ?? { ...service };
+  // Other trains and surprises differ every run, except in the daily challenge
+  const seed = daily?.seed ?? Math.floor(Math.random() * 2 ** 31);
+  sim = new Sim(onEvent, chosen, createPlan(chosen, seed));
+  world.setWorks(sim.slowZone);
+  applyConditions();
   announce = createAnnouncements(sim);
   sim.route.data.stations.forEach((_, i) => world.setBoarding(i, 0, sim.train.doors));
-  cab.clearGlass();
   messageUntil = 0;
   oncomingPosition = 900;
   nextAnnounced = approachAnnounced = 0;
@@ -421,6 +511,7 @@ function startGame() {
 }
 
 function leaveGame() {
+  challenge = undefined;
   resetGame();
   showMenu();
 }
@@ -569,6 +660,7 @@ function frame(time: number) {
   const dt = Math.min(elapsed, 0.1);
   previousTime = time;
   const { route } = sim;
+  const { weather } = sim.service;
 
   if (mode === "playing") {
     slowFrames.add(elapsed);
@@ -585,9 +677,9 @@ function frame(time: number) {
     const tunnel = route.inTunnel(sim.position);
     audio.update(sim.position, sim.velocity, sim.notch, {
       crossing: route.data.crossings.some((c) => Math.abs(c - sim.position) < 90),
-      rain: service.weather === "rain", tunnel, bridge: route.onBridge(sim.position, -10),
+      rain: weather === "rain", tunnel, bridge: route.onBridge(sim.position, -10),
     });
-    if (service.weather === "rain" || service.weather === "snow") cab.updateGlass(dt, sim.velocity, service.weather === "snow", !tunnel);
+    if (weather === "rain" || weather === "snow") cab.updateGlass(dt, sim.velocity, weather === "snow", !tunnel);
   }
   const clock = mode === "paused" ? sim.clock % 1000 : (time / 1000) % 1000;
   const bangs = world.update(mode === "playing" || mode === "menu" ? dt : 0, clock, sim.position, atmosphere.reach);
@@ -614,5 +706,5 @@ renderer.setAnimationLoop(frame);
 showMenu();
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { game: { get sim() { return sim; }, set view(v: typeof view) { view = v; }, renderer, scene: atmosphere.scene } });
+  Object.assign(window, { game: { get sim() { return sim; }, set view(v: typeof view) { view = v; }, get world() { return world; }, renderer, scene: atmosphere.scene } });
 }

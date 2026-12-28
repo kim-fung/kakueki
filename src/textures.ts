@@ -430,6 +430,31 @@ function plate(text: string, background: string, color: string, size: number) {
   });
 }
 
+/** Yellow and black board for track work. */
+export function warningSign(top: string, bottom: string) {
+  return canvasTexture(128, 128, (ctx) => {
+    ctx.fillStyle = "#ffcf1f";
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = "#17181b";
+    for (let x = -20; x < 140; x += 26) {
+      for (const y of [0, 112]) {
+        ctx.beginPath();
+        ctx.moveTo(x, y + 16);
+        ctx.lineTo(x + 13, y + 16);
+        ctx.lineTo(x + 26, y);
+        ctx.lineTo(x + 13, y);
+        ctx.fill();
+      }
+    }
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `bold 46px ${JP_FONT}`;
+    ctx.fillText(top, 64, 46);
+    ctx.font = `bold 28px ${JP_FONT}`;
+    ctx.fillText(bottom, 64, 88);
+  });
+}
+
 export const stopMarker = () => plate("3", "#ffd23e", "#20232a", 100);
 export const speedSign = (kmh: number) => plate(String(kmh), "#fafafa", "#16181d", 82);
 

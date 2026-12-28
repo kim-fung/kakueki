@@ -93,6 +93,10 @@ export function createPlan(service: Service, seed: number, surprises = true): Pl
 export const dayKey = (date: Date) =>
   [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 
+/** Lines and trains that can come up as the daily challenge. */
+export const DAILY_ROUTES: RouteId[] = ["hoshimi"];
+export const DAILY_TRAINS: TrainId[] = ["local"];
+
 /** The same service and surprises for everyone on a given day. */
 export function dailyChallenge(day: string): { service: Service; seed: number } {
   let seed = 2166136261;
@@ -102,8 +106,8 @@ export function dailyChallenge(day: string): { service: Service; seed: number } 
   return {
     seed,
     service: {
-      route: pick(Object.keys(ROUTES) as RouteId[]),
-      train: pick(Object.keys(FLEET) as TrainId[]),
+      route: pick(DAILY_ROUTES),
+      train: pick(DAILY_TRAINS),
       time: pick(TIMES),
       weather: pick(WEATHERS),
       expert: true,

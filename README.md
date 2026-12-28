@@ -57,6 +57,8 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 - **Time and weather 時間と天気:** start at sunrise (朝焼け), in daylight (昼), at sunset (夕暮れ) or at night (夜), in clear weather, rain, snow or fog. The sky changes as you drive, so a sunset journey ends under the stars.
 - **A city that is busy 街のにぎわい:** passengers get on and off, people cross town under umbrellas, and Hotarugaoka holds a summer festival (夏祭り) with lanterns, food stalls and fireworks on clear evenings.
 - **Japanese announcements 車内放送:** spoken in Japanese, with captions in Japanese and English.
+- **Surprises 出来事:** other trains run differently every time, and you may meet track work, a held train or a crowded platform.
+- **Today's challenge 本日の運転:** one trip a day, the same for everyone, with a result you can share.
 - **Scoring 採点:** each stop is marked on accuracy, punctuality and smoothness, and you can see where you lost points.
 - **Everything made in code すべてコードで生成:** there are no model, image or sound files in the game.
 

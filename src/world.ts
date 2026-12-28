@@ -2,16 +2,18 @@ import * as THREE from "three";
 import type { Conditions } from "./kit.ts";
 import { setSnow, setStreetLight, setTunnels } from "./models.ts";
 import { buildFestival, buildFireworks, buildPavements } from "./life.ts";
-import { buildCrossings, buildSignals, buildStations, buildTrack, type Passengers } from "./railway.ts";
+import { buildCrossings, buildSignals, buildStations, buildTrack, buildWorks, type Passengers } from "./railway.ts";
 import type { Aspect } from "./sim.ts";
 import { Site } from "./site.ts";
 import { buildGround, buildRivers, buildTunnels } from "./terrain.ts";
 import { buildLandmark, buildTown } from "./town.ts";
-import { ROUTES, type RouteId } from "./track.ts";
+import { ROUTES, type RouteId, type Span } from "./track.ts";
 
 export interface World extends Passengers {
   root: THREE.Group;
   site: Site;
+  /** Sets up track work along part of the line, or clears it away. */
+  setWorks(zone?: Span): void;
   setCrossingLights(time: number, trainPosition: number): void;
   setSignals(aspect: (signal: number) => Aspect): void;
   /** Call when this world comes into view. */
@@ -41,6 +43,7 @@ export function createWorld(id: RouteId): World {
   const setSignals = buildSignals(site);
   const setCrossingLights = buildCrossings(site);
   const passengers = buildStations(site);
+  const setWorks = buildWorks(site);
   const updatePavements = buildPavements(site);
   const { festival } = route.data;
   const updateFestival = festival && buildFestival(site, festival);
@@ -57,6 +60,7 @@ export function createWorld(id: RouteId): World {
     site,
     root: site.layout.root,
     ...passengers,
+    setWorks,
     setCrossingLights,
     setSignals,
     activate: () => setTunnels(tunnels),

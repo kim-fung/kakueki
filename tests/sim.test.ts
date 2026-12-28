@@ -64,8 +64,26 @@ test("traffic varies between runs but repeats for the same seed", () => {
 test("the daily challenge is fixed for a day and changes between days", () => {
   assert.equal(dayKey(new Date(2027, 0, 5)), "2027-01-05");
   assert.deepEqual(dailyChallenge("2027-01-05"), dailyChallenge("2027-01-05"));
-  const month = Array.from({ length: 30 }, (_, i) => JSON.stringify(dailyChallenge(`2027-01-${i + 1}`).service));
-  assert.ok(new Set(month).size > 15);
+  const month = Array.from({ length: 30 }, (_, i) => dailyChallenge(`2027-01-${i + 1}`));
+  assert.equal(new Set(month.map((d) => d.seed)).size, 30);
+  assert.ok(new Set(month.map((d) => JSON.stringify(d.service))).size > 8);
+});
+
+test("surprises stay within the journey and are reported once", () => {
+  const kinds = new Set<string>();
+  for (let seed = 1; seed <= 40; seed++) {
+    const { sim, events } = complete({ expert: true, short: true }, seed);
+    const end = sim.route.data.stations[sim.stops[sim.stops.length - 1]].stop;
+    const reported = events.filter((e) => e.type === "incident");
+    assert.equal(new Set(reported.map((e) => e.incident)).size, reported.length);
+    for (const incident of sim.plan.incidents) {
+      kinds.add(incident.kind);
+      if (incident.kind === "slow") assert.ok(incident.from > 160 && incident.to < end - 90, JSON.stringify(incident));
+      if (incident.kind === "crowd") assert.ok(sim.stops.slice(1, -1).includes(incident.station));
+      assert.ok(reported.some((e) => e.incident === incident), `seed ${seed}: ${JSON.stringify(incident)} never reported`);
+    }
+  }
+  assert.deepEqual([...kinds].sort(), ["crowd", "held", "slow"]);
 });
 
 test("the train ahead shows red behind it, then yellow", () => {
