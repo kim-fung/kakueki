@@ -54,7 +54,7 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 - **A line across the city 路線:** eight stations, two river bridges, a hillside tunnel and a quiet suburb.
 - **Working signals 信号:** a train runs ahead of you. Slow to 45 km/h after a yellow signal and stop before a red one, or lose 50 points.
 - **Two driving styles 運転モード:** Relaxed (のんびり) shows how hard to brake. Expert (本格) hides the hints and tightens the timetable and stopping distance.
-- **Two conditions 天候:** a clear evening (晴れた夕方), or a rainy night (雨の夜) with slippery rails.
+- **Time and weather 時間と天気:** start at sunrise (朝焼け), in daylight (昼), at sunset (夕暮れ) or at night (夜), in clear weather, rain, snow or fog. The sky changes as you drive, so a sunset journey ends under the stars.
 - **Japanese announcements 車内放送:** spoken in Japanese, with captions in Japanese and English.
 - **Scoring 採点:** each stop is marked on accuracy, punctuality and smoothness, and you can see where you lost points.
 - **Everything made in code すべてコードで生成:** there are no model, image or sound files in the game.
@@ -80,7 +80,7 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 
 There are on-screen buttons for touch.
 
-In the rain, P4, B4 and B5 make the wheels slip, so B3 is the strongest safe brake.
+In rain and snow, P4, B4 and B5 make the wheels slip, so B3 is the strongest safe brake.
 
 **Graphics:** the game starts on High and lowers itself if it runs slowly. You can also choose a setting on the start or pause screen.
 
@@ -108,7 +108,7 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite.
 - `src/world.ts`: puts a line together from `railway.ts` (track, signals, stations), `town.ts` (streets, buildings) and `terrain.ts` (rivers, hills, tunnels)
 - `src/site.ts`, `src/layout.ts` and `src/kit.ts`: placing objects beside the track, and shared materials
 - `src/models.ts` and `src/textures.ts`: shapes and surfaces
-- `src/atmosphere.ts`: sky, lighting, rain and graphics quality
+- `src/atmosphere.ts`: sky, sunlight, weather and graphics quality
 - `src/train.ts`: train and cab models
 - `src/audio.ts` and `src/announcer.ts`: sounds and announcements
 - `src/main.ts`: camera, controls and display

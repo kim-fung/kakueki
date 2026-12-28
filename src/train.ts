@@ -155,8 +155,8 @@ export class Cab {
 
   constructor() {
     const inside = (options: THREE.MeshStandardMaterialParameters) => cityMaterial(options, 0, 0);
-    const shell = inside({ color: 0x59636b, roughness: 0.6, emissive: 0x0b0e12 });
-    const desk = inside({ color: 0x2b3036, roughness: 0.5, emissive: 0x06080a });
+    const shell = inside({ color: 0x59636b, roughness: 0.6, emissive: 0x11161c });
+    const desk = inside({ color: 0x2b3036, roughness: 0.62, emissive: 0x0b0e12 });
     const metal = inside({ color: 0xc8cdd2, roughness: 0.25, metalness: 0.9 });
     const grip = inside({ color: 0xc8412a, roughness: 0.45, emissive: 0x2a0c07 });
     const rubber = inside({ color: 0x0c0d0f, roughness: 0.7 });
@@ -233,22 +233,22 @@ export class Cab {
     this.wiper.rotation.z = -this.angle;
   }
 
-  /** Adds drops to the windscreen and sweeps them away with the wiper. */
-  updateRain(dt: number, speed: number, outside = true) {
+  /** Adds drops or melting snowflakes to the windscreen and sweeps them away with the wiper. */
+  updateGlass(dt: number, speed: number, snow = false, outside = true) {
     const ctx = this.rain;
     ctx.globalCompositeOperation = "destination-out";
     ctx.fillStyle = `rgba(0,0,0,${Math.min(dt * 0.22, 0.05)})`;
     ctx.fillRect(0, 0, GLASS_WIDTH, GLASS_HEIGHT);
     ctx.globalCompositeOperation = "source-over";
-    const drops = outside ? Math.floor(dt * (120 + speed * 14) + Math.random()) : 0;
+    const drops = outside ? Math.floor(dt * (120 + speed * 14) * (snow ? 0.45 : 1) + Math.random()) : 0;
     for (let i = 0; i < drops; i++) {
       const x = Math.random() * GLASS_WIDTH;
       const y = Math.random() * GLASS_HEIGHT;
-      const r = 0.8 + Math.random() ** 3 * 4;
+      const r = (0.8 + Math.random() ** 3 * 4) * (snow ? 1.25 : 1);
       const g = ctx.createRadialGradient(x - r * 0.3, y + r * 0.4, 0, x, y, r);
-      g.addColorStop(0, "rgba(225,232,245,0.5)");
-      g.addColorStop(0.6, "rgba(150,165,190,0.2)");
-      g.addColorStop(1, "rgba(10,14,22,0.35)");
+      g.addColorStop(0, snow ? "rgba(240,244,250,0.6)" : "rgba(225,232,245,0.5)");
+      g.addColorStop(0.6, snow ? "rgba(225,232,242,0.35)" : "rgba(150,165,190,0.2)");
+      g.addColorStop(1, snow ? "rgba(225,232,242,0)" : "rgba(10,14,22,0.35)");
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.ellipse(x, y, r * 0.85, r * 1.1, 0, 0, 7);

@@ -3,7 +3,7 @@ import "./style.css";
 import { Announcer, createAnnouncements, type Announcement } from "./announcer.ts";
 import { Atmosphere, QUALITIES, type Quality } from "./atmosphere.ts";
 import { TrainAudio } from "./audio.ts";
-import { DEFAULT_SERVICE, servedStations, type Service } from "./service.ts";
+import { DEFAULT_SERVICE, TIMES, WEATHERS, servedStations, type Service, type Time, type Weather } from "./service.ts";
 import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, type SimEvent } from "./sim.ts";
 import { ROUTES } from "./track.ts";
 import { Cab, Train } from "./train.ts";
@@ -34,7 +34,7 @@ function loadService(): Service {
   try {
     const saved = JSON.parse(load("service") ?? "{}") as Partial<Service>;
     const service = { ...DEFAULT_SERVICE, ...saved };
-    if (["sunset", "night"].includes(service.time) && service.route in ROUTES) return service;
+    if (TIMES.includes(service.time) && WEATHERS.includes(service.weather) && service.route in ROUTES) return service;
   } catch {
     // Fall through to the default
   }
@@ -92,10 +92,22 @@ function resize() {
 }
 
 function applyConditions() {
-  const raining = service.weather === "rain";
-  atmosphere.setRainyNight(raining);
-  setConditions(world.site, { night: raining ? 1 : 0.5, wet: raining ? 1 : 0, snow: 0 });
+  atmosphere.setService(service.time, service.weather);
   cab.clearGlass();
+}
+
+let shownNight = NaN;
+
+/** Moves the sky along with the journey and lights the city to match. */
+function updateConditions() {
+  const { stations } = sim.route.data;
+  const [first, last] = [stations[sim.stops[0]].stop, stations[sim.stops[sim.stops.length - 1]].stop];
+  atmosphere.setProgress((sim.position - first) / (last - first));
+  const { conditions } = atmosphere;
+  const state = conditions.night + conditions.wet * 10 + conditions.snow * 100;
+  if (Math.abs(state - shownNight) < 0.004) return;
+  shownNight = state;
+  setConditions(world.site, conditions);
 }
 
 atmosphere.setQuality(quality);
@@ -250,7 +262,8 @@ function showPanel(html: string) {
   panel.innerHTML = `<section class="card">${html}</section>`;
   panel.hidden = false;
   $("hud").inert = true;
-  panel.querySelector<HTMLButtonElement>(".primary")?.focus();
+  panel.scrollTop = 0;
+  panel.querySelector<HTMLButtonElement>(".primary")?.focus({ preventScroll: true });
 }
 
 function bind(id: string, action: () => void) {
@@ -271,23 +284,31 @@ function bindQuality() {
 
 const bestKey = () => `best-${service.route}-${service.train}-${service.weather}-${service.expert ? "expert" : "relaxed"}-${service.short ? "short" : "full"}`;
 
-function choice(name: string, legend: string, options: [value: string, label: string, detail: string][], selected: string) {
-  return `<fieldset><legend>${legend}</legend>${options.map(([value, label, detail]) =>
+function choice(name: string, legend: string, options: [value: string, label: string, detail?: string][], selected: string) {
+  return `<fieldset class="of-${options.length}"><legend>${legend}</legend>${options.map(([value, label, detail]) =>
     `<label><input type="radio" name="${name}" value="${value}"${value === selected ? " checked" : ""} />
-      <span><b>${label}</b><small>${detail}</small></span></label>`).join("")}</fieldset>`;
+      <span><b>${label}</b>${detail ? `<small>${detail}</small>` : ""}</span></label>`).join("")}</fieldset>`;
 }
 
 /** Applies one menu choice to the service being set up. */
 function choose(name: string, value: string) {
   if (name === "trip") service.short = value === "short";
   if (name === "style") service.expert = value === "expert";
-  if (name === "weather") {
-    service.weather = value === "rain" ? "rain" : "clear";
-    service.time = value === "rain" ? "night" : "sunset";
+  if (name === "time") service.time = value as Time;
+  if (name === "weather") service.weather = value as Weather;
+  if (name === "time" || name === "weather") {
     applyConditions();
+    sim = new Sim(onEvent, service);
   }
   save("service", JSON.stringify(service));
 }
+
+const weatherNotes: Record<Weather, string> = {
+  clear: "Dry rails.",
+  rain: "Slippery rails: avoid P4, B4 and B5.",
+  snow: "Slippery rails and a short view: avoid P4, B4 and B5.",
+  fog: "You won't see far, so trust the signal and distance readings.",
+};
 
 function showMenu() {
   mode = "menu";
@@ -309,23 +330,26 @@ function showMenu() {
       ["relaxed", `Relaxed ${ja("のんびり")}`, "Shows how hard to brake"],
       ["expert", `Expert ${ja("本格")}`, "No hints, tighter stops and times"],
     ], service.expert ? "expert" : "relaxed")}
-    ${choice("weather", `Conditions ${ja("天候")}`, [
-      ["evening", `Clear evening ${ja("晴れた夕方")}`, "Dry rails"],
-      ["rain", `Rainy night ${ja("雨の夜")}`, "Slippery rails: avoid P4, B4 and B5"],
-    ], service.weather === "rain" ? "rain" : "evening")}
-    <ol>
+    ${choice("time", `Time ${ja("時間")}`, [
+      ["sunrise", `Sunrise ${ja("朝焼け")}`], ["day", `Day ${ja("昼")}`], ["sunset", `Sunset ${ja("夕暮れ")}`], ["night", `Night ${ja("夜")}`],
+    ], service.time)}
+    ${choice("weather", `Weather ${ja("天気")}`, [
+      ["clear", `Clear ${ja("晴れ")}`], ["rain", `Rain ${ja("雨")}`], ["snow", `Snow ${ja("雪")}`], ["fog", `Fog ${ja("霧")}`],
+    ], service.weather)}
+    <p id="note"></p>
+    <details><summary>How to drive ${ja("運転方法")}</summary><ol>
       <li>Close the doors with <b>D</b> once everyone is aboard.</li>
       <li>Press <b>↑</b> for power and <b>↓</b> to ease off, then brake.</li>
       <li>Slow to 45 at a yellow signal and stop before a red one.</li>
       <li>Stop just before the yellow <b>3</b> marker, with the distance near 0, and open the doors.</li>
-    </ol>
-    <p id="best"></p>
+    </ol></details>
     <div class="actions"><button class="primary" id="start" type="button">Start driving ${ja("出発進行")}</button>
     <button id="quality" type="button">${qualityLabel()}</button></div>`);
   const showBest = () => {
     const best = load(bestKey());
     const most = endOf(service.short).count * 100;
-    setText("best", best ? `Your best for this service is ${Number(best)} out of ${most}.` : "You haven't driven this service yet.");
+    const record = best ? `Your best for this service is ${Number(best)} out of ${most}.` : "You haven't driven this service yet.";
+    setText("note", `${weatherNotes[service.weather]} ${record}`);
   };
   showBest();
   panel.querySelectorAll<HTMLInputElement>("input").forEach((input) => input.addEventListener("change", () => {
@@ -562,7 +586,7 @@ function frame(time: number) {
       crossing: route.data.crossings.some((c) => Math.abs(c - sim.position) < 90),
       rain: service.weather === "rain", tunnel, bridge: route.onBridge(sim.position, -10),
     });
-    if (service.weather === "rain") cab.updateRain(dt, sim.velocity, !tunnel);
+    if (service.weather === "rain" || service.weather === "snow") cab.updateGlass(dt, sim.velocity, service.weather === "snow", !tunnel);
   }
   const clock = mode === "paused" ? sim.clock % 1000 : (time / 1000) % 1000;
   world.update(mode === "playing" || mode === "menu" ? dt : 0, clock, sim.position, atmosphere.reach);
@@ -579,6 +603,7 @@ function frame(time: number) {
   world.setSignals((signal) => sim.aspect(signal));
   world.setCrossingLights(sim.clock, sim.position);
   updateCamera();
+  updateConditions();
   atmosphere.update(clock, dt, route, sim.position, sim.velocity);
   atmosphere.render();
 }

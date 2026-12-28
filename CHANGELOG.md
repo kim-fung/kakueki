@@ -1,5 +1,11 @@
 # Changelog 更新履歴
 
+## 1.2.0
+
+- Pick the time of day: sunrise, day, sunset or night. The sun moves and the city lights come on while you drive.
+- Pick the weather: clear, rain, snow or fog. Snow settles on roofs, trees and platforms, and makes the rails slippery like rain does.
+- Clouds drift, stars and the moon come out at night, and street lights show in the mist.
+
 ## 1.1.0
 
 - The Hoshimi Line grows from three stations to eight: Hotarugaoka, Subarudai, Mikazukibashi, Gingakoen and Shin-Hoshimi are new.

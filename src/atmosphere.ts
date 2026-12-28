@@ -3,191 +3,308 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import type { Conditions } from "./kit.ts";
+import type { Time, Weather } from "./service.ts";
 import type { Route } from "./track.ts";
 
 export const QUALITIES = ["low", "medium", "high"] as const;
 export type Quality = (typeof QUALITIES)[number];
 
-const SETTINGS: Record<Quality, { pixelRatio: number; shadows: number; bloom: boolean; rain: number; distance: number }> = {
-  low: { pixelRatio: 1, shadows: 0, bloom: false, rain: 1500, distance: 600 },
-  medium: { pixelRatio: 1.25, shadows: 1024, bloom: false, rain: 4000, distance: 1000 },
-  high: { pixelRatio: 1.5, shadows: 2048, bloom: true, rain: 7000, distance: 1200 },
+const SETTINGS: Record<Quality, { pixelRatio: number; shadows: number; bloom: boolean; drops: number; distance: number }> = {
+  low: { pixelRatio: 1, shadows: 0, bloom: false, drops: 1500, distance: 600 },
+  medium: { pixelRatio: 1.25, shadows: 1024, bloom: false, drops: 4000, distance: 1000 },
+  high: { pixelRatio: 1.5, shadows: 2048, bloom: true, drops: 7000, distance: 1200 },
 };
 
-const SUN = new THREE.Vector3(-0.62, 0.36, -0.42).normalize();
-const SKY_WIDTH = 1024;
-const SKY_HEIGHT = 512;
+/** How high the sun is at the start and end of a journey, in degrees, and its compass bearing. */
+const SUN_PATH: Record<Time, { from: number; to: number; bearing: number }> = {
+  sunrise: { from: -6, to: 17, bearing: 58 },
+  day: { from: 47, to: 40, bearing: 140 },
+  sunset: { from: 13, to: -11, bearing: -56 },
+  night: { from: -18, to: -18, bearing: -56 },
+};
 
-function noise(x: number, y: number) {
-  const hash = (a: number, b: number) => {
-    let h = Math.imul(a, 374761393) + Math.imul(b, 668265263);
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-  };
-  const xi = Math.floor(x);
-  const yi = Math.floor(y);
-  const fx = x - xi;
-  const fy = y - yi;
-  const u = fx * fx * (3 - 2 * fx);
-  const v = fy * fy * (3 - 2 * fy);
-  const top = hash(xi, yi) + (hash(xi + 1, yi) - hash(xi, yi)) * u;
-  const bottom = hash(xi, yi + 1) + (hash(xi + 1, yi + 1) - hash(xi, yi + 1)) * u;
-  return top + (bottom - top) * v;
+/** Colours are linear RGB and can go above 1. */
+interface Look {
+  zenith: number[];
+  horizon: number[];
+  fog: number[];
+  /** Light scattered around the sun. */
+  glow: number[];
+  sun: number[];
+  sunPower: number;
+  sky: number;
+  ambient: number;
+  exposure: number;
+  /** How much lamps, windows and signs are lit. */
+  lamps: number;
+  stars: number;
 }
 
-function clouds(x: number, y: number) {
-  let sum = 0;
-  let amplitude = 0.5;
-  for (let i = 0; i < 5; i++) {
-    sum += noise(x, y) * amplitude;
-    x = x * 2.03 + 17;
-    y = y * 2.03 + 9;
-    amplitude /= 2;
+/** The look of a clear sky at different sun heights, blended in between. */
+const LOOKS: [height: number, look: Look][] = [
+  [-13, {
+    zenith: [0.006, 0.01, 0.024], horizon: [0.03, 0.034, 0.055], fog: [0.026, 0.028, 0.042], glow: [0, 0, 0],
+    sun: [0.5, 0.64, 1], sunPower: 0.55, sky: 1.6, ambient: 0.14, exposure: 1.1, lamps: 1, stars: 1,
+  }],
+  [-6, {
+    zenith: [0.022, 0.045, 0.14], horizon: [0.24, 0.15, 0.19], fog: [0.105, 0.085, 0.13], glow: [0.75, 0.26, 0.14],
+    sun: [0.5, 0.5, 0.8], sunPower: 0, sky: 1.35, ambient: 0.2, exposure: 1.15, lamps: 0.92, stars: 0.35,
+  }],
+  [0, {
+    zenith: [0.06, 0.12, 0.34], horizon: [0.68, 0.33, 0.25], fog: [0.44, 0.26, 0.22], glow: [1.7, 0.56, 0.2],
+    sun: [1, 0.36, 0.13], sunPower: 1.6, sky: 1.05, ambient: 0.3, exposure: 1.05, lamps: 0.66, stars: 0,
+  }],
+  [9, {
+    zenith: [0.1, 0.2, 0.5], horizon: [0.72, 0.5, 0.42], fog: [0.66, 0.45, 0.33], glow: [1.6, 0.86, 0.42],
+    sun: [1, 0.64, 0.35], sunPower: 6.6, sky: 0.85, ambient: 0.35, exposure: 0.95, lamps: 0.34, stars: 0,
+  }],
+  [20, {
+    zenith: [0.09, 0.22, 0.58], horizon: [0.58, 0.62, 0.7], fog: [0.6, 0.6, 0.62], glow: [1.4, 1.1, 0.75],
+    sun: [1, 0.83, 0.62], sunPower: 6, sky: 0.8, ambient: 0.4, exposure: 0.9, lamps: 0.1, stars: 0,
+  }],
+  [40, {
+    zenith: [0.07, 0.2, 0.58], horizon: [0.46, 0.64, 0.86], fog: [0.5, 0.63, 0.78], glow: [1.1, 1.05, 0.95],
+    sun: [1, 0.94, 0.84], sunPower: 5.6, sky: 0.8, ambient: 0.4, exposure: 0.86, lamps: 0.02, stars: 0,
+  }],
+];
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const mixAll = (a: number[], b: number[], t: number) => a.map((v, i) => mix(v, b[i], t));
+const clamp01 = (v: number) => Math.min(Math.max(v, 0), 1);
+
+function lookAt(height: number): Look {
+  const last = LOOKS[LOOKS.length - 1];
+  if (height >= last[0]) return last[1];
+  const i = Math.max(LOOKS.findIndex(([h]) => h > height), 1);
+  const [[h0, a], [h1, b]] = [LOOKS[i - 1], LOOKS[i]];
+  const t = clamp01((height - h0) / (h1 - h0));
+  return Object.fromEntries(Object.entries(a).map(([key, value]) => {
+    const other = b[key as keyof Look];
+    return [key, Array.isArray(value) ? mixAll(value, other as number[], t) : mix(value, other as number, t)];
+  })) as unknown as Look;
+}
+
+interface WeatherEffect {
+  /** How completely clouds hide the sun. */
+  overcast: number;
+  cover: number;
+  /** Share of the normal viewing distance. */
+  view: number;
+  near: number;
+  wet: number;
+  snow: number;
+  /** Brightness of the cloud layer, relative to a clear sky. */
+  shade: number;
+}
+
+const WEATHER: Record<Weather, WeatherEffect> = {
+  clear: { overcast: 0, cover: 0.42, view: 1, near: 110, wet: 0, snow: 0, shade: 1 },
+  rain: { overcast: 0.95, cover: 0.95, view: 0.65, near: 40, wet: 1, snow: 0, shade: 0.62 },
+  snow: { overcast: 0.85, cover: 0.95, view: 0.42, near: 14, wet: 0.35, snow: 1, shade: 1 },
+  fog: { overcast: 0.8, cover: 0.8, view: 0.24, near: 3, wet: 0.4, snow: 0, shade: 0.95 },
+};
+
+const SKY_VERTEX = `
+  varying vec3 vDirection;
+  void main() {
+    vDirection = position;
+    gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+    gl_Position.z = gl_Position.w * 0.99999;
+  }`;
+
+const SKY_FRAGMENT = `
+  varying vec3 vDirection;
+  uniform vec3 zenith, horizon, fog, glow, sunDirection, moonDirection, cloudLight, cloudShade;
+  uniform float cover, haze, stars, disc, drift;
+
+  float hash(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
   }
-  return sum;
-}
-
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
-  return t * t * (3 - 2 * t);
-};
-
-const FOG = { evening: new THREE.Color(0.72, 0.43, 0.29), night: new THREE.Color(0.03, 0.028, 0.036) };
-
-/** Paints a high dynamic range sky that also lights the scene. */
-function skyTexture(night: boolean) {
-  const data = new Uint16Array(SKY_WIDTH * SKY_HEIGHT * 4);
-  const fog = night ? FOG.night : FOG.evening;
-  const color = [0, 0, 0];
-  const mix = (target: number[], t: number) => {
-    for (let i = 0; i < 3; i++) color[i] += (target[i] - color[i]) * t;
-  };
-  for (let py = 0; py < SKY_HEIGHT; py++) {
-    const elevation = ((py + 0.5) / SKY_HEIGHT - 0.5) * Math.PI;
-    const y = Math.sin(elevation);
-    for (let px = 0; px < SKY_WIDTH; px++) {
-      const azimuth = ((px + 0.5) / SKY_WIDTH - 0.5) * Math.PI * 2;
-      const x = Math.cos(azimuth) * Math.cos(elevation);
-      const z = Math.sin(azimuth) * Math.cos(elevation);
-      color[0] = fog.r;
-      color[1] = fog.g;
-      color[2] = fog.b;
-      if (y > 0) {
-        const cloud = clouds((x / (y + 0.12)) * 1.3 + 40, (z / (y + 0.12)) * 1.3 + 40);
-        if (night) {
-          mix([0.012, 0.014, 0.022], smooth(0, 0.5, y));
-          mix([0.05, 0.042, 0.045], smooth(0.4, 0.75, cloud) * 0.7);
-        } else {
-          const sun = Math.max(x * SUN.x + y * SUN.y + z * SUN.z, 0);
-          mix([0.62, 0.42, 0.42], smooth(0, 0.16, y));
-          mix([0.1, 0.19, 0.46], smooth(0.1, 0.55, y));
-          mix([1.7, 0.78, 0.3], sun ** 3 * 0.6);
-          const cover = smooth(0.54, 0.74, cloud) * smooth(0.02, 0.2, y);
-          const shade = smooth(0.5, 0.85, cloud);
-          mix([1.25 - shade * 0.7, 0.68 - shade * 0.3, 0.5 - shade * 0.1], cover * 0.75);
-          const disc = sun ** 900 * 14 + sun ** 60 * 0.8;
-          color[0] += disc;
-          color[1] += disc * 0.7;
-          color[2] += disc * 0.4;
-        }
-        const haze = 1 - smooth(0, 0.1, y);
-        mix([fog.r, fog.g, fog.b], haze * 0.8);
-      }
-      const n = (py * SKY_WIDTH + px) * 4;
-      for (let i = 0; i < 3; i++) data[n + i] = THREE.DataUtils.toHalfFloat(color[i]);
-      data[n + 3] = THREE.DataUtils.toHalfFloat(1);
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+  float clouds(vec2 p) {
+    float sum = 0.0;
+    float size = 0.5;
+    for (int i = 0; i < 5; i++) {
+      sum += noise(p) * size;
+      p = p * 2.03 + 17.0;
+      size *= 0.5;
     }
+    return sum;
   }
-  const texture = new THREE.DataTexture(data, SKY_WIDTH, SKY_HEIGHT, THREE.RGBAFormat, THREE.HalfFloatType);
-  texture.mapping = THREE.EquirectangularReflectionMapping;
-  texture.colorSpace = THREE.LinearSRGBColorSpace;
-  texture.minFilter = texture.magFilter = THREE.LinearFilter;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.needsUpdate = true;
-  return texture;
+
+  void main() {
+    vec3 d = normalize(vDirection);
+    float y = max(d.y, 0.0);
+    vec3 color = mix(horizon, zenith, smoothstep(0.0, 0.5, y));
+    float facing = max(dot(d, normalize(vec3(sunDirection.x, max(sunDirection.y, 0.0), sunDirection.z))), 0.0);
+    color += glow * (pow(facing, 3.0) * 0.28 + pow(facing, 12.0) * 0.35) * (1.0 - smoothstep(0.1, 0.75, y));
+
+    if (stars > 0.0) {
+      vec2 grid = vec2(atan(d.z, d.x) * 170.0, d.y * 200.0);
+      float star = hash(floor(grid));
+      float point = 1.0 - smoothstep(0.0, 0.3, length(fract(grid) - 0.5));
+      color += vec3(0.8, 0.88, 1.0) * step(0.991, star) * point * (0.35 + 2.0 * fract(star * 713.0)) * stars * smoothstep(0.04, 0.3, y);
+      float moon = dot(d, moonDirection);
+      color += vec3(0.9, 0.94, 1.0) * (smoothstep(0.99965, 0.99975, moon) * 2.6 + pow(max(moon, 0.0), 900.0) * 0.12) * stars * disc;
+    }
+
+    vec2 plane = d.xz / (y + 0.12) * 1.3 + 40.0 + drift;
+    float cloud = clouds(plane);
+    float edge = mix(0.72, 0.18, cover);
+    float amount = smoothstep(edge, edge + 0.22, cloud) * smoothstep(0.01, 0.2, y);
+    vec3 lit = cloudLight + glow * pow(facing, 4.0) * 0.5;
+    color = mix(color, mix(lit, cloudShade, smoothstep(edge + 0.06, edge + 0.42, cloud)), amount * mix(0.8, 0.97, cover));
+
+    float spot = max(dot(d, sunDirection), 0.0);
+    color += glow * (pow(spot, 1800.0) * 6.0 + pow(spot, 90.0) * 0.5) * disc * (1.0 - amount * 0.85);
+    color = mix(color, fog, (1.0 - smoothstep(0.0, haze, y)) * 0.9);
+    if (d.y < 0.0) color = mix(fog, fog * 0.55, smoothstep(0.0, 0.5, -d.y));
+    gl_FragColor = vec4(max(color, 0.0), 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+
+function createSky() {
+  const vectors = ["zenith", "horizon", "fog", "glow", "sunDirection", "moonDirection", "cloudLight", "cloudShade"] as const;
+  const numbers = ["cover", "haze", "stars", "disc", "drift"] as const;
+  const uniforms = {
+    ...Object.fromEntries(vectors.map((name) => [name, { value: new THREE.Vector3() }])) as Record<(typeof vectors)[number], { value: THREE.Vector3 }>,
+    ...Object.fromEntries(numbers.map((name) => [name, { value: 0 }])) as Record<(typeof numbers)[number], { value: number }>,
+  };
+  const material = new THREE.ShaderMaterial({
+    uniforms, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.BackSide, depthWrite: false, depthTest: false,
+  });
+  const geometry = new THREE.IcosahedronGeometry(10, 4);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1000;
+  /** A second copy on its own, used to light the scene with the sky. */
+  const surroundings = new THREE.Scene();
+  const copy = new THREE.Mesh(geometry, material);
+  copy.frustumCulled = false;
+  surroundings.add(copy);
+  return { mesh, surroundings, uniforms };
 }
 
-function createRain() {
-  const count = SETTINGS.high.rain;
-  const seeds = new Float32Array(count * 6);
-  const ends = new Float32Array(count * 2);
+/** Rain streaks or snowflakes in a box that follows the camera. */
+function createPrecipitation(snow: boolean) {
+  const count = SETTINGS.high.drops;
+  const ends = snow ? 1 : 2;
+  const seeds = new Float32Array(count * ends * 3);
+  const end = new Float32Array(count * ends);
   for (let i = 0; i < count; i++) {
     const seed = [Math.random(), Math.random(), Math.random()];
-    seeds.set([...seed, ...seed], i * 6);
-    ends.set([0, 1], i * 2);
+    for (let k = 0; k < ends; k++) {
+      seeds.set(seed, (i * ends + k) * 3);
+      end[i * ends + k] = k;
+    }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(seeds, 3));
-  geometry.setAttribute("end", new THREE.BufferAttribute(ends, 1));
+  geometry.setAttribute("end", new THREE.BufferAttribute(end, 1));
   const material = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { time: { value: 0 }, motion: { value: new THREE.Vector3() } },
+    uniforms: {
+      time: { value: 0 }, motion: { value: new THREE.Vector3() },
+      light: { value: new THREE.Color() }, pixels: { value: 1 },
+    },
     vertexShader: `
       attribute float end;
-      uniform float time;
+      uniform float time, pixels;
       uniform vec3 motion;
       varying float vAlpha;
       void main() {
         vec3 size = vec3(36.0, 20.0, 36.0);
-        vec3 fall = vec3(-0.8, -9.5, 0.4);
-        vec3 p = mod(position * size + fall * time - cameraPosition, size) - size * 0.5;
+        vec3 fall = ${snow ? "vec3(-0.5, -1.5, 0.3)" : "vec3(-0.8, -9.5, 0.4)"};
+        vec3 p = position * size + fall * time;
+        ${snow ? "p.xz += sin(time * vec2(0.9, 0.7) + position.yx * 40.0) * 0.45;" : ""}
+        p = mod(p - cameraPosition, size) - size * 0.5;
         float near = length(p);
-        p += (motion - fall) * 0.022 * end;
-        vAlpha = 0.3 * smoothstep(2.2, 5.0, near) * (1.0 - smoothstep(10.0, 18.0, near)) * (1.0 - end * 0.7);
+        ${snow ? "" : "p += (motion - fall) * 0.022 * end;"}
+        vAlpha = ${snow ? "0.85" : "0.3"} * smoothstep(2.2, 5.0, near) * (1.0 - smoothstep(10.0, 18.0, near)) * (1.0 - end * 0.7);
         gl_Position = projectionMatrix * viewMatrix * vec4(p + cameraPosition, 1.0);
+        gl_PointSize = pixels * (0.03 + position.x * 0.035) / gl_Position.w;
       }`,
     fragmentShader: `
       varying float vAlpha;
+      uniform vec3 light;
       void main() {
-        gl_FragColor = vec4(vec3(0.62, 0.68, 0.8), vAlpha);
+        ${snow ? "float round = 1.0 - smoothstep(0.15, 0.5, length(gl_PointCoord - 0.5));" : "float round = 1.0;"}
+        gl_FragColor = vec4(light, vAlpha * round);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
-  const lines = new THREE.LineSegments(geometry, material);
-  lines.frustumCulled = false;
-  lines.visible = false;
-  return { lines, material, geometry };
+  const object = snow ? new THREE.Points(geometry, material) : new THREE.LineSegments(geometry, material);
+  object.frustumCulled = false;
+  object.visible = false;
+  return { object, material, geometry, ends };
 }
 
-/** Owns the sky, lighting, rain and final image, which all change with the weather. */
+/** Owns the sky, lighting, rain, snow and final image, which all change with the time and weather. */
 export class Atmosphere {
   readonly scene = new THREE.Scene();
+  /** How lit, wet and snowy the world should look right now. */
+  readonly conditions: Conditions = { night: 0, wet: 0, snow: 0 };
   private renderer: THREE.WebGLRenderer;
   private camera: THREE.PerspectiveCamera;
-  private sun = new THREE.DirectionalLight(0xffb27a, 4.2);
-  private hemisphere = new THREE.HemisphereLight(0xa9b6dd, 0x6b5648, 0.5);
+  private light = new THREE.DirectionalLight(0xffffff, 1);
+  private hemisphere = new THREE.HemisphereLight(0xffffff, 0x6b5648, 0.5);
   private headlight = new THREE.SpotLight(0xfff0d6, 0, 130, 0.42, 0.7, 1.1);
   private fog = new THREE.Fog(0xffffff, 100, 1000);
-  private rain = createRain();
-  private skies = new Map<boolean, { sky: THREE.Texture; light: THREE.Texture }>();
+  private sky = createSky();
+  private rain = createPrecipitation(false);
+  private snow = createPrecipitation(true);
+  private generator: THREE.PMREMGenerator;
+  private environment?: THREE.WebGLRenderTarget;
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
-  private night = false;
+  private quality: Quality = "high";
+  private time: Time = "sunset";
+  private weather: Weather = "clear";
+  /** Turns the sun to the other side for lines that run the opposite way. */
+  private flipped = false;
+  private height = NaN;
+  private litHeight = NaN;
+  private lightDirection = new THREE.Vector3(0, 1, 0);
   private exposure = 1;
   private adaptation = 1;
-  private quality: Quality = "high";
 
   constructor(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera) {
     this.renderer = renderer;
     this.camera = camera;
+    this.generator = new THREE.PMREMGenerator(renderer);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.shadowMap.type = THREE.PCFShadowMap;
-    const { scene, sun } = this;
+    const { scene, light } = this;
     scene.fog = this.fog;
-    sun.shadow.normalBias = 0.12;
-    sun.shadow.bias = -0.0004;
-    const area = sun.shadow.camera;
+    light.shadow.normalBias = 0.12;
+    light.shadow.bias = -0.0004;
+    const area = light.shadow.camera;
     area.left = area.bottom = -95;
     area.right = area.top = 95;
     area.near = 1;
     area.far = 420;
-    scene.add(sun, sun.target, this.hemisphere, this.headlight, this.headlight.target, this.rain.lines);
+    scene.add(
+      light, light.target, this.hemisphere, this.headlight, this.headlight.target,
+      this.sky.mesh, this.rain.object, this.snow.object,
+    );
 
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(renderer, target);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.2, 0.5, 1.1);
+    // Sun glinting on water is bright enough to white out the picture unless it is capped
+    const filter = this.bloom.materialHighPassFilter;
+    filter.fragmentShader = filter.fragmentShader.replace("texture2D( tDiffuse, vUv )", "min( texture2D( tDiffuse, vUv ), vec4( 4.0 ) )");
     this.composer.addPass(new RenderPass(scene, camera));
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -195,50 +312,109 @@ export class Atmosphere {
 
   setQuality(quality: Quality) {
     this.quality = quality;
-    const { shadows, rain } = SETTINGS[quality];
+    const { shadows, drops } = SETTINGS[quality];
+    const { light } = this;
     this.renderer.shadowMap.enabled = shadows > 0;
-    if (shadows > 0 && this.sun.shadow.mapSize.x !== shadows) {
-      this.sun.shadow.mapSize.set(shadows, shadows);
-      this.sun.shadow.map?.dispose();
-      this.sun.shadow.map = null;
+    light.castShadow = shadows > 0;
+    if (shadows > 0 && light.shadow.mapSize.x !== shadows) {
+      light.shadow.mapSize.set(shadows, shadows);
+      light.shadow.map?.dispose();
+      light.shadow.map = null;
     }
-    this.rain.geometry.setDrawRange(0, rain * 2);
-    this.applyLight();
+    for (const { geometry, ends } of [this.rain, this.snow]) geometry.setDrawRange(0, drops * ends);
+    this.height = NaN;
     this.resize();
   }
 
-  setRainyNight(on: boolean) {
-    this.night = on;
-    let entry = this.skies.get(on);
-    if (!entry) {
-      const sky = skyTexture(on);
-      const generator = new THREE.PMREMGenerator(this.renderer);
-      entry = { sky, light: generator.fromEquirectangular(sky).texture };
-      generator.dispose();
-      this.skies.set(on, entry);
-    }
-    this.scene.background = entry.sky;
-    this.scene.environment = entry.light;
-    this.applyLight();
+  setService(time: Time, weather: Weather, flipped = false) {
+    this.time = time;
+    this.weather = weather;
+    this.flipped = flipped;
+    this.height = this.litHeight = NaN;
   }
 
-  private applyLight() {
-    const { night, sun, fog } = this;
-    const { shadows, distance } = SETTINGS[this.quality];
-    sun.intensity = night ? 0 : 7;
-    sun.visible = !night;
-    sun.castShadow = !night && shadows > 0;
-    this.hemisphere.intensity = night ? 0.12 : 0.35;
-    this.scene.environmentIntensity = night ? 1.5 : 0.8;
-    this.headlight.intensity = night ? 38 : 0;
-    this.headlight.visible = night;
-    this.exposure = night ? 1.05 : 0.95;
-    fog.color.copy(night ? FOG.night : FOG.evening);
-    fog.near = night ? 40 : 110;
-    fog.far = night ? distance * 0.65 : distance;
-    this.camera.far = distance + 60;
-    this.camera.updateProjectionMatrix();
-    this.bloom.strength = night ? 0.2 : 0.1;
+  /** Moves the sun to match how much of the journey is done, from 0 to 1. */
+  setProgress(progress: number) {
+    const path = SUN_PATH[this.time];
+    const height = mix(path.from, path.to, clamp01(progress));
+    if (Math.abs(height - this.height) < 0.02) return;
+    this.height = height;
+    this.applyLook(height, THREE.MathUtils.degToRad(path.bearing + (this.flipped ? 180 : 0)));
+    // Relighting the scene from the sky costs more, so it happens in small steps
+    if (Math.abs(height - this.litHeight) < 0.6) return;
+    this.litHeight = height;
+    this.sky.uniforms.disc.value = 0;
+    const next = this.generator.fromScene(this.sky.surroundings, 0, 0.1, 100);
+    this.sky.uniforms.disc.value = 1;
+    this.scene.environment = next.texture;
+    this.environment?.dispose();
+    this.environment = next;
+  }
+
+  private applyLook(height: number, bearing: number) {
+    const clear = lookAt(height);
+    const effect = WEATHER[this.weather];
+    const { overcast } = effect;
+    const { uniforms } = this.sky;
+    const luminance = ([r, g, b]: number[]) => r * 0.25 + g * 0.6 + b * 0.15;
+    const dark = clamp01((-height - 2) / 9);
+    // Under cloud everything turns towards one flat grey, warmed at night by the city below
+    const level = mix(luminance(clear.horizon) * 0.95, 0.045, dark) * effect.shade;
+    const grey = mixAll([0.95, 1, 1.06], [1.06, 0.98, 0.98], dark).map((c) => c * level);
+    const fogGrey = this.weather === "fog" || this.weather === "snow" ? grey.map((c) => c * 1.12) : grey;
+
+    const direction = (degrees: number, angle: number) => {
+      const up = THREE.MathUtils.degToRad(degrees);
+      return new THREE.Vector3(Math.sin(angle) * Math.cos(up), Math.sin(up), -Math.cos(angle) * Math.cos(up));
+    };
+    const sun = direction(height, bearing);
+    const moon = direction(38, bearing + 1.9);
+    const moonlit = height < -6;
+    this.lightDirection.copy(moonlit ? moon : direction(Math.max(height, 4), bearing));
+
+    const zenith = mixAll(clear.zenith, grey.map((c) => c * 0.8), overcast);
+    const horizon = mixAll(clear.horizon, grey, overcast);
+    const fog = mixAll(clear.fog, fogGrey, overcast);
+    const glow = clear.glow.map((c) => c * (1 - overcast * 0.88));
+    uniforms.zenith.value.fromArray(zenith);
+    uniforms.horizon.value.fromArray(horizon);
+    uniforms.fog.value.fromArray(fog);
+    uniforms.glow.value.fromArray(glow);
+    uniforms.sunDirection.value.copy(sun);
+    uniforms.moonDirection.value.copy(moon);
+    const bright = mixAll(clear.horizon.map((c) => c * 1.35 + 0.004), grey.map((c) => c * 1.2), overcast);
+    uniforms.cloudLight.value.fromArray(bright);
+    uniforms.cloudShade.value.fromArray(mixAll(mixAll(clear.horizon, clear.zenith, 0.55).map((c) => c * 0.9), grey.map((c) => c * 0.68), overcast));
+    uniforms.cover.value = effect.cover;
+    uniforms.haze.value = this.weather === "fog" ? 0.95 : this.weather === "snow" ? 0.5 : mix(0.13, 0.3, overcast);
+    uniforms.stars.value = clear.stars * (1 - overcast);
+
+    const { light, hemisphere, headlight, scene, camera } = this;
+    light.color.setRGB(...clear.sun as [number, number, number]);
+    light.intensity = clear.sunPower * (1 - overcast * 0.93);
+    hemisphere.color.setRGB(...mixAll([0.66, 0.74, 0.95], [0.85, 0.88, 0.95], overcast) as [number, number, number]);
+    hemisphere.intensity = clear.ambient * (1 + overcast * 0.5);
+    scene.environmentIntensity = clear.sky * (1 + overcast * 0.25);
+    this.exposure = clear.exposure * (1 + overcast * (1 - dark) * 0.12);
+
+    const night = clamp01(clear.lamps + overcast * 0.3 * (1 - clear.lamps));
+    this.conditions.night = night;
+    this.conditions.wet = effect.wet;
+    this.conditions.snow = effect.snow;
+    headlight.intensity = 38 * clamp01((night - 0.2) / 0.6);
+
+    const distance = SETTINGS[this.quality].distance * effect.view;
+    this.fog.color.setRGB(...fog as [number, number, number]);
+    this.fog.near = Math.min(effect.near * mix(1, 0.6, dark), distance * 0.4);
+    this.fog.far = distance * mix(1, 0.8, dark * (1 - overcast));
+    if (camera.far !== distance + 60) {
+      camera.far = distance + 60;
+      camera.updateProjectionMatrix();
+    }
+    this.bloom.strength = mix(0.1, 0.22, night);
+    const drops = mix(0.75, 0.62, dark);
+    this.rain.material.uniforms.light.value.setRGB(drops * 0.95, drops, drops * 1.15);
+    this.snow.material.uniforms.light.value.setScalar(mix(0.95, 0.42, dark));
   }
 
   resize() {
@@ -246,6 +422,7 @@ export class Atmosphere {
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(innerWidth, innerHeight);
+    this.snow.material.uniforms.pixels.value = innerHeight * this.renderer.getPixelRatio();
   }
 
   /** How far ahead anything can be seen. */
@@ -254,27 +431,33 @@ export class Atmosphere {
   }
 
   update(time: number, dt: number, route: Route, trainPosition: number, speed: number) {
+    const inside = route.inTunnel(trainPosition, -4);
     // Eyes take a moment to adjust between daylight and tunnels
-    const target = route.inTunnel(trainPosition) ? 1.7 : 1;
+    const target = route.inTunnel(trainPosition) ? 1 + (1 - this.conditions.night) * 0.9 : 1;
     this.adaptation += (target - this.adaptation) * Math.min(dt * 1.4, 1);
     this.renderer.toneMappingExposure = this.exposure * this.adaptation;
-    this.rain.lines.visible = this.night && !route.inTunnel(trainPosition, -4);
+    this.rain.object.visible = this.weather === "rain" && !inside;
+    this.snow.object.visible = this.weather === "snow" && !inside;
+    this.sky.uniforms.drift.value = time * 0.0035;
 
+    const { light, headlight, lightDirection } = this;
     const focus = route.trackAt(trainPosition + 35);
     // Moving in whole steps stops shadow edges from shimmering
     const grid = 6;
     const x = Math.round(focus.x / grid) * grid;
     const z = Math.round(focus.z / grid) * grid;
-    this.sun.target.position.set(x, 0, z);
-    this.sun.position.set(x + SUN.x * 200, SUN.y * 200, z + SUN.z * 200);
+    light.target.position.set(x, 0, z);
+    light.position.copy(lightDirection).multiplyScalar(200).add(light.target.position);
 
     const nose = route.trackAt(trainPosition + 0.5);
     const ahead = route.trackAt(trainPosition + 45);
-    this.headlight.position.set(nose.x, 1.7, nose.z);
-    this.headlight.target.position.set(ahead.x, -0.4, ahead.z);
+    headlight.position.set(nose.x, 1.7, nose.z);
+    headlight.target.position.set(ahead.x, -0.4, ahead.z);
 
-    this.rain.material.uniforms.time.value = time;
-    this.rain.material.uniforms.motion.value.set(Math.sin(nose.heading) * speed, 0, -Math.cos(nose.heading) * speed);
+    for (const { material } of [this.rain, this.snow]) {
+      material.uniforms.time.value = time;
+      material.uniforms.motion.value.set(Math.sin(nose.heading) * speed, 0, -Math.cos(nose.heading) * speed);
+    }
   }
 
   render() {

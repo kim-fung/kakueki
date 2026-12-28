@@ -99,7 +99,7 @@ function createKit() {
   // Water reflects the sky, and moving ripples break the reflection up
   const ripples = rippleTexture();
   const water = cityMaterial({
-    color: 0x1c3a44, roughness: 0.12, metalness: 0.1, normalMap: ripples, normalScale: new THREE.Vector2(0.55, 0.55),
+    color: 0x1c3a44, roughness: 0.24, metalness: 0.1, normalMap: ripples, normalScale: new THREE.Vector2(0.55, 0.55),
   }, 0.1, 0);
 
   // Buildings
