@@ -1,19 +1,23 @@
 # kakueki 各駅
 
-**Drive the local train through a small slice of Tokyo.**<br>
-**東京の小さな路線で、各駅停車を運転しよう。**
+**Drive the trains of Tokyo, from neon streets to the edge of the sea.**<br>
+**ネオンの街から、海辺の線路まで。東京の電車を運転しよう。**
 
 ### [▶ Play in your browser ブラウザで遊ぶ](https://kim-fung.github.io/kakueki/)
 
 ![Driving through a rainy, neon-lit Tokyo street at night](public/rainy-night.jpg)
 
-kakueki is a short train simulator that runs in the browser. Close the doors, follow the signals, and bring the train to rest exactly at the platform marker. A short trip takes about six minutes and the full line about fourteen.
+kakueki is a short train simulator that runs in the browser. Close the doors, follow the signals, and bring the train to rest exactly at the platform marker. Trips take from four to fourteen minutes. Or choose relax mode, and just watch the view.
 
-kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュレーターです。ドアを閉め、信号に従い、停止位置にぴったり電車を止めましょう。短区間は約6分、全区間は約14分です。
+kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュレーターです。ドアを閉め、信号に従い、停止位置にぴったり電車を止めましょう。1回の運転は約4分から14分。景色を眺めるだけの「車窓の旅」もあります。
 
 | Over the river 川を渡る | Station stop 駅に到着 |
 |---|---|
 | ![Crossing a steel river bridge at sunset](public/bridge.jpg) | ![Pulling into Kawabata station](public/station.jpg) |
+
+| Along the sea 海沿いの線路 | Night train 寝台特急 |
+|---|---|
+| ![The Shiokaze Line running beside the sea at sunset](public/coast.jpg) | ![The night train passing through the city](public/night-train.jpg) |
 
 ## Where the name comes from 名前の由来
 
@@ -29,7 +33,7 @@ In English it would simply be "the local". It is the slowest train on the line, 
 
 「各駅」は「各駅停車」を短くした言葉です。すべての駅に止まる、いちばん身近な電車。一駅ずつ丁寧に止まることが、このゲームのテーマです。
 
-The railway is fictional, and most of its names look up at the night sky:
+The railway is fictional. Most names on the first line look up at the night sky:
 
 - **Hoshimi Line** 星見線: "stargazing"
 - **Hoshimachi** 星町: "star town"
@@ -41,6 +45,14 @@ The railway is fictional, and most of its names look up at the night sky:
 - **Gingakoen** 銀河公園: "galaxy park"
 - **Shin-Hoshimi** 新星見: "new Hoshimi"
 
+The names on the second line belong to the sea:
+
+- **Shiokaze Line** 潮風線: "sea breeze"
+- **Shiomi** 汐見: "tide view"
+- **Kamomegaura** 鴎ヶ浦: "seagull cove"
+- **Isonoki** 磯ノ木: "tree on the rocky shore"
+- **Todaimae** 灯台前: "in front of the lighthouse"
+
 ### The games behind it ゲームの原点
 
 Train driving is a game genre of its own in Japan. Its best-known series, *Densha de GO!* (電車でGO!), began in Taito's arcades in 1996 and made a challenge out of keeping to the timetable and stopping on the mark. kakueki is a small, independent tribute to that idea.
@@ -51,17 +63,18 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 
 ## Features 特徴
 
-- **A line across the city 路線:** eight stations, two river bridges, a hillside tunnel and a quiet suburb.
-- **Working signals 信号:** a train runs ahead of you. Slow to 45 km/h after a yellow signal and stop before a red one, or lose 50 points.
+- **Two lines 路線:** the Hoshimi Line (星見線) crosses the city, with eight stations, two river bridges, a tunnel and a quiet suburb. The Shiokaze Line (潮風線) is a single track along the sea, with a fishing harbour, a shrine gate in the water, two cliff tunnels and a lighthouse at the end.
+- **Relax mode 車窓の旅:** the train drives itself while the camera moves between seven views and quiet music plays. At the last stop it carries on along the other line.
+- **Working signals 信号:** a train runs ahead of you, and on the single line you wait at Isonoki for one coming the other way. Slow to 45 km/h after a yellow signal and stop before a red one, or lose 50 points.
 - **Four trains 車両:** the all-stops local (各駅停車), the express (急行) that skips stations, a vintage two-car set (旧型電車) with slow brakes, and a heavy night train (寝台特急) pulled by an engine. Each drives and sounds different.
-- **Two driving styles 運転モード:** Relaxed (のんびり) shows how hard to brake. Expert (本格) hides the hints and tightens the timetable and stopping distance.
+- **Two driving styles 運転モード:** Guided (ガイド付き) shows how hard to brake. Expert (本格) hides the hints and tightens the timetable and stopping distance.
 - **Time and weather 時間と天気:** start at sunrise (朝焼け), in daylight (昼), at sunset (夕暮れ) or at night (夜), in clear weather, rain, snow or fog. The sky changes as you drive, so a sunset journey ends under the stars.
 - **A city that is busy 街のにぎわい:** passengers get on and off, people cross town under umbrellas, and Hotarugaoka holds a summer festival (夏祭り) with lanterns, food stalls and fireworks on clear evenings.
 - **Japanese announcements 車内放送:** spoken in Japanese, with captions in Japanese and English.
 - **Surprises 出来事:** other trains run differently every time, and you may meet track work, a held train or a crowded platform.
 - **Today's challenge 本日の運転:** one trip a day, the same for everyone, with a result you can share.
 - **Scoring 採点:** each stop is marked on accuracy, punctuality and smoothness, and you can see where you lost points.
-- **Everything made in code すべてコードで生成:** there are no model, image or sound files in the game.
+- **Everything made in code すべてコードで生成:** there are no model, image, music or sound files in the game.
 
 ## How to play 遊び方
 
@@ -79,12 +92,13 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 | D | Doors |
 | C | Camera: cab, behind, front, side, trackside, passenger window or above |
 | H | Horn |
+| B | Music on or off, in relax mode |
 | M | Mute |
 | P / Esc | Pause |
 
 There are on-screen buttons for touch.
 
-In rain and snow, P4, B4 and B5 make the wheels slip, so B3 is the strongest safe brake.
+In rain and snow, strong power or braking makes the wheels slip. The start screen lists the notches to avoid with the train you picked.
 
 **Graphics:** the game starts on High and lowers itself if it runs slowly. You can also choose a setting on the start or pause screen.
 
@@ -108,14 +122,15 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite.
 - `src/track.ts`: route, stations, curves, signals and speed limits
 - `src/sim.ts`: train handling, doors, timetable and scoring
 - `src/service.ts` and `src/fleet.ts`: what can be driven, and how other trains behave
-- `src/autopilot.ts`: the self-driving logic used by the tests
-- `src/world.ts`: puts a line together from `railway.ts` (track, signals, stations), `town.ts` (streets, buildings) `terrain.ts` (rivers, hills, tunnels) and `life.ts` (people, the festival)
+- `src/autopilot.ts`: drives the train by itself, for relax mode and the tests
+- `src/world.ts`: puts a line together from `railway.ts` (track, signals, stations), `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `coast.ts` (the sea and shore) and `life.ts` (people, the festival)
 - `src/site.ts`, `src/layout.ts` and `src/kit.ts`: placing objects beside the track, and shared materials
 - `src/models.ts` and `src/textures.ts`: shapes and surfaces
 - `src/atmosphere.ts`: sky, sunlight, weather and graphics quality
 - `src/train.ts`: how the trains and their cabs look
-- `src/audio.ts` and `src/announcer.ts`: sounds and announcements
-- `src/main.ts`: camera, controls and display
+- `src/audio.ts`, `src/music.ts` and `src/announcer.ts`: sounds, music and announcements
+- `src/camera.ts` and `src/director.ts`: camera views, and which one relax mode picks
+- `src/main.ts`: menus, controls and display
 
 ## Licence ライセンス
 

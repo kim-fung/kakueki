@@ -1,4 +1,5 @@
 import type { TrainId } from "./fleet.ts";
+import { Music } from "./music.ts";
 
 interface Voice {
   type: OscillatorType;
@@ -30,6 +31,9 @@ export class TrainAudio {
   private rainGain?: GainNode;
   private echo?: GainNode;
   private hollow?: GainNode;
+  private seaGain?: GainNode;
+  private music?: Music;
+  private musicWanted = false;
   private lastJoint = 0;
   private lastBell = 0;
   muted = false;
@@ -100,10 +104,25 @@ export class TrainAudio {
     this.hollow = ctx.createGain();
     this.hollow.gain.value = 0;
     noise.connect(ring).connect(this.hollow).connect(this.master);
+
+    const seaFilter = ctx.createBiquadFilter();
+    seaFilter.type = "lowpass";
+    seaFilter.frequency.value = 620;
+    this.seaGain = ctx.createGain();
+    this.seaGain.gain.value = 0;
+    noise.connect(seaFilter).connect(this.seaGain).connect(this.master);
+
+    this.music = new Music(ctx, this.master, impulse);
+    this.music.setPlaying(this.musicWanted);
   }
 
   setTrain(id: TrainId) {
     this.voice = VOICES[id];
+  }
+
+  setMusic(playing: boolean) {
+    this.musicWanted = playing;
+    this.music?.setPlaying(playing);
   }
 
   suspend() {
@@ -115,10 +134,14 @@ export class TrainAudio {
     if (this.ctx && this.master) this.master.gain.setTargetAtTime(muted ? 0 : 0.5, this.ctx.currentTime, 0.03);
   }
 
-  update(position: number, velocity: number, notch: number, around: { crossing: boolean; rain: boolean; tunnel: boolean; bridge: boolean }) {
+  update(position: number, velocity: number, notch: number, around: { crossing: boolean; rain: boolean; tunnel: boolean; bridge: boolean; sea: boolean }) {
     if (!this.ctx || !this.motor || !this.motorGain || !this.rollGain || !this.rollFilter) return;
     const now = this.ctx.currentTime;
     this.rainGain?.gain.setTargetAtTime(around.rain && !around.tunnel ? 0.07 : 0, now, 0.3);
+    // Waves break one after another, never quite evenly
+    const swell = 0.5 + 0.5 * Math.sin(now * 0.75 + Math.sin(now * 0.21) * 1.6);
+    this.seaGain?.gain.setTargetAtTime(around.sea && !around.tunnel ? 0.035 + 0.13 * swell ** 2 : 0, now, 0.3);
+    this.music?.update();
     const pace = Math.min(velocity / 18, 1);
     this.echo?.gain.setTargetAtTime(around.tunnel ? 0.55 : 0, now, around.tunnel ? 0.15 : 0.4);
     this.hollow?.gain.setTargetAtTime(around.bridge ? pace * 0.9 : 0, now, 0.12);

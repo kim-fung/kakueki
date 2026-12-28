@@ -9,7 +9,7 @@ export interface Announcement {
 }
 
 /** What the announcer says on one particular service. */
-export function createAnnouncements({ route, train, stops }: Sim) {
+export function createAnnouncements({ route, train, stops, opposing }: Sim) {
   const { stations, name, kanji: lineKanji, kana: lineKana } = route.data;
   const isTerminus = (station: number) => station === stops[stops.length - 1];
   const announcement = (template: string, station: number, english: string): Announcement => {
@@ -31,7 +31,9 @@ export function createAnnouncements({ route, train, stops }: Sim) {
       `Next stop, ${stations[station].name}${isTerminus(station) ? ", where this train terminates" : ""}.`,
     ),
     incident: (kind: Incident["kind"], station: number) => announcement(...({
-      held: ["前の電車との間隔を調整するため、速度を落として運転いたします。", station, "We are slowing down to keep our distance from the train ahead."],
+      held: opposing
+        ? ["反対方向の電車が遅れているため、行き違いの駅でしばらく停車いたします。", station, "The train coming the other way is late. We will wait for it at the passing loop."]
+        : ["前の電車との間隔を調整するため、速度を落として運転いたします。", station, "We are slowing down to keep our distance from the train ahead."],
       slow: ["この先、線路の工事のため、速度を落として運転いたします。", station, "We will be slowing down for track work ahead."],
       crowd: ["発車まで、しばらくお待ちください。", station, "We will be leaving shortly. Thank you for waiting."],
     } satisfies Record<Incident["kind"], [string, number, string]>)[kind]),

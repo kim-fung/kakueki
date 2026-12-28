@@ -174,11 +174,11 @@ export function buildCrossings(site: Site) {
     // On the coast the road ends at the sea wall
     const width = other ? 180 : 96;
     const road = new THREE.Mesh(new THREE.BoxGeometry(width, 0.56, 8), kit.asphalt);
-    road.applyMatrix4(layout.place(c, other ? 2 : 9 - width / 2, -0.3));
+    road.applyMatrix4(layout.place(c, other ? 2 : 5 - width / 2, -0.3));
     road.receiveShadow = true;
     layout.addMesh(road, c);
     const edge = other ? 6.6 : 5;
-    for (const [x, outward] of [[-edge, -1], [other + edge, 1]]) {
+    for (const [x, outward] of [[-edge, -1], [other ? other + edge : 4.3, 1]]) {
       layout.add(barrier, kit.props, c, layout.place(c, x, 0.85));
       for (const d of [-4.5, 4.5]) {
         layout.add(post, kit.props, c, layout.place(c + d, x, -0.1));

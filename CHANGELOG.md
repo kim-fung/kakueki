@@ -1,5 +1,12 @@
 # Changelog 更新履歴
 
+## 2.0.0
+
+- A second line: the Shiokaze Line follows the sea on a single track, past a fishing harbour, a shrine gate in the water and two cliff tunnels to a lighthouse. Trains coming the other way pass you at Isonoki.
+- Relax mode: the train drives itself while the camera changes and quiet music plays, then carries on along the other line.
+- The sound of waves along the coast.
+- The Relaxed driving style is now called Guided, so it isn't confused with relax mode.
+
 ## 1.5.0
 
 - Three new trains: the Express, the Vintage two-car set and the Night train. Each has its own stops, acceleration, braking, cab, motor sound and horn.

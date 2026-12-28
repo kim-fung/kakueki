@@ -271,7 +271,7 @@ export class Atmosphere {
   private quality: Quality = "high";
   private time: Time = "sunset";
   private weather: Weather = "clear";
-  /** Turns the sun to the other side for lines that run the opposite way. */
+  /** Mirrors the sun's path, so it can set over the sea. */
   private flipped = false;
   private height = NaN;
   private litHeight = NaN;
@@ -339,7 +339,7 @@ export class Atmosphere {
     const height = mix(path.from, path.to, clamp01(progress));
     if (Math.abs(height - this.height) < 0.02) return;
     this.height = height;
-    this.applyLook(height, THREE.MathUtils.degToRad(path.bearing + (this.flipped ? 180 : 0)));
+    this.applyLook(height, THREE.MathUtils.degToRad(path.bearing * (this.flipped ? -1 : 1)));
     // Relighting the scene from the sky costs more, so it happens in small steps
     if (Math.abs(height - this.litHeight) < 0.6) return;
     this.litHeight = height;
@@ -368,7 +368,7 @@ export class Atmosphere {
       return new THREE.Vector3(Math.sin(angle) * Math.cos(up), Math.sin(up), -Math.cos(angle) * Math.cos(up));
     };
     const sun = direction(height, bearing);
-    const moon = direction(38, bearing + 1.9);
+    const moon = direction(34, 0.92);
     const moonlit = height < -6;
     this.lightDirection.copy(moonlit ? moon : direction(Math.max(height, 4), bearing));
 

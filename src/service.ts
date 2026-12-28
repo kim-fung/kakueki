@@ -94,7 +94,7 @@ export const dayKey = (date: Date) =>
   [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 
 /** Lines and trains that can come up as the daily challenge. */
-export const DAILY_ROUTES: RouteId[] = ["hoshimi"];
+export const DAILY_ROUTES: RouteId[] = ["hoshimi", "shiokaze"];
 export const DAILY_TRAINS: TrainId[] = ["local", "express", "vintage", "sleeper"];
 
 /** The same service and surprises for everyone on a given day. */

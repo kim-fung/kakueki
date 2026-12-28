@@ -3,9 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="Drive a local train through a small slice of Tokyo. 東京の小さな路線で、各駅停車を運転しよう。" />
+    <meta name="description" content="Drive the trains of Tokyo, from neon streets to the edge of the sea. ネオンの街から、海辺の線路まで。東京の電車を運転しよう。" />
     <meta property="og:title" content="kakueki 各駅" />
-    <meta property="og:description" content="Drive a local train through a small slice of Tokyo, in your browser." />
+    <meta property="og:description" content="Drive the trains of Tokyo, from neon streets to the edge of the sea, in your browser." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://kim-fung.github.io/kakueki/" />
     <meta property="og:image" content="https://kim-fung.github.io/kakueki/rainy-night.jpg" />
@@ -29,6 +29,7 @@
         <div class="stat"><span class="label">Score</span><b id="score"></b></div>
         <nav aria-label="Game options">
           <button id="camera" type="button">Camera <kbd>C</kbd></button>
+          <button id="music" type="button" aria-pressed="true" hidden>Music <kbd>B</kbd></button>
           <button id="mute" type="button" aria-pressed="false">Mute <kbd>M</kbd></button>
           <button id="pause" type="button">Pause <kbd>P</kbd></button>
         </nav>
@@ -52,6 +53,7 @@
       </footer>
     </div>
 
+    <div id="fade" aria-hidden="true"></div>
     <main id="panel"></main>
     <script type="module" src="/src/main.ts"></script>
   </body>

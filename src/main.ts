@@ -4,14 +4,16 @@ import { Announcer, createAnnouncements, type Announcement } from "./announcer.t
 import { Atmosphere, QUALITIES, type Quality } from "./atmosphere.ts";
 import { TrainAudio } from "./audio.ts";
 import { CameraRig, VIEWS, type View } from "./camera.ts";
+import { Autopilot } from "./autopilot.ts";
+import { Director } from "./director.ts";
 import { FLEET, type TrainId } from "./fleet.ts";
 import {
   DEFAULT_SERVICE, TIMES, WEATHERS, createPlan, dailyChallenge, dayKey, servedStations, type Incident, type Service, type Time, type Weather,
 } from "./service.ts";
 import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, tripTime, type SimEvent } from "./sim.ts";
-import { ROUTES } from "./track.ts";
+import { ROUTES, type RouteId } from "./track.ts";
 import { Cab, Train } from "./train.ts";
-import { createWorld, setConditions } from "./world.ts";
+import { createWorld, setConditions, type World } from "./world.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const STEP = 1 / 60;
@@ -52,6 +54,15 @@ let view: View = "cab";
 const service = loadService();
 /** Date of the daily challenge being driven, if it is one. */
 let challenge: string | undefined;
+/** The journey being watched in relax mode, where the train drives itself. */
+let relaxing: Service | undefined;
+let pilot = new Autopilot();
+const director = new Director();
+let musicOn = load("music") !== "off";
+/** Seconds until the next relax journey begins, once the last stop is reached. */
+let departing = 0;
+/** Seconds since the last touch, click or key press. */
+let idle = 0;
 let sim = new Sim(onEvent, service);
 let announce = createAnnouncements(sim);
 let messageUntil = 0;
@@ -75,11 +86,25 @@ try {
 
 const camera = new THREE.PerspectiveCamera(60, 1, 0.2, 1300);
 const atmosphere = new Atmosphere(renderer, camera);
-const world = createWorld(service.route);
-world.activate();
 const cab = new Cab();
 const rig = new CameraRig(camera);
-atmosphere.scene.add(world.root, cab.root, rig.frame);
+atmosphere.scene.add(cab.root, rig.frame);
+
+/** Each line is built the first time it is chosen. */
+const worlds = new Map<RouteId, World>();
+let world!: World;
+let shownNight = NaN;
+function showWorld(id: RouteId) {
+  if (!worlds.has(id)) worlds.set(id, createWorld(id));
+  const next = worlds.get(id)!;
+  if (next === world) return;
+  if (world) atmosphere.scene.remove(world.root);
+  world = next;
+  atmosphere.scene.add(world.root);
+  world.activate();
+  shownNight = NaN;
+}
+showWorld(service.route);
 
 /** Trains are built the first time they are needed, then swapped in and out. */
 const depot = new Map<string, Train>();
@@ -99,9 +124,12 @@ let oncoming = swapTrain("oncoming", "local");
 function assignTrains() {
   const { train: id } = sim.service;
   const { seed } = sim.plan;
+  showWorld(sim.service.route);
   train = swapTrain("player", id, train);
   leader = swapTrain("leader", id === "local" ? "local" : "express", leader);
-  oncoming = swapTrain("oncoming", (["local", "express", "local", "vintage", "sleeper"] as const)[seed % 5], oncoming);
+  // On the single line the train coming the other way has to fit the passing loop
+  const passing: TrainId[] = sim.opposing ? ["local", "express"] : ["local", "express", "local", "vintage", "sleeper"];
+  oncoming = swapTrain("oncoming", passing[seed % passing.length], oncoming);
   cab.setTrain(id, sim.train.kanji);
   audio.setTrain(id);
 }
@@ -124,11 +152,10 @@ function resize() {
 }
 
 function applyConditions() {
-  atmosphere.setService(sim.service.time, sim.service.weather);
+  // The sun sets over the sea on the coast line
+  atmosphere.setService(sim.service.time, sim.service.weather, sim.service.route === "shiokaze");
   cab.clearGlass();
 }
-
-let shownNight = NaN;
 
 /** Moves the sky along with the journey and lights the city to match. */
 function updateConditions() {
@@ -286,6 +313,10 @@ function onEvent(event: SimEvent) {
       audio.chime([880, 880, 880]);
       break;
     case "finished":
+      if (relaxing) {
+        departing = 7;
+        break;
+      }
       mode = "finished";
       audio.suspend();
       showResults();
@@ -293,7 +324,7 @@ function onEvent(event: SimEvent) {
 }
 
 const incidentText = (incident: Incident) => ({
-  held: "The train ahead is being held, so expect red signals.",
+  held: sim.opposing ? "The train coming the other way is late, so expect to wait at the loop." : "The train ahead is being held, so expect red signals.",
   slow: "Track work ahead. Slow to 35.",
   crowd: "The platform is busy, so boarding will take longer.",
 })[incident.kind];
@@ -336,10 +367,12 @@ function choice(name: string, legend: string, options: [value: string, label: st
 /** Applies one menu choice to the service being set up. */
 function choose(name: string, value: string) {
   if (name === "trip") service.short = value === "short";
-  if (name === "train") {
-    service.train = value as TrainId;
+  if (name === "route") service.route = value as RouteId;
+  if (name === "train") service.train = value as TrainId;
+  if (name === "train" || name === "route") {
     sim = new Sim(onEvent, service);
     assignTrains();
+    applyConditions();
   }
   if (name === "style") service.expert = value === "expert";
   if (name === "time") service.time = value as Time;
@@ -353,12 +386,14 @@ function choose(name: string, value: string) {
 
 const weatherNames: Record<Weather, string> = { clear: "clear", rain: "rain", snow: "snow", fog: "fog" };
 
-const weatherNotes: Record<Weather, string> = {
-  clear: "Dry rails.",
-  rain: "Slippery rails: avoid P4, B4 and B5.",
-  snow: "Slippery rails and a short view: avoid P4, B4 and B5.",
-  fog: "You won't see far, so trust the signal and distance readings.",
-};
+/** What to watch out for, which depends on how hard the train can pull and brake. */
+function weatherNote({ weather }: Service) {
+  if (weather === "clear") return "Dry rails.";
+  if (weather === "fog") return "You won't see far, so trust the signal and distance readings.";
+  const slips = [...(sim.train.accel > 0.8 ? ["P4"] : []), ...["B1", "B2", "B3", "B4", "B5"].slice(sim.strongestBrake)];
+  const avoid = slips.length ? `avoid ${slips.join(", ").replace(/, (?=[^,]*$)/, " and ")}` : "this train is gentle enough to use every notch";
+  return `${weather === "snow" ? "Slippery rails and a short view" : "Slippery rails"}: ${avoid}.`;
+}
 
 function showMenu() {
   mode = "menu";
@@ -368,22 +403,26 @@ function showMenu() {
     const stops = servedStations({ ...service, short });
     const minutes = Math.round(tripTime({ ...service, short }) / 60);
     const count = stops.length - 1;
-    return { count, text: `${count} stops to ${stations[stops[count]].name}, about ${minutes} minutes` };
+    return { count, text: `${count} stops to ${stations[stops[count]].name}, ${minutes} min` };
   };
   const [short, full] = [endOf(true), endOf(false)];
   showPanel(`<h1>kakueki ${ja("各駅")}</h1>
-    <p>Drive across Tokyo, over the rivers and through the hills.
-      ${ja("川を渡り、トンネルを抜けて。東京の電車を運転しよう。")}</p>
-    ${dailyCard()}
+    <p>Drive the trains of Tokyo, from neon streets to the edge of the sea.
+      ${ja("ネオンの街から、海辺の線路まで。東京の電車を運転しよう。")}</p>
+    <div class="extras">${dailyCard()}
+    <div class="extra relax"><div><b>Relax mode ${ja("車窓の旅")}</b>
+      <small>Sit back while the train drives itself, with changing views and quiet music.</small></div>
+      <button id="relax" type="button">Watch</button></div></div>
     <div class="setup">
+    ${choice("route", `Line ${ja("路線")}`, Object.values(ROUTES).map(({ data }) => [data.id, `${data.name} ${ja(data.kanji)}`, data.detail]), service.route)}
     ${choice("train", `Train ${ja("車両")}`, Object.values(FLEET).map((t) => [t.id, `${t.name} ${ja(t.kanji)}`, t.detail]), service.train)}
     ${choice("trip", `Journey ${ja("区間")}`, short.count === full.count
       ? [["full", `Full line ${ja("全区間")}`, full.text]]
       : [["short", `Short ${ja("短区間")}`, short.text], ["full", `Full line ${ja("全区間")}`, full.text]],
     service.short && short.count !== full.count ? "short" : "full")}
     ${choice("style", `Driving style ${ja("運転モード")}`, [
-      ["relaxed", `Relaxed ${ja("のんびり")}`, "Shows how hard to brake"],
-      ["expert", `Expert ${ja("本格")}`, "No hints, tighter stops and times"],
+      ["relaxed", `Guided ${ja("ガイド付き")}`, "Shows how hard to brake"],
+      ["expert", `Expert ${ja("本格")}`, "No hints, stricter scoring"],
     ], service.expert ? "expert" : "relaxed")}
     ${choice("time", `Time ${ja("時間")}`, [
       ["sunrise", `Sunrise ${ja("朝焼け")}`], ["day", `Day ${ja("昼")}`], ["sunset", `Sunset ${ja("夕暮れ")}`], ["night", `Night ${ja("夜")}`],
@@ -405,19 +444,25 @@ function showMenu() {
     const best = load(bestKey(service));
     const most = endOf(service.short).count * 100;
     const record = best ? `Your best for this service is ${Number(best)} out of ${most}.` : "You haven't driven this service yet.";
-    setText("note", `${weatherNotes[service.weather]} ${record}`);
+    setText("note", `${weatherNote(service)} ${record}`);
   };
   showBest();
   panel.querySelectorAll<HTMLInputElement>("input").forEach((input) => input.addEventListener("change", () => {
     choose(input.name, input.value);
-    if (input.name === "train") {
+    if (input.name === "train" || input.name === "route") {
       // Each train serves different stations, so the journeys on offer change too
+      const { scrollTop } = panel;
       showMenu();
-      panel.querySelector<HTMLInputElement>('[name="train"]:checked')?.focus({ preventScroll: true });
+      panel.scrollTop = scrollTop;
+      panel.querySelector<HTMLInputElement>(`[name="${input.name}"]:checked`)?.focus({ preventScroll: true });
     } else showBest();
   }));
   bind("start", () => {
     challenge = undefined;
+    startGame();
+  });
+  bind("relax", () => {
+    relaxing = { ...service, expert: false, short: false };
     startGame();
   });
   bind("daily", () => {
@@ -429,14 +474,14 @@ function showMenu() {
 
 function describe({ route, train, time, weather, short }: Service) {
   const stops = servedStations({ route, train, short });
-  const { stations } = ROUTES[route].data;
-  return `${FLEET[train].name} to ${stations[stops[stops.length - 1]].name}, ${time}, ${weatherNames[weather]}, expert rules`;
+  const { stations, name } = ROUTES[route].data;
+  return `${name}, ${FLEET[train].name.toLowerCase()} to ${stations[stops[stops.length - 1]].name}, ${time}, ${weatherNames[weather]}, expert rules`;
 }
 
 function dailyCard() {
   const day = dayKey(new Date());
   const best = load(bestKey(service, day));
-  return `<div class="daily"><div><b>Today's challenge ${ja("本日の運転")}</b>
+  return `<div class="extra"><div><b>Today's challenge ${ja("本日の運転")}</b>
     <small>${describe(dailyChallenge(day).service)}. ${best ? `Your best today is ${Number(best)}.` : "Same trip for everyone, new every day."}</small></div>
     <button id="daily" type="button">Drive</button></div>`;
 }
@@ -486,7 +531,7 @@ function showResults() {
 }
 
 const incidentRecap = (incident: Incident) => ({
-  held: "The train ahead was held up.",
+  held: sim.opposing ? "The train coming the other way was late." : "The train ahead was held up.",
   slow: "There was track work on the line.",
   crowd: "One platform was extra busy.",
 })[incident.kind];
@@ -497,7 +542,7 @@ function resultText() {
   const squares = results.map((r) => (r.total >= 90 ? "🟩" : r.total >= 70 ? "🟨" : r.total > 0 ? "🟧" : "🟥")).join("");
   return [
     `kakueki 各駅${challenge ? ` daily ${challenge}` : ""}`,
-    `${route.data.name} ${route.data.kanji}, ${driven.time}, ${weatherNames[driven.weather]}`,
+    `${route.data.name} ${route.data.kanji}, ${sim.train.name.toLowerCase()}, ${driven.time}, ${weatherNames[driven.weather]}`,
     `${squares} ${score}/${maxScore}`,
     "https://kim-fung.github.io/kakueki/",
   ].join("\n");
@@ -528,18 +573,26 @@ async function share() {
 
 function resetGame() {
   const daily = challenge ? dailyChallenge(challenge) : undefined;
-  const chosen = daily?.service ?? { ...service };
+  const chosen = relaxing ?? daily?.service ?? { ...service };
   // Other trains and surprises differ every run, except in the daily challenge
   const seed = daily?.seed ?? Math.floor(Math.random() * 2 ** 31);
-  sim = new Sim(onEvent, chosen, createPlan(chosen, seed));
-  world.setWorks(sim.slowZone);
+  sim = new Sim(onEvent, chosen, createPlan(chosen, seed, !relaxing));
   assignTrains();
+  world.setWorks(sim.slowZone);
   applyConditions();
   announce = createAnnouncements(sim);
   sim.route.data.stations.forEach((_, i) => world.setBoarding(i, 0, sim.train.doors));
   rig.reset();
+  pilot = new Autopilot();
+  director.start();
+  departing = idle = 0;
+  document.body.classList.toggle("relaxing", relaxing !== undefined);
+  $("music").hidden = !relaxing;
+  audio.setMusic(relaxing !== undefined && musicOn);
+  // Give the new scene a couple of frames to appear before lifting any fade
+  requestAnimationFrame(() => requestAnimationFrame(() => $("fade").classList.remove("on")));
   messageUntil = 0;
-  oncomingPosition = 900;
+  oncomingPosition = sim.opposing?.position ?? 900;
   nextAnnounced = approachAnnounced = 0;
   $("caption").hidden = true;
   announcer.stop();
@@ -553,7 +606,7 @@ function startGame() {
 }
 
 function leaveGame() {
-  challenge = undefined;
+  challenge = relaxing = undefined;
   resetGame();
   showMenu();
 }
@@ -565,11 +618,46 @@ function resume() {
   slowFrames.reset();
   audio.start();
   announcer.resume();
+  if (relaxing) void keepAwake();
 }
+
+let wakeLock: WakeLockSentinel | undefined;
+/** Stops the screen turning off while someone is only watching. */
+async function keepAwake() {
+  try {
+    wakeLock = await navigator.wakeLock?.request("screen");
+    if (mode !== "playing") void wakeLock?.release();
+  } catch {
+    // Not every browser or battery setting allows this
+  }
+}
+
+/** Runs relax mode: camera changes, then on to the other line at the end. */
+function updateRelax(dt: number) {
+  if (!relaxing) return;
+  director.update(dt, sim, rig);
+  idle += dt;
+  document.body.classList.toggle("idle", idle > 4);
+  if (departing <= 0) return;
+  departing -= dt;
+  if (departing < 1.2) $("fade").classList.add("on");
+  if (departing > 0) return;
+  relaxing = { ...relaxing, route: relaxing.route === "hoshimi" ? "shiokaze" : "hoshimi" };
+  resetGame();
+  announceStation(announce.boarding(sim.current));
+}
+
+function wake() {
+  idle = 0;
+  document.body.classList.remove("idle");
+}
+for (const type of ["pointermove", "pointerdown", "keydown", "focusin"]) addEventListener(type, wake);
 
 function pause() {
   if (mode !== "playing") return;
   mode = "paused";
+  wake();
+  void wakeLock?.release();
   audio.suspend();
   announcer.pause();
   showPause();
@@ -583,8 +671,16 @@ const actions = {
   emergency: () => changeNotch(MIN_NOTCH),
   doors: () => sim.toggleDoors(),
   camera: () => {
-    view = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length];
+    const next = VIEWS[(VIEWS.indexOf(relaxing ? director.view : view) + 1) % VIEWS.length];
+    if (relaxing) director.cut(next);
+    else view = next;
     rig.reset();
+  },
+  music: () => {
+    musicOn = !musicOn;
+    save("music", musicOn ? "on" : "off");
+    audio.setMusic(musicOn);
+    showMusic();
   },
   horn: () => audio.horn(),
   pause,
@@ -596,6 +692,16 @@ const actions = {
   },
 };
 
+function showMusic() {
+  $("music").setAttribute("aria-pressed", String(musicOn));
+  $("music").firstChild!.textContent = musicOn ? "Music on " : "Music off ";
+}
+showMusic();
+
+/** The driving controls do nothing while the train drives itself. */
+const RELAX_ACTIONS: (keyof typeof actions)[] = ["camera", "horn", "pause", "mute", "music"];
+const allowed = (action: keyof typeof actions) => (relaxing ? RELAX_ACTIONS.includes(action) : action !== "music");
+
 function changeNotch(notch: number) {
   const before = sim.notch;
   sim.setNotch(notch);
@@ -604,7 +710,7 @@ function changeNotch(notch: number) {
 
 const keys: Record<string, keyof typeof actions> = {
   ArrowUp: "power", KeyW: "power", ArrowDown: "brake", KeyS: "brake", KeyN: "neutral",
-  KeyX: "emergency", KeyD: "doors", KeyC: "camera", KeyH: "horn", KeyM: "mute",
+  KeyX: "emergency", KeyD: "doors", KeyC: "camera", KeyH: "horn", KeyM: "mute", KeyB: "music",
   KeyP: "pause", Escape: "pause",
 };
 
@@ -616,13 +722,13 @@ addEventListener("keydown", (event) => {
     resume();
     return;
   }
-  if (mode !== "playing") return;
+  if (mode !== "playing" || !allowed(action)) return;
   event.preventDefault();
   if (event.repeat && action !== "power" && action !== "brake") return;
   actions[action]();
 });
 
-for (const id of ["power", "brake", "doors", "emergency", "camera", "mute", "pause"] as const) {
+for (const id of ["power", "brake", "doors", "emergency", "camera", "mute", "music", "pause"] as const) {
   bind(id, () => mode === "playing" && actions[id]());
 }
 document.addEventListener("visibilitychange", () => document.hidden && pause());
@@ -630,7 +736,7 @@ document.addEventListener("visibilitychange", () => document.hidden && pause());
 // Rendering
 function updateCamera() {
   const { route, position: front } = sim;
-  const shown = mode === "menu" ? "chase" : view;
+  const shown = mode === "menu" ? "chase" : relaxing ? director.view : view;
   const inCab = shown === "cab";
   train.setLeadingCarVisible(!inCab);
   cab.root.visible = inCab;
@@ -677,25 +783,29 @@ function frame(time: number) {
   const elapsed = (time - previousTime) / 1000;
   const dt = Math.min(elapsed, 0.1);
   previousTime = time;
+
+  // This can start a new journey, so it runs before anything reads the current one
+  if (mode === "playing") updateRelax(dt);
   const { route } = sim;
   const { weather } = sim.service;
-
   if (mode === "playing") {
     slowFrames.add(elapsed);
     accumulator += dt;
     while (accumulator >= STEP && mode === "playing") {
+      if (relaxing) pilot.step(sim, STEP);
       sim.step(STEP);
       accumulator -= STEP;
     }
-    oncomingPosition -= 14 * dt;
-    if (oncomingPosition < -100) oncomingPosition = route.data.length;
+    if (sim.opposing) oncomingPosition = sim.opposing.position;
+    else oncomingPosition -= 14 * dt;
+    if (!sim.opposing && oncomingPosition < -100) oncomingPosition = route.data.length;
     if (sim.doorsOpen) world.setBoarding(sim.current, sim.boardingTime / sim.boardingDuration, sim.train.doors);
     updateHud();
     updateAnnouncements(dt);
     const tunnel = route.inTunnel(sim.position);
     audio.update(sim.position, sim.velocity, sim.notch, {
       crossing: route.data.crossings.some((c) => Math.abs(c - sim.position) < 90),
-      rain: weather === "rain", tunnel, bridge: route.onBridge(sim.position, -10),
+      rain: weather === "rain", tunnel, bridge: route.onBridge(sim.position, -10), sea: route.data.id === "shiokaze",
     });
     if (weather === "rain" || weather === "snow") cab.updateGlass(dt, sim.velocity, weather === "snow", !tunnel);
   }
@@ -705,12 +815,15 @@ function frame(time: number) {
 
   train.update(route, sim.position);
   train.setDoors(sim.doorsOpen);
+  leader.root.visible = false;
   if (sim.leader) {
     leader.root.visible = !sim.leader.gone && sim.leader.position - sim.position < atmosphere.reach;
     leader.update(route, sim.leader.position);
     leader.setDoors(sim.leader.doorsOpen);
   }
-  oncoming.update(route, oncomingPosition, route.data.otherTrack, -1);
+  oncoming.root.visible = !sim.opposing?.gone;
+  oncoming.update(route, oncomingPosition, (s) => route.secondTrackAt(s), -1);
+  oncoming.setDoors(sim.opposing?.waiting === true);
   cab.setNotch(sim.notch, dt);
   world.setSignals((signal) => sim.aspect(signal));
   world.setCrossingLights(sim.clock, sim.position);
@@ -724,5 +837,5 @@ renderer.setAnimationLoop(frame);
 showMenu();
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { game: { get sim() { return sim; }, set view(v: View) { view = v; }, get world() { return world; }, renderer, scene: atmosphere.scene } });
+  Object.assign(window, { game: { get sim() { return sim; }, director, set view(v: View) { view = v; }, get world() { return world; }, renderer, scene: atmosphere.scene } });
 }

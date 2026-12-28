@@ -111,7 +111,7 @@ export class Layout {
   }
 
   /** A height field across the given lateral positions, which run from left to right. */
-  surface(from: number, to: number, laterals: number[], height: (s: number, lateral: number) => number, material: THREE.Material, metres = 6, step = 8) {
+  surface(from: number, to: number, laterals: number[], height: (s: number, lateral: number) => number, material: THREE.Material, metres = 6, step = 8, shift?: (s: number) => number) {
     for (let start = from; start < to;) {
       const end = Math.min((Math.floor(start / LONG) + 1) * LONG, to);
       const steps = Math.max(1, Math.ceil((end - start) / step));
@@ -120,8 +120,26 @@ export class Layout {
       for (let i = 0; i <= steps; i++) {
         const s = start + ((end - start) * i) / steps;
         grid.row(laterals.map((lateral) => {
-          const p = this.route.offsetAt(s, lateral);
+          const p = this.route.offsetAt(s, lateral + (shift?.(s) ?? 0));
           return [p.x, height(s, lateral), p.z, lateral / metres, s / metres];
+        }));
+      }
+      this.addSurface(grid, material, start);
+      start = end;
+    }
+  }
+
+  /** A strip whose edges can wander from side to side. */
+  strip(from: number, to: number, left: (s: number) => number, right: (s: number) => number, height: (s: number) => number, material: THREE.Material, metres = 4) {
+    for (let start = from; start < to;) {
+      const end = Math.min((Math.floor(start / LONG) + 1) * LONG, to);
+      const grid = new Grid();
+      const steps = Math.max(1, Math.ceil((end - start) / 5));
+      for (let i = 0; i <= steps; i++) {
+        const s = start + ((end - start) * i) / steps;
+        grid.row([left(s), right(s)].map((lateral) => {
+          const p = this.route.offsetAt(s, lateral);
+          return [p.x, height(s), p.z, lateral / metres, s / metres];
         }));
       }
       this.addSurface(grid, material, start);

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Sim } from "./sim.ts";
-import type { Route } from "./track.ts";
+import type { Route, Span } from "./track.ts";
 
 export const VIEWS = ["cab", "chase", "front", "side", "trackside", "window", "aerial"] as const;
 export type View = (typeof VIEWS)[number];
@@ -11,14 +11,19 @@ const target = new THREE.Vector3();
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
 /** From 0 in the open to 1 inside a tunnel or bridge. */
-function closeness(route: Route, s: number) {
+function closeness(s: number, spans: Span[]) {
   let near = 0;
-  for (const z of [...route.data.tunnels, ...route.data.bridges]) {
+  for (const z of spans) {
     const gap = Math.max(z.from - s, s - z.to, 0);
     near = Math.max(near, 1 - Math.min(gap / 60, 1));
   }
   return smooth(near);
 }
+
+const standAhead = ({ position, velocity }: Sim) => position + 45 + Math.max(velocity, 4) * 5;
+
+const blocked = (route: Route, s: number) =>
+  route.inTunnel(s, 25) || route.onBridge(s, 6) || route.data.stations.some((st) => s > st.stop - 90 && s < st.stop + 24);
 
 /** Places the camera for each way of watching the train. */
 export class CameraRig {
@@ -60,7 +65,7 @@ export class CameraRig {
     };
     frame.visible = view === "window";
     // Bring outside cameras in close wherever a tunnel or truss is in the way
-    const near = (s: number) => closeness(route, s);
+    const near = (s: number) => closeness(s, [...route.data.tunnels, ...route.data.bridges]);
 
     if (view === "cab") {
       set(eye, front - 1, -0.35 + Math.sin(front * 0.21) * sway, 2.6 + Math.sin(front * 0.5) * sway);
@@ -86,8 +91,10 @@ export class CameraRig {
       set(target, s + 9, 14, 2.3);
     } else if (view === "aerial") {
       const s = front - 20;
-      const low = near(s);
-      set(eye, s - 40, 40 - low * 14, 52 - low * 16);
+      // Climb to clear the top of a hill
+      const hill = closeness(s, route.data.tunnels);
+      // In the city, stay over the tracks where no building can block the view
+      set(eye, s - 40, route.data.otherTrack ? 7 : 40, 52 + hill * 34);
       set(target, front + 25, 0, 0);
     } else {
       this.stand(sim);
@@ -107,14 +114,19 @@ export class CameraRig {
     }
   }
 
-  private stand({ route, position: front, velocity, train }: Sim) {
+  /** Whether there is room to stand beside the track just ahead of the train. */
+  canStand(sim: Sim) {
+    const s = standAhead(sim);
+    return !blocked(sim.route, s) && !blocked(sim.route, s - 40);
+  }
+
+  private stand(sim: Sim) {
+    const { route, position: front, train } = sim;
     const { spot } = this;
     if (front - spot.s < train.length + 30 && spot.s - front < 260) return;
     const { data } = route;
-    const blocked = (s: number) =>
-      route.inTunnel(s, 25) || route.onBridge(s, 6) || data.stations.some((st) => s > st.stop - 90 && s < st.stop + 24);
-    let s = front + 45 + Math.max(velocity, 4) * 5;
-    while (blocked(s) && s < front + 700) s += 10;
+    let s = standAhead(sim);
+    while (blocked(route, s) && s < front + 700) s += 10;
     const styles: [number, number][] = data.otherTrack
       ? [[-5.2, 2.2], [data.otherTrack + 5.1, 1.7], [-6.4, 5.6], [data.otherTrack + 6.6, 7.2]]
       : [[5.4, 2.1], [-4.1, 2], [7.5, 4.6], [6.2, 1.5]];
