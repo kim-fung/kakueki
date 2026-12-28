@@ -29,7 +29,7 @@ In English it would simply be "the local". It is the slowest train on the line, 
 
 「各駅」は「各駅停車」を短くした言葉です。すべての駅に止まる、いちばん身近な電車。一駅ずつ丁寧に止まることが、このゲームのテーマです。
 
-The railway is fictional, and its names share a night-sky theme:
+The railway is fictional, and most of its names look up at the night sky:
 
 - **Hoshimi Line** 星見線: "stargazing"
 - **Hoshimachi** 星町: "star town"
