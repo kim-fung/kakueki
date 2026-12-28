@@ -120,6 +120,12 @@ export class TrainAudio {
     this.tone(370, 0, 0.7, 0.13, "sawtooth");
   }
 
+  /** A distant thump that arrives a little after the flash. */
+  firework() {
+    this.tone(62, 0.9, 0.7, 0.2, "sine");
+    this.tone(41, 0.93, 0.9, 0.16, "triangle");
+  }
+
   chime(notes: number[]) {
     notes.forEach((n, i) => this.tone(n, i * 0.18, 0.5, 0.12, "sine"));
   }

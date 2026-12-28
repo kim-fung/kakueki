@@ -1,5 +1,11 @@
 # Changelog 更新履歴
 
+## 1.3.0
+
+- Passengers get off as well as on, and station staff see the train in. Some platforms have a cat.
+- People walk and cycle along the pavements, with umbrellas in the rain and snow, and buses join the traffic.
+- A summer festival at Hotarugaoka: lanterns, food stalls, a shrine, and fireworks on clear evenings.
+
 ## 1.2.0
 
 - Pick the time of day: sunrise, day, sunset or night. The sun moves and the city lights come on while you drive.

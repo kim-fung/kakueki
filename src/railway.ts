@@ -3,9 +3,11 @@ import type { Aspect } from "./sim.ts";
 import { CUTTING, PLATFORM_BACK, PLATFORM_FRONT, type Site } from "./site.ts";
 import { size } from "./layout.ts";
 import { departureBoard, grainTexture, speedSign, stationSign, stopMarker, vendingMachine } from "./textures.ts";
-import { block, carGeometry, cityMaterial, lightFog, merge, paint, personGeometry, tube } from "./models.ts";
+import { block, carGeometry, cityMaterial, lightFog, merge, paint, tube } from "./models.ts";
+import { Crowd, catGeometry, stride } from "./people.ts";
 
 const PEOPLE = 26;
+const LEAVING = 16;
 
 /** Track bed, rails, overhead line and trackside walls. */
 export function buildTrack(site: Site) {
@@ -226,7 +228,7 @@ function createStationKit(site: Site) {
     }), emissive: 0x6b5010, side: THREE.DoubleSide,
   }, 1, 0.12);
   glowing(tactile, 0.05, 0.7);
-  const canopy = cityMaterial({ color: 0xe4e1d8, emissive: 0xffe3b8, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
+  const canopy = cityMaterial({ color: 0xb4b8b3, emissive: 0xffe3b8, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
   canopy.userData.castShadow = true;
   glowing(canopy, 0.01, 0.07);
   return {
@@ -244,17 +246,20 @@ function createStationKit(site: Site) {
       block(4.6, 0.16, 0.14, 0, 3.32, 0, 0xc4c1b8),
       block(0.24, 1, 0.24, 0, 0.5, 0, 0xb8432f),
     ]),
-    person: personGeometry(),
-    coats: [0x2e3a52, 0x7d3636, 0x4f6b5c, 0xcdbfa8, 0x34363c, 0xb07a45, 0x8f98a3].map((c) => new THREE.Color(c)),
+    cats: [0x1c1b1d, 0xc98a4a, 0xe9e4da].map(catGeometry),
   };
 }
 
 let stationKit: ReturnType<typeof createStationKit> | undefined;
 
-/** Moves waiting passengers towards the doors; progress runs from 0 to 1. */
-export type SetBoarding = (station: number, progress: number, doors: number[]) => void;
+export interface Passengers {
+  /** Moves waiting passengers towards the doors; progress runs from 0 to 1. */
+  setBoarding(station: number, progress: number, doors: number[]): void;
+  /** Lets passengers off the train that has just arrived. */
+  alight(station: number, doors: number[]): void;
+}
 
-export function buildStations(site: Site): SetBoarding {
+export function buildStations(site: Site): Passengers {
   const { layout, kit, data, other, random } = site;
   const parts = (stationKit ??= createStationKit(site));
   const terminus = data.stations[data.stations.length - 1];
@@ -309,27 +314,63 @@ export function buildStations(site: Site): SetBoarding {
     layout.add(kit.post, kit.props, station.stop, layout.place(station.stop + 5.06, -2, 1.1, 0, size(1, 1.7, 1)));
     layout.add(kit.box, kit.props, station.stop, layout.place(station.stop, 0, -0.12, 0, size(1, 0.06, 0.3)), new THREE.Color(0xff8a1f));
 
-    const meshes = [parts.person.coat, parts.person.rest].map((g) => new THREE.InstancedMesh(g, kit.props, PEOPLE));
-    const people = Array.from({ length: PEOPLE }, (_, i) => {
-      meshes[0].setColorAt(i, site.pick(parts.coats));
-      return {
-        s: station.stop - 7 - random() * 52,
-        x: -3.1 - random() * 2.8,
-        door: random(),
-        delay: random() * 0.4,
-        height: 0.94 + random() * 0.12,
-        turn: -Math.PI / 2 + (random() - 0.5) * 1.6,
-      };
-    });
-    for (const mesh of meshes) {
-      mesh.castShadow = mesh.receiveShadow = true;
-      layout.addMesh(mesh, station.stop);
-    }
-    return { stop: station.stop, meshes, people };
+    // A member of staff watches the train in, and the station cat has a favourite bench
+    const staff = new Crowd(site, 1, { s: station.stop, coats: [new THREE.Color(0x1d2947)] });
+    staff.place(0, station.stop + 6.5, -3.4, 1.1, -Math.PI / 2 - 0.5, 1.03);
+    staff.settle();
+    if (index % 2) layout.add(parts.cats[(index >> 1) % 3], kit.props, from + 58, layout.place(from + 58.6, -6.6, 1.57, 1.4));
+
+    const crowd = new Crowd(site, PEOPLE, { s: station.stop });
+    const people = Array.from({ length: PEOPLE }, () => ({
+      s: station.stop - 7 - random() * 52,
+      x: -3.1 - random() * 2.8,
+      door: random(),
+      delay: 0.14 + random() * 0.3,
+      height: 0.94 + random() * 0.12,
+      turn: -Math.PI / 2 + (random() - 0.5) * 1.6,
+    }));
+    return { stop: station.stop, crowd, people };
   });
 
-  const setBoarding: SetBoarding = (station, progress, doors) => {
-    const { stop, meshes, people } = crowds[station];
+  // The same few passengers get off at whichever station the train has reached
+  const leaving = new Crowd(site, LEAVING);
+  const leavers = Array.from({ length: LEAVING }, () => ({
+    s: 0, x: 0, delay: 0, exit: 0, lane: 0, walked: 0, active: false, height: site.between(0.92, 1.06), speed: site.between(1.15, 1.6),
+  }));
+  site.updates.push((dt) => {
+    if (!leavers.some((p) => p.active)) return;
+    leavers.forEach((p, i) => {
+      if (!p.active) return;
+      p.delay -= dt;
+      if (p.delay > 0) return;
+      const step = p.speed * dt;
+      p.walked += step;
+      const outward = p.x > p.lane;
+      if (outward) p.x -= step;
+      // They head for the stairs at the back of the platform
+      else p.s -= step;
+      if (p.s < p.exit) {
+        p.active = false;
+        leaving.hide(i);
+      } else leaving.place(i, p.s, p.x, 1.1 + stride(p.walked), outward ? Math.PI / 2 : Math.PI, p.height);
+    });
+    leaving.commit();
+  });
+
+  const alight: Passengers["alight"] = (station, doors) => {
+    const { stop } = data.stations[station];
+    leavers.forEach((p, i) => {
+      leaving.hide(i);
+      Object.assign(p, {
+        active: true, s: stop - doors[i % doors.length] + (random() - 0.5) * 0.7, x: -1.1, delay: 0.5 + random() * 1.8,
+        lane: -3.1 - random() * 2.6, exit: stop - PLATFORM_BACK + 1, walked: random() * 5,
+      });
+    });
+    leaving.commit();
+  };
+
+  const setBoarding: Passengers["setBoarding"] = (station, progress, doors) => {
+    const { stop, crowd, people } = crowds[station];
     people.forEach((person, i) => {
       const t = Math.min(Math.max((progress - person.delay) / 0.55, 0), 1);
       const along = Math.min(t / 0.6, 1);
@@ -338,15 +379,14 @@ export function buildStations(site: Site): SetBoarding {
       const s = person.s + (door - person.s) * along;
       const x = person.x + (-1.2 - person.x) * inward;
       const scale = t >= 1 ? 0 : person.height;
-      const bob = t > 0 && t < 1 ? Math.abs(Math.sin(t * 28)) * 0.03 : 0;
-      const matrix = layout.place(s, x, 1.1 + bob, person.turn, size(scale, scale, scale));
-      for (const mesh of meshes) mesh.setMatrixAt(i, matrix);
+      const bob = t > 0 && t < 1 ? stride(t * 7) : 0;
+      crowd.place(i, s, x, 1.1 + bob, person.turn, scale);
     });
-    for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
+    crowd.commit();
   };
   data.stations.forEach((_, i) => {
     setBoarding(i, 0, []);
-    crowds[i].meshes.forEach((mesh) => mesh.computeBoundingSphere());
+    crowds[i].crowd.settle();
   });
-  return setBoarding;
+  return { setBoarding, alight };
 }

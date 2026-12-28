@@ -1,21 +1,23 @@
 import * as THREE from "three";
 import type { Conditions } from "./kit.ts";
 import { setSnow, setStreetLight, setTunnels } from "./models.ts";
-import { buildCrossings, buildSignals, buildStations, buildTrack, type SetBoarding } from "./railway.ts";
+import { buildFestival, buildFireworks, buildPavements } from "./life.ts";
+import { buildCrossings, buildSignals, buildStations, buildTrack, type Passengers } from "./railway.ts";
 import type { Aspect } from "./sim.ts";
 import { Site } from "./site.ts";
 import { buildGround, buildRivers, buildTunnels } from "./terrain.ts";
 import { buildLandmark, buildTown } from "./town.ts";
 import { ROUTES, type RouteId } from "./track.ts";
 
-export interface World {
+export interface World extends Passengers {
   root: THREE.Group;
-  setBoarding: SetBoarding;
+  site: Site;
   setCrossingLights(time: number, trainPosition: number): void;
   setSignals(aspect: (signal: number) => Aspect): void;
   /** Call when this world comes into view. */
   activate(): void;
-  update(dt: number, time: number, trainPosition: number, reach: number): void;
+  /** Returns how many fireworks have just burst. */
+  update(dt: number, time: number, trainPosition: number, reach: number): number;
 }
 
 const lampColor = new THREE.Color();
@@ -27,7 +29,7 @@ export function setConditions(site: Site, conditions: Conditions) {
   for (const change of site.kit.changes) change(conditions);
 }
 
-export function createWorld(id: RouteId): World & { site: Site } {
+export function createWorld(id: RouteId): World {
   const route = ROUTES[id];
   const site = new Site(route, 20);
   buildGround(site);
@@ -38,7 +40,11 @@ export function createWorld(id: RouteId): World & { site: Site } {
   buildLandmark(site);
   const setSignals = buildSignals(site);
   const setCrossingLights = buildCrossings(site);
-  const setBoarding = buildStations(site);
+  const passengers = buildStations(site);
+  const updatePavements = buildPavements(site);
+  const { festival } = route.data;
+  const updateFestival = festival && buildFestival(site, festival);
+  const updateFireworks = festival && buildFireworks(site, { s: festival.to + 260, lateral: -190, from: festival.from - 620, to: festival.to + 330 });
   site.finish();
 
   const centre = route.data.otherTrack / 2;
@@ -50,7 +56,7 @@ export function createWorld(id: RouteId): World & { site: Site } {
   return {
     site,
     root: site.layout.root,
-    setBoarding,
+    ...passengers,
     setCrossingLights,
     setSignals,
     activate: () => setTunnels(tunnels),
@@ -58,7 +64,10 @@ export function createWorld(id: RouteId): World & { site: Site } {
       site.layout.show(trainPosition, reach);
       site.kit.updateWater(time);
       updateTraffic(dt, trainPosition);
+      updatePavements(dt, trainPosition);
+      updateFestival?.(dt, trainPosition);
       for (const update of site.updates) update(dt, time);
+      return updateFireworks?.(dt, trainPosition) ?? 0;
     },
   };
 }

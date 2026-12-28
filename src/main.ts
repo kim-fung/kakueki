@@ -228,6 +228,7 @@ function onEvent(event: SimEvent) {
       say(`${stop} ${total} points out of 100.`, false, 5);
       audio.chime(Math.abs(error) < 0.3 ? [784, 988, 1175] : [784, 659]);
       announceStation(announce.arrived(event.station));
+      world.alight(event.station, sim.train.doors);
       break;
     }
     case "boarded":
@@ -589,7 +590,8 @@ function frame(time: number) {
     if (service.weather === "rain" || service.weather === "snow") cab.updateGlass(dt, sim.velocity, service.weather === "snow", !tunnel);
   }
   const clock = mode === "paused" ? sim.clock % 1000 : (time / 1000) % 1000;
-  world.update(mode === "playing" || mode === "menu" ? dt : 0, clock, sim.position, atmosphere.reach);
+  const bangs = world.update(mode === "playing" || mode === "menu" ? dt : 0, clock, sim.position, atmosphere.reach);
+  if (bangs && mode === "playing") audio.firework();
 
   train.update(route, sim.position);
   train.setDoors(sim.doorsOpen);

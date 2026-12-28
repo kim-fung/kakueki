@@ -6,6 +6,7 @@ import { SHOP_ROWS, type FacadeStyle } from "./textures.ts";
 import {
   BAY, FLOOR, block, buildingGeometry, cityMaterial, crownGeometry, houseGeometry, merge, paint, tube,
 } from "./models.ts";
+import { shrineAt } from "./life.ts";
 import type { Scenery, Span } from "./track.ts";
 
 /** Stretches with streets on both sides of the line, clear of rivers and hills. */
@@ -221,6 +222,11 @@ function buildHouses(site: Site, spans: Span[], sides: number[], isKind: IsKind)
             s += 12;
             continue;
           }
+          // Leave room for the shrine and its approach
+          if (side < 0 && rowIndex < 3 && data.festival && Math.abs(s - shrineAt(data.festival)) < 13) {
+            s = shrineAt(data.festival) + 13.5;
+            continue;
+          }
           const lateral = site.out(side, row + site.between(-0.8, 0.8));
           const turn = random() < 0.5 ? 0 : Math.PI;
           if (!village && random() < 0.13) {
@@ -253,6 +259,25 @@ function buildHouses(site: Site, spans: Span[], sides: number[], isKind: IsKind)
 }
 
 const MAX_CARS = 56;
+const MAX_BUSES = 6;
+
+/** City bus facing -z. */
+function busGeometry() {
+  const windows = [-3.6, -1.8, 0, 1.8, 3.6].flatMap((z) => [-1.16, 1.16].map((x) => block(0.03, 0.85, 1.6, x, 1.95, z, 0x1a222a)));
+  return merge([
+    block(2.3, 2.35, 9.8, 0, 1.6, 0, 0xf2efe4), block(2.32, 0.5, 9.82, 0, 1.05, 0, 0x2f8f5b), block(2.32, 0.12, 9.82, 0, 1.4, 0, 0xe7a93a),
+    block(2.1, 0.18, 8.6, 0, 2.86, 0, 0xd9d6cc), block(2, 1.1, 0.04, 0, 1.95, -4.91, 0x141b22), block(1.7, 0.6, 0.04, 0, 2.05, 4.91, 0x141b22),
+    ...windows,
+    ...[-3.1, 2.9].flatMap((z) => [-1.02, 1.02].map((x) => paint(new THREE.CylinderGeometry(0.46, 0.46, 0.26, 14).rotateZ(Math.PI / 2).translate(x, 0.46, z), 0x15171a))),
+  ]);
+}
+
+function busLights() {
+  return merge([
+    block(1.5, 0.24, 0.05, 0, 2.68, -4.93, 0xffa62b),
+    ...[-0.85, 0.85].flatMap((x) => [block(0.32, 0.2, 0.05, x, 0.8, -4.93, 0xfff2d0), block(0.2, 0.36, 0.05, x, 1, 4.93, 0xff2a18)]),
+  ]);
+}
 
 function buildTraffic(site: Site, spans: Span[], sides: number[]) {
   const { layout, data } = site;
@@ -261,7 +286,7 @@ function buildTraffic(site: Site, spans: Span[], sides: number[]) {
     const spacing = data.scenery.find((z) => span.from < z.to && span.to > z.from)?.kind === "village" ? 190 : 95;
     const count = Math.floor((span.to - span.from) / spacing);
     return Array.from({ length: count }, (_, i) => ({
-      side, span, s: span.from + (i + site.random() * 0.5) * spacing, speed: 7.5 + (side < 0 ? 1.2 : 0), color: vehicleColor(site),
+      side, span, bus: i % 5 === 3, s: span.from + (i + site.random() * 0.5) * spacing, speed: 7.5 + (side < 0 ? 1.2 : 0), color: vehicleColor(site),
     }));
   }));
   const meshes = [
@@ -273,17 +298,30 @@ function buildTraffic(site: Site, spans: Span[], sides: number[]) {
   for (const mesh of meshes) mesh.frustumCulled = false;
   meshes[0].castShadow = true;
   layout.root.add(...meshes);
+  const buses = [
+    new THREE.InstancedMesh(busGeometry(), vehicle.paint, MAX_BUSES), new THREE.InstancedMesh(busLights(), vehicle.lights, MAX_BUSES),
+  ];
+  for (const mesh of buses) mesh.frustumCulled = false;
+  buses[0].castShadow = true;
+  layout.root.add(...buses);
 
   return (dt: number, position: number) => {
     let shown = 0;
+    let shownBuses = 0;
     for (const car of cars) {
       const direction = car.side < 0 ? 1 : -1;
       const { from, to } = car.span;
       car.s += direction * car.speed * dt;
       if (car.s > to - 4) car.s = from + 4;
       if (car.s < from + 4) car.s = to - 4;
-      if (car.s < position - 160 || car.s > position + 650 || shown >= MAX_CARS) continue;
+      if (car.s < position - 160 || car.s > position + 650) continue;
+      if (car.bus ? shownBuses >= MAX_BUSES : shown >= MAX_CARS) continue;
       const matrix = layout.place(car.s, site.out(car.side, 10), STREET_Y, direction > 0 ? 0 : Math.PI);
+      if (car.bus) {
+        for (const mesh of buses) mesh.setMatrixAt(shownBuses, matrix);
+        shownBuses++;
+        continue;
+      }
       for (const mesh of meshes) mesh.setMatrixAt(shown, matrix);
       meshes[0].setColorAt(shown, car.color);
       shown++;
@@ -293,6 +331,10 @@ function buildTraffic(site: Site, spans: Span[], sides: number[]) {
       mesh.instanceMatrix.needsUpdate = true;
     }
     meshes[0].instanceColor!.needsUpdate = true;
+    for (const mesh of buses) {
+      mesh.count = shownBuses;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   };
 }
 

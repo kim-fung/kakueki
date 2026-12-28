@@ -62,7 +62,7 @@ function createKit() {
     ctx.fillStyle = "rgba(45,45,48,0.35)";
     ctx.fillRect(300, 180, 120, 210);
   });
-  const asphalt = wettable(cityMaterial({ map: asphaltMap, side: THREE.DoubleSide }, 0.6, 0.55), 0.92, 0.16, 0.5);
+  const asphalt = wettable(cityMaterial({ map: asphaltMap, side: THREE.DoubleSide }, 0.6, 0.55), 0.92, 0.24, 0.45);
   const ground = wettable(cityMaterial({ map: asphaltMap, color: 0xaaa9a6, side: THREE.DoubleSide }, 0.4, 0.9), 0.95, 0.35);
   const paving = wettable(cityMaterial({
     map: grainTexture("#a9a49b", ["#9b968d", "#b5b0a7", "#a09b92"], 5000, 2, (ctx) => {

@@ -65,7 +65,7 @@ const LOOKS: [height: number, look: Look][] = [
   }],
   [40, {
     zenith: [0.07, 0.2, 0.58], horizon: [0.46, 0.64, 0.86], fog: [0.5, 0.63, 0.78], glow: [1.1, 1.05, 0.95],
-    sun: [1, 0.94, 0.84], sunPower: 5.6, sky: 0.8, ambient: 0.4, exposure: 0.86, lamps: 0.02, stars: 0,
+    sun: [1, 0.94, 0.84], sunPower: 4.7, sky: 0.8, ambient: 0.4, exposure: 0.86, lamps: 0.02, stars: 0,
   }],
 ];
 
