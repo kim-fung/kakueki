@@ -1,0 +1,28 @@
+{
+  "name": "kakueki",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A small Tokyo-inspired train simulator for the browser",
+  "license": "MIT",
+  "author": "Kim Fung",
+  "homepage": "https://kim-fung.github.io/kakueki/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kim-fung/kakueki.git"
+  },
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

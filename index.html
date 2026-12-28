@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Drive a local train through a small slice of Tokyo. 東京の小さな路線で、各駅停車を運転しよう。" />
+    <meta property="og:title" content="kakueki 各駅" />
+    <meta property="og:description" content="Drive a local train through a small slice of Tokyo, in your browser." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://kim-fung.github.io/kakueki/" />
+    <meta property="og:image" content="https://kim-fung.github.io/kakueki/rainy-night.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='85' font-size='85'>🚃</text></svg>" />
+    <title>kakueki 各駅 – Tokyo train simulator</title>
+  </head>
+  <body>
+    <canvas id="view" aria-label="View from the train"></canvas>
+
+    <div id="hud" hidden>
+      <header>
+        <div class="next">
+          <span class="label" id="next-label">Next stop</span>
+          <strong id="next-name"></strong>
+        </div>
+        <div class="stat"><span class="label">Distance</span><b id="distance"></b></div>
+        <div class="stat signal"><span class="label">Signal</span><b><i id="signal-dot"></i><span id="signal"></span></b></div>
+        <div class="stat"><span class="label">Time</span><b id="clock"></b></div>
+        <div class="stat"><span class="label">Due</span><b id="due"></b></div>
+        <div class="stat"><span class="label">Score</span><b id="score"></b></div>
+        <nav aria-label="Game options">
+          <button id="camera" type="button">Camera <kbd>C</kbd></button>
+          <button id="mute" type="button" aria-pressed="false">Mute <kbd>M</kbd></button>
+          <button id="pause" type="button">Pause <kbd>P</kbd></button>
+        </nav>
+      </header>
+
+      <p id="message" role="status"></p>
+      <p id="caption" hidden><span lang="ja" id="caption-ja"></span><span id="caption-en"></span></p>
+
+      <footer>
+        <div class="speed">
+          <div><b id="speed">0</b><span>km/h</span></div>
+          <p>Limit <b id="limit"></b><span id="limit-next"></span></p>
+        </div>
+        <ol id="ladder" aria-hidden="true"></ol>
+        <div class="controls">
+          <button id="power" type="button">Power <kbd>↑</kbd></button>
+          <button id="brake" type="button">Brake <kbd>↓</kbd></button>
+          <button id="doors" type="button">Doors <kbd>D</kbd></button>
+          <button id="emergency" type="button">Emergency <kbd>X</kbd></button>
+        </div>
+      </footer>
+    </div>
+
+    <main id="panel"></main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

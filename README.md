@@ -1,0 +1,109 @@
+# kakueki 各駅
+
+**Drive the local train through a small slice of Tokyo.**<br>
+**東京の小さな路線で、各駅停車を運転しよう。**
+
+### [▶ Play in your browser ブラウザで遊ぶ](https://kim-fung.github.io/kakueki/)
+
+![Driving through a rainy, neon-lit Tokyo street at night](public/rainy-night.jpg)
+
+kakueki is a short train simulator that runs in the browser. Close the doors, follow the signals, and bring the train to rest exactly at the platform marker. A run has two stops and takes about four minutes.
+
+kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュレーターです。ドアを閉め、信号に従い、停止位置にぴったり電車を止めましょう。停車駅は2つ、1回の運転は約4分です。
+
+| Clear evening 晴れた夕方 | Station stop 駅に到着 |
+|---|---|
+| ![Approaching a level crossing at sunset](public/evening.jpg) | ![Pulling into Kawabata station](public/station.jpg) |
+
+## Where the name comes from 名前の由来
+
+**kakueki** (各駅, "kah-koo-eh-kee") means "each station". It is short for **kakueki teisha** (各駅停車), the words shown on Japanese trains that stop everywhere along the line:
+
+| Japanese | Reading | Meaning |
+|---|---|---|
+| 各 | kaku | each |
+| 駅 | eki | station |
+| 停車 | teisha | stopping (of a train or vehicle) |
+
+In English it would simply be "the local". It is the slowest train on the line, and the one where stopping well matters most, which is what this game is about.
+
+「各駅」は「各駅停車」を短くした言葉です。すべての駅に止まる、いちばん身近な電車。一駅ずつ丁寧に止まることが、このゲームのテーマです。
+
+The railway is fictional, and its names share a night-sky theme:
+
+- **Hoshimi Line** 星見線: "stargazing"
+- **Hoshimachi** 星町: "star town"
+- **Kawabata** 川端: "riverside"
+- **Tsukimidai** 月見台: "moon-viewing heights"
+
+### The games behind it ゲームの原点
+
+Train driving is a game genre of its own in Japan. Its best-known series, *Densha de GO!* (電車でGO!), began in Taito's arcades in 1996 and made a challenge out of keeping to the timetable and stopping on the mark. kakueki is a small, independent tribute to that idea.
+
+日本には、電車の運転を楽しむゲームの文化があります。代表作『電車でGO!』は、1996年にタイトーのアーケードゲームとして始まりました。kakuekiは、その楽しさに敬意を込めた、小さな個人制作のゲームです。
+
+kakueki is not affiliated with Taito, Square Enix or any railway company. All of its scenery, sounds and announcements are original.
+
+## Features 特徴
+
+- **Working signals 信号:** a train runs ahead of you. Slow to 45 km/h after a yellow signal and stop before a red one.
+- **Two driving styles 運転モード:** Relaxed (のんびり) shows how hard to brake. Expert (本格) hides the hints and tightens the timetable and stopping distance.
+- **Two conditions 天候:** a clear evening (晴れた夕方), or a rainy night (雨の夜) with slippery rails.
+- **Japanese announcements 車内放送:** spoken in Japanese, with captions in Japanese and English.
+- **Scoring 採点:** each stop is marked on accuracy, punctuality and smoothness, and you can see where you lost points.
+- **Everything made in code すべてコードで生成:** there are no model, image or sound files in the game.
+
+## How to play 遊び方
+
+1. Close the doors once everyone is aboard.
+2. Add power to set off, then ease off and brake.
+3. Stop just before the yellow **3** marker, with the distance near 0.
+4. Open the doors.
+
+| Key | Action |
+|---|---|
+| ↑ / W | More power, or release the brake |
+| ↓ / S | Less power, or brake harder |
+| N | Neutral |
+| X | Emergency brake |
+| D | Doors |
+| C | Camera |
+| H | Horn |
+| M | Mute |
+| P / Esc | Pause |
+
+There are on-screen buttons for touch.
+
+In the rain, P4, B4 and B5 make the wheels slip, so B3 is the strongest safe brake.
+
+**Graphics:** the game starts on High and lowers itself if it runs slowly. You can also choose a setting on the start or pause screen.
+
+**No voice?** Announcements use your device's Japanese voice. Without one you still get the captions. On Windows, add Japanese under **Settings > Time & language > Speech**.
+
+## Run it yourself 開発
+
+You need a current version of [Node.js](https://nodejs.org/).
+
+```
+git clone https://github.com/kim-fung/kakueki.git
+cd kakueki
+npm install
+npm run dev
+```
+
+`npm test` checks the driving rules, and `npm run build` makes a production build in `dist`. Pushing to `main` publishes the game to GitHub Pages.
+
+Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite.
+
+- `src/track.ts`: route, stations, curves, signals and speed limits
+- `src/sim.ts`: train handling, doors, timetable and scoring
+- `src/world.ts`: city, streets, stations and signals
+- `src/models.ts` and `src/textures.ts`: shapes and surfaces
+- `src/atmosphere.ts`: sky, lighting, rain and graphics quality
+- `src/train.ts`: train and cab models
+- `src/audio.ts` and `src/announcer.ts`: sounds and announcements
+- `src/main.ts`: camera, controls and display
+
+## Licence ライセンス
+
+[MIT](LICENSE) © 2026 Kim Fung

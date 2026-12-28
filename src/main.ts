@@ -1,0 +1,532 @@
+import * as THREE from "three";
+import "./style.css";
+import { Announcer, announce, type Announcement } from "./announcer.ts";
+import { Atmosphere, QUALITIES, type Quality } from "./atmosphere.ts";
+import { TrainAudio } from "./audio.ts";
+import { BOARDING_TIME, MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, type SimEvent } from "./sim.ts";
+import { CROSSINGS, LIMITS, STATIONS, TRACK_LENGTH, offsetAt, trackAt } from "./track.ts";
+import { Cab, Train } from "./train.ts";
+import { OTHER_TRACK, createWorld } from "./world.ts";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const STEP = 1 / 60;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+function load(key: string): string | null {
+  try {
+    return localStorage.getItem(`hoshimi-${key}`);
+  } catch {
+    return null;
+  }
+}
+
+function save(key: string, value: string) {
+  try {
+    localStorage.setItem(`hoshimi-${key}`, value);
+  } catch {
+    // Storage can be blocked; the game works without it.
+  }
+}
+
+type Mode = "menu" | "playing" | "paused" | "finished";
+let mode: Mode = "menu";
+let view: "cab" | "outside" = "cab";
+let expert = load("style") === "expert";
+let rainy = load("weather") === "rain";
+let sim = new Sim(onEvent, { expert, wet: rainy });
+let messageUntil = 0;
+
+const savedQuality = QUALITIES.find((q) => q === load("graphics"));
+let quality: Quality = savedQuality ?? "high";
+/** Until the player picks a setting, graphics drop by themselves if frames are slow. */
+let autoQuality = savedQuality === undefined;
+
+const panel = $("panel");
+let renderer: THREE.WebGLRenderer;
+try {
+  renderer = new THREE.WebGLRenderer({
+    canvas: $<HTMLCanvasElement>("view"), antialias: true, powerPreference: "high-performance",
+  });
+} catch (error) {
+  panel.innerHTML = `<section class="card"><h1>3D graphics are unavailable</h1>
+    <p>This game needs WebGL. Turn on hardware acceleration in your browser settings, or try another browser.</p></section>`;
+  throw error;
+}
+
+const camera = new THREE.PerspectiveCamera(60, 1, 0.2, 1300);
+const atmosphere = new Atmosphere(renderer, camera);
+const world = createWorld();
+const train = new Train();
+const leader = new Train();
+const oncoming = new Train();
+const cab = new Cab();
+atmosphere.scene.add(world.root, train.root, leader.root, oncoming.root, cab.root);
+let oncomingPosition = 900;
+
+const audio = new TrainAudio();
+const announcer = new Announcer();
+let captionTime = 0;
+/** Stations whose next-stop and arrival announcements have already played. */
+let nextAnnounced = 0;
+let approachAnnounced = 0;
+
+function resize() {
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = innerWidth < innerHeight ? 75 : 60;
+  camera.updateProjectionMatrix();
+  atmosphere.resize();
+}
+
+function applyWeather() {
+  atmosphere.setRainyNight(rainy);
+  world.setRainyNight(rainy);
+  cab.clearGlass();
+}
+
+atmosphere.setQuality(quality);
+applyWeather();
+addEventListener("resize", resize);
+resize();
+
+// HUD
+const ladder = $("ladder");
+const rungs = new Map<number, HTMLLIElement>();
+for (let n = MIN_NOTCH; n <= MAX_NOTCH; n++) {
+  const li = document.createElement("li");
+  li.textContent = notchLabel(n);
+  ladder.append(li);
+  rungs.set(n, li);
+}
+
+function setText(id: string, text: string) {
+  const el = $(id);
+  if (el.textContent !== text) el.textContent = text;
+}
+
+function formatClock(seconds: number) {
+  const t = Math.floor(seconds);
+  return [t / 3600, (t / 60) % 60, t % 60].map((n) => String(Math.floor(n)).padStart(2, "0")).join(":");
+}
+
+function say(text: string, warn = false, seconds = 4) {
+  setText("message", text);
+  $("message").classList.toggle("warn", warn);
+  messageUntil = performance.now() + seconds * 1000;
+}
+
+function announceStation(message: Announcement) {
+  setText("caption-ja", message.japanese);
+  setText("caption-en", message.english);
+  $("caption").hidden = false;
+  captionTime = 7;
+  announcer.speak(message.speech);
+}
+
+function updateAnnouncements(dt: number) {
+  if (captionTime > 0) {
+    captionTime -= dt;
+    if (captionTime <= 0) $("caption").hidden = true;
+  }
+  const { target } = sim;
+  if (sim.doorsOpen || target >= STATIONS.length) return;
+  if (nextAnnounced < target && sim.position > STATIONS[target - 1].stop + 60) {
+    nextAnnounced = target;
+    announceStation(announce.next(target));
+  }
+  if (approachAnnounced < target && sim.distanceToStop < 280) {
+    approachAnnounced = target;
+    announceStation(announce.approaching(target));
+  }
+}
+
+const aspectNames = { green: "Green", yellow: "Yellow", red: "Red" };
+
+function currentAdvice(hint: number): [text: string, warn: boolean] {
+  const signal = sim.nextSignal;
+  const redAhead = signal?.aspect === "red" && signal.distance < 220 && signal.distance < sim.distanceToStop;
+  if (sim.doorsOpen && sim.target >= STATIONS.length) return ["Last stop. Well driven.", false];
+  if (sim.doorsOpen) return [sim.boarded ? "Everyone is aboard. Close the doors." : "Passengers boarding…", false];
+  if (sim.canOpenDoors) return ["Open the doors.", false];
+  if (sim.slipping) return [`Wheels slipping. Ease back to ${sim.notch > 0 ? "P3" : "B3"}.`, true];
+  if (sim.kmh > sim.limit + 3) return ["Too fast. Ease off.", true];
+  if (sim.velocity === 0 && redAhead && signal.distance < 60) return ["Wait here for the signal to clear.", false];
+  if (hint > 0 && sim.notch > -hint) return [redAhead ? `Red signal. Brake to B${hint}` : `Brake to B${hint}`, true];
+  if (redAhead && sim.velocity > 0) return ["Red signal ahead. Be ready to stop.", true];
+  if (sim.velocity === 0 && sim.notch <= 0) return ["Add power to set off.", false];
+  return ["", false];
+}
+
+function updateHud() {
+  const last = sim.target >= STATIONS.length;
+  const station = STATIONS[last ? STATIONS.length - 1 : sim.target];
+  setText("next-label", last ? "Terminus" : "Next stop");
+  setText("next-name", `${station.name} ${station.kanji}`);
+  const d = sim.distanceToStop;
+  setText("distance", Math.abs(d) < 50 ? `${d.toFixed(1)} m` : `${Math.round(d)} m`);
+  setText("clock", formatClock(sim.clock));
+  setText("due", last ? "–" : formatClock(sim.dueAt));
+  setText("score", String(sim.score));
+  setText("speed", String(Math.round(sim.kmh)));
+
+  const signal = sim.nextSignal;
+  setText("signal", signal ? `${aspectNames[signal.aspect]}, ${Math.ceil(signal.distance / 10) * 10} m` : "–");
+  $("signal-dot").className = signal?.aspect ?? "";
+
+  const { limit } = sim;
+  setText("limit", String(limit));
+  const next = LIMITS.find((z) => z.from > sim.position);
+  const gap = next ? next.from - sim.position : Infinity;
+  setText("limit-next", next && next.kmh !== limit && gap < 300 ? `, then ${next.kmh} in ${Math.ceil(gap / 10) * 10} m` : "");
+  document.querySelector(".speed")!.classList.toggle("over", sim.kmh > limit + 3);
+
+  const hint = sim.expert ? 0 : sim.suggestedBrake();
+  for (const [n, li] of rungs) {
+    li.className = n === sim.notch ? `on ${n > 0 ? "power" : n < 0 ? "braking" : ""}` : "";
+    if (hint > 0 && n === -hint) li.classList.add("hint");
+  }
+  $("doors").classList.toggle("ready", sim.canOpenDoors || (sim.doorsOpen && sim.boarded));
+
+  if (performance.now() > messageUntil) {
+    const [text, warn] = currentAdvice(hint);
+    setText("message", text);
+    $("message").classList.toggle("warn", warn);
+  }
+}
+
+function onEvent(event: SimEvent) {
+  switch (event.type) {
+    case "doors-open": {
+      const { error, total } = event.result;
+      const metres = Math.abs(error).toFixed(1);
+      const stop = Math.abs(error) < 0.3 ? "Perfect stop!" : `${metres} m ${error > 0 ? "past" : "short of"} the marker.`;
+      say(`${stop} ${total} points out of 100.`, false, 5);
+      audio.chime(Math.abs(error) < 0.3 ? [784, 988, 1175] : [784, 659]);
+      announceStation(announce.arrived(event.station));
+      break;
+    }
+    case "boarded":
+      audio.chime([523, 659, 784, 1047]);
+      break;
+    case "doors-closed":
+      say("Doors closed. Add power to set off.");
+      audio.chime([659, 784]);
+      announceStation(announce.doorsClosing(sim.current));
+      break;
+    case "missed":
+      say(`You passed ${STATIONS[event.station].name}. Carry on to the next stop.`, true, 6);
+      break;
+    case "refused":
+      say(`${event.reason}.`, true, 2.5);
+      break;
+    case "red-passed":
+      say("You passed a red signal. The automatic brake is stopping the train.", true, 6);
+      audio.chime([880, 880, 880]);
+      break;
+    case "finished":
+      mode = "finished";
+      audio.suspend();
+      showResults();
+  }
+}
+
+// Panels
+const ja = (text: string) => `<span class="ja" lang="ja">${text}</span>`;
+
+function showPanel(html: string) {
+  panel.innerHTML = `<section class="card">${html}</section>`;
+  panel.hidden = false;
+  $("hud").inert = true;
+  panel.querySelector<HTMLButtonElement>(".primary")?.focus();
+}
+
+function bind(id: string, action: () => void) {
+  $(id).addEventListener("click", action);
+}
+
+const qualityLabel = () => `Graphics: ${quality[0].toUpperCase()}${quality.slice(1)}`;
+
+function bindQuality() {
+  bind("quality", () => {
+    quality = QUALITIES[(QUALITIES.indexOf(quality) + 1) % QUALITIES.length];
+    autoQuality = false;
+    save("graphics", quality);
+    atmosphere.setQuality(quality);
+    setText("quality", qualityLabel());
+  });
+}
+
+const bestKey = () => `best-${expert ? "expert" : "relaxed"}-${rainy ? "rain" : "evening"}`;
+
+function choice(name: string, legend: string, options: [value: string, label: string, detail: string][], selected: string) {
+  return `<fieldset><legend>${legend}</legend>${options.map(([value, label, detail]) =>
+    `<label><input type="radio" name="${name}" value="${value}"${value === selected ? " checked" : ""} />
+      <span><b>${label}</b><small>${detail}</small></span></label>`).join("")}</fieldset>`;
+}
+
+function showMenu() {
+  mode = "menu";
+  $("hud").hidden = true;
+  showPanel(`<h1>kakueki ${ja("各駅")}</h1>
+    <p>Drive a local train through a small slice of Tokyo. Two stops, about four minutes.
+      ${ja("東京の小さな路線で、各駅停車を運転しよう。停車駅は2つ、約4分。")}</p>
+    ${choice("style", `Driving style ${ja("運転モード")}`, [
+      ["relaxed", `Relaxed ${ja("のんびり")}`, "Shows how hard to brake"],
+      ["expert", `Expert ${ja("本格")}`, "No hints, tighter stops and times"],
+    ], expert ? "expert" : "relaxed")}
+    ${choice("weather", `Conditions ${ja("天候")}`, [
+      ["evening", `Clear evening ${ja("晴れた夕方")}`, "Dry rails"],
+      ["rain", `Rainy night ${ja("雨の夜")}`, "Slippery rails: avoid P4, B4 and B5"],
+    ], rainy ? "rain" : "evening")}
+    <ol>
+      <li>Close the doors with <b>D</b> once everyone is aboard.</li>
+      <li>Press <b>↑</b> for power and <b>↓</b> to ease off, then brake.</li>
+      <li>Slow to 45 at a yellow signal and stop before a red one.</li>
+      <li>Stop just before the yellow <b>3</b> marker, with the distance near 0, and open the doors.</li>
+    </ol>
+    <p id="best"></p>
+    <div class="actions"><button class="primary" id="start" type="button">Start driving ${ja("出発進行")}</button>
+    <button id="quality" type="button">${qualityLabel()}</button></div>`);
+  const showBest = () => {
+    const best = load(bestKey());
+    setText("best", best ? `Your best for this service is ${Number(best)} out of 200.` : "You haven't driven this service yet.");
+  };
+  showBest();
+  panel.querySelectorAll<HTMLInputElement>("input").forEach((input) => input.addEventListener("change", () => {
+    if (input.name === "style") {
+      expert = input.value === "expert";
+      save("style", input.value);
+    } else {
+      rainy = input.value === "rain";
+      save("weather", input.value);
+      applyWeather();
+    }
+    showBest();
+  }));
+  bind("start", startGame);
+  bindQuality();
+}
+
+function showPause() {
+  showPanel(`<h1>Paused ${ja("一時停止")}</h1>
+    <div class="actions"><button class="primary" id="resume" type="button">Resume</button>
+    <button id="restart" type="button">Restart</button>
+    <button id="menu" type="button">Change service</button>
+    <button id="quality" type="button">${qualityLabel()}</button></div>`);
+  bind("resume", resume);
+  bind("restart", startGame);
+  bind("menu", leaveGame);
+  bindQuality();
+}
+
+function showResults() {
+  const score = sim.score;
+  const previous = Number(load(bestKey()) ?? 0);
+  if (score > previous) save(bestKey(), String(score));
+  const [title, titleJa] = score >= 180 ? ["Superb driving", "見事な運転"]
+    : score >= 140 ? ["A smooth service", "快適な運行"]
+      : score >= 80 ? ["Everyone got home", "無事に到着"] : ["Room for practice", "もう少し練習"];
+  const rows = sim.results.map((r) => r.missed
+    ? `<tr><td>${r.station}</td><td colspan="3">Passed without stopping</td><td>0</td></tr>`
+    : `<tr><td>${r.station}</td><td>${r.accuracy}/50</td><td>${r.punctuality}/30</td><td>${r.smoothness}/20</td><td>${r.total}</td></tr>`).join("");
+  const notes = sim.results.filter((r) => !r.missed)
+    .flatMap((r) => r.notes.map((note) => `<li>${r.station}: ${note}</li>`)).join("");
+  showPanel(`<h1>${title} ${ja(titleJa)}</h1>
+    <p>You scored ${score} out of 200.${score > previous ? " That's your best on this service." : ` Your best is ${previous}.`}</p>
+    <table><thead><tr><th>Station</th><th>Stop</th><th>On time</th><th>Smooth</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
+    ${notes ? `<h2>Where you lost points ${ja("減点の内訳")}</h2><ul>${notes}</ul>` : ""}
+    <div class="actions"><button class="primary" id="again" type="button">Drive again</button>
+    <button id="menu" type="button">Change service</button></div>`);
+  bind("again", startGame);
+  bind("menu", leaveGame);
+}
+
+function resetGame() {
+  sim = new Sim(onEvent, { expert, wet: rainy });
+  STATIONS.forEach((_, i) => world.setBoarding(i, 0));
+  cab.clearGlass();
+  messageUntil = 0;
+  oncomingPosition = 900;
+  nextAnnounced = approachAnnounced = 0;
+  $("caption").hidden = true;
+  announcer.stop();
+}
+
+function startGame() {
+  resetGame();
+  $("hud").hidden = false;
+  resume();
+  announceStation(announce.boarding(0));
+}
+
+function leaveGame() {
+  resetGame();
+  showMenu();
+}
+
+function resume() {
+  mode = "playing";
+  panel.hidden = true;
+  $("hud").inert = false;
+  slowFrames.reset();
+  audio.start();
+  announcer.resume();
+}
+
+function pause() {
+  if (mode !== "playing") return;
+  mode = "paused";
+  audio.suspend();
+  announcer.pause();
+  showPause();
+}
+
+// Controls
+const actions = {
+  power: () => changeNotch(sim.notch + 1),
+  brake: () => changeNotch(Math.max(sim.notch - 1, MIN_NOTCH + 1)),
+  neutral: () => changeNotch(0),
+  emergency: () => changeNotch(MIN_NOTCH),
+  doors: () => sim.toggleDoors(),
+  camera: () => { view = view === "cab" ? "outside" : "cab"; },
+  horn: () => audio.horn(),
+  pause,
+  mute: () => {
+    audio.setMuted(!audio.muted);
+    announcer.setMuted(audio.muted);
+    $("mute").setAttribute("aria-pressed", String(audio.muted));
+    $("mute").firstChild!.textContent = audio.muted ? "Unmute " : "Mute ";
+  },
+};
+
+function changeNotch(notch: number) {
+  const before = sim.notch;
+  sim.setNotch(notch);
+  if (sim.notch !== before) audio.click();
+}
+
+const keys: Record<string, keyof typeof actions> = {
+  ArrowUp: "power", KeyW: "power", ArrowDown: "brake", KeyS: "brake", KeyN: "neutral",
+  KeyX: "emergency", KeyD: "doors", KeyC: "camera", KeyH: "horn", KeyM: "mute",
+  KeyP: "pause", Escape: "pause",
+};
+
+addEventListener("keydown", (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const action = keys[event.code];
+  if (!action) return;
+  if (mode === "paused" && action === "pause" && !event.repeat) {
+    resume();
+    return;
+  }
+  if (mode !== "playing") return;
+  event.preventDefault();
+  if (event.repeat && action !== "power" && action !== "brake") return;
+  actions[action]();
+});
+
+for (const id of ["power", "brake", "doors", "emergency", "camera", "mute", "pause"] as const) {
+  bind(id, () => mode === "playing" && actions[id]());
+}
+document.addEventListener("visibilitychange", () => document.hidden && pause());
+
+// Rendering
+const eye = new THREE.Vector3();
+const lookAt = new THREE.Vector3();
+
+function updateCamera() {
+  const inCab = view === "cab" && mode !== "menu";
+  train.setLeadingCarVisible(!inCab);
+  cab.root.visible = inCab;
+  const front = sim.position;
+  if (inCab) {
+    const p = trackAt(front - 1);
+    cab.root.position.set(p.x, 0, p.z);
+    cab.root.rotation.y = -p.heading;
+    const sway = reducedMotion.matches ? 0 : Math.min(sim.velocity / 14, 1) * 0.008;
+    const seat = offsetAt(front - 1, -0.35 + Math.sin(front * 0.21) * sway);
+    const ahead = offsetAt(front + 29, -0.35);
+    eye.set(seat.x, 2.6 + Math.sin(front * 0.5) * sway, seat.z);
+    lookAt.set(ahead.x, 1.7, ahead.z);
+  } else {
+    const p = offsetAt(front - 82, 9.5);
+    const ahead = offsetAt(front + 5, 0);
+    eye.set(p.x, 12, p.z);
+    lookAt.set(ahead.x, 1, ahead.z);
+  }
+  camera.position.copy(eye);
+  camera.lookAt(lookAt);
+}
+
+/** Watches frame times and lowers the graphics if the device can't keep up. */
+const slowFrames = {
+  settling: 0,
+  count: 0,
+  total: 0,
+  reset() {
+    this.settling = 1.5;
+    this.count = this.total = 0;
+  },
+  add(seconds: number) {
+    // Very long gaps mean the page was in the background, not that it was slow
+    if (!autoQuality || quality === "low" || seconds > 3) return;
+    if (this.settling > 0) {
+      this.settling -= seconds;
+      return;
+    }
+    this.count++;
+    this.total += seconds;
+    if (this.total < 3 || this.count < 4) return;
+    const average = this.total / this.count;
+    this.reset();
+    if (average < 1 / 38) return;
+    quality = QUALITIES[QUALITIES.indexOf(quality) - 1];
+    atmosphere.setQuality(quality);
+    say(`Graphics set to ${quality} to keep the game smooth.`);
+  },
+};
+
+let previousTime = 0;
+let accumulator = 0;
+
+renderer.setAnimationLoop((time) => {
+  const elapsed = (time - previousTime) / 1000;
+  const dt = Math.min(elapsed, 0.1);
+  previousTime = time;
+
+  if (mode === "playing") {
+    slowFrames.add(elapsed);
+    accumulator += dt;
+    while (accumulator >= STEP && mode === "playing") {
+      sim.step(STEP);
+      accumulator -= STEP;
+    }
+    oncomingPosition -= 14 * dt;
+    if (oncomingPosition < -100) oncomingPosition = TRACK_LENGTH;
+    if (sim.doorsOpen) world.setBoarding(sim.current, sim.boardingTime / BOARDING_TIME);
+    updateHud();
+    updateAnnouncements(dt);
+    const crossingNear = CROSSINGS.some((c) => Math.abs(c - sim.position) < 90);
+    audio.update(sim.position, sim.velocity, sim.notch, crossingNear, rainy);
+    if (rainy) cab.updateRain(dt, sim.velocity);
+  }
+  if (mode === "playing" || mode === "menu") world.updateTraffic(dt);
+
+  train.update(sim.position);
+  train.setDoors(sim.doorsOpen);
+  leader.root.visible = !sim.leader.gone;
+  leader.update(sim.leader.position);
+  leader.setDoors(sim.leader.velocity === 0);
+  oncoming.update(oncomingPosition, OTHER_TRACK, -1);
+  cab.setNotch(sim.notch, dt);
+  world.setSignals((signal) => sim.aspect(signal));
+  world.setCrossingLights(sim.clock, sim.position);
+  updateCamera();
+  atmosphere.update(mode === "paused" ? sim.clock % 1000 : (time / 1000) % 1000, sim.position, sim.velocity);
+  atmosphere.render();
+});
+
+showMenu();
+
+if (import.meta.env.DEV) {
+  Object.assign(window, { game: { get sim() { return sim; }, renderer, scene: atmosphere.scene } });
+}
