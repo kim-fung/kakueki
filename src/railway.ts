@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Aspect } from "./sim.ts";
 import { CUTTING, PLATFORM_BACK, PLATFORM_FRONT, type Site } from "./site.ts";
 import { size } from "./layout.ts";
-import { departureBoard, grainTexture, speedSign, stationSign, stopMarker, vendingMachine, warningSign } from "./textures.ts";
+import { departureBoard, gradeSign, grainTexture, speedSign, stationSign, stopMarker, vendingMachine, warningSign } from "./textures.ts";
 import type { Span } from "./track.ts";
 import { block, carGeometry, cityMaterial, lightFog, merge, paint, tube } from "./models.ts";
 import { Crowd, catGeometry, stride } from "./people.ts";
@@ -100,12 +100,28 @@ export function buildTrack(site: Site) {
     for (let s = from; s < to - 2; s += 2) layout.add(fencePost, kit.lowProps, s, layout.place(s, x + 0.1, 0.15));
   }
 
+  buildGradePosts(site);
+
   // Speed limit signs
   for (const zone of data.limits.slice(1)) {
     const mesh = new THREE.Mesh(kit.plate, kit.bright(new THREE.MeshBasicMaterial({ map: speedSign(zone.kmh) }), 0.85, 0.6));
     mesh.applyMatrix4(layout.place(zone.from, -2.9, 2.2));
     layout.addMesh(mesh, zone.from);
     layout.add(kit.post, kit.props, zone.from, layout.place(zone.from + 0.06, -2.9, -0.4, 0, size(1, 2.4, 1)));
+  }
+}
+
+/** White posts whose arms point up or down where the slope changes, with its steepness on them. */
+function buildGradePosts({ layout, kit, data }: Site) {
+  const post = block(0.12, 1.5, 0.12, 0, 0.75, 0, 0xf2efe6);
+  const arm = new THREE.PlaneGeometry(0.95, 0.3);
+  for (const { from, to, permille } of data.grades ?? []) {
+    for (const [s, value] of [[from + 12, permille], [to - 12, 0]]) {
+      const mesh = new THREE.Mesh(arm, kit.bright(new THREE.MeshBasicMaterial({ map: gradeSign(value) }), 0.85, 0.6));
+      mesh.applyMatrix4(layout.place(s, -3.4, 0.75).multiply(new THREE.Matrix4().makeRotationZ(-Math.sign(value) * 0.3)));
+      layout.addMesh(mesh, s);
+      layout.add(post, kit.props, s, layout.place(s + 0.08, -2.95, -0.5));
+    }
   }
 }
 

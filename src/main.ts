@@ -159,8 +159,8 @@ function resize() {
 }
 
 function applyConditions() {
-  // The sun sets over the sea on the coast line
-  atmosphere.setService(sim.service.time, sim.service.weather, sim.service.route === "shiokaze");
+  // The sun sets over the sea on the lines that reach it
+  atmosphere.setService(sim.service.time, sim.service.weather, sim.service.route !== "hoshimi");
   cab.clearGlass();
 }
 
@@ -248,6 +248,8 @@ function currentAdvice(hint: number): [text: string, warn: boolean] {
   if (sim.slipping) return [`Wheels slipping. Ease back to ${sim.notch > 0 ? "P3" : `B${sim.strongestBrake}`}.`, true];
   if (sim.kmh > sim.limit + 3) return ["Too fast. Ease off.", true];
   if (sim.velocity === 0 && redAhead && signal.distance < 60) return ["Wait here for the signal to clear.", false];
+  if (sim.velocity < 0) return [`Rolling back. Brake to B${Math.max(sim.holdingBrake, 2)}, or add power.`, true];
+  if (hint > 0 && hint === sim.holdingBrake && sim.notch > -hint && !redAhead) return [`Downhill. Brake to B${hint} to hold your speed`, false];
   if (hint > 0 && sim.notch > -hint) return [redAhead ? `Red signal. Brake to B${hint}` : `Brake to B${hint}`, true];
   if (redAhead && sim.velocity > 0) return ["Red signal ahead. Be ready to stop.", true];
   if (sim.velocity === 0 && sim.notch <= 0) return ["Add power to set off.", false];
@@ -265,7 +267,11 @@ function updateHud() {
   setText("clock", formatClock(sim.clock));
   setText("due", last ? "–" : formatClock(sim.dueAt));
   setText("score", String(sim.score));
-  setText("speed", String(Math.round(sim.kmh)));
+  setText("speed", String(Math.round(Math.abs(sim.kmh))));
+  const permille = Math.round(sim.route.gradeAt(sim.position) * 1000);
+  $("grade").hidden = !sim.route.data.grades;
+  setText("grade", permille ? `${permille > 0 ? "Uphill" : "Downhill"} ${Math.abs(permille)}‰` : "Level track");
+  $("grade").className = permille > 0 ? "up" : permille < 0 ? "down" : "";
 
   const signal = sim.nextSignal;
   setText("signal", signal ? `${aspectNames[signal.aspect]}, ${Math.ceil(signal.distance / 10) * 10} m` : "–");
@@ -325,6 +331,10 @@ function onEvent(event: SimEvent) {
       say("You passed a red signal. The automatic brake is stopping the train.", true, 6);
       audio.chime([880, 880, 880]);
       break;
+    case "rolled-back":
+      say("The train was rolling back, so the automatic brake stopped it. Add power as you release the brake.", true, 7);
+      audio.chime([880, 880, 880]);
+      break;
     case "finished":
       if (relaxing) {
         departing = 7;
@@ -369,7 +379,7 @@ function bindQuality() {
 }
 
 /** The Shiokaze Line's scores start afresh, since it gained two stations. */
-const SCORED: Record<RouteId, string> = { hoshimi: "hoshimi", shiokaze: "shiokaze6" };
+const SCORED: Record<RouteId, string> = { hoshimi: "hoshimi", shiokaze: "shiokaze6", yukimi: "yukimi" };
 const bestKey = (service: Service, day?: string) => day ? `daily-${day}` : `best-${SCORED[service.route]}-${service.train}-${service.weather}-${service.expert ? "expert" : "relaxed"}-${service.short ? "short" : "full"}`;
 
 /** Applies one menu choice to the service being set up. */
@@ -472,8 +482,8 @@ function showMenu() {
   const day = dayKey(new Date());
   const best = load(bestKey(service, day));
   showPanel(`<h1>kakueki ${ja("各駅")}</h1>
-    <p>Drive the local trains of a fictional Japanese city, from neon streets to the sea.
-      ${ja("ネオンの街から、海辺の線路まで。架空の街の電車を運転しよう。")}</p>
+    <p>Drive the trains of a fictional Japanese city, from neon streets to snowy mountains.
+      ${ja("ネオンの街、海辺の線路、雪の山。架空の街の電車を運転しよう。")}</p>
     <h2>How would you like to travel? ${ja("旅のスタイル")}</h2>
     ${pictureButtons([
       { value: "drive", name: "Drive", japanese: "運転する", detail: "Take the controls and stop on the mark", picture: "mode-drive" },
@@ -586,8 +596,8 @@ const mapPicture = (svg: string) => `<div class="map" tabindex="0" role="group" 
 
 function showMap() {
   showPanel(`<h1>Metro map ${ja("路線図")}</h1>
-    <p>Two lines that cross at Mikazukibashi.
-      ${ja("二つの路線は、三日月橋駅でつながります。")}</p>
+    <p>Three lines that meet at Mikazukibashi, Todaimae and Tsukimidai.
+      ${ja("三つの路線は、三日月橋・灯台前・月見台でつながります。")}</p>
     ${mapPicture(metroMap())}
     <div class="actions">${Object.values(ROUTES).map(({ data }) =>
       `<button data-route="${data.id}" type="button">Choose ${data.name}</button>`).join("")}
@@ -773,7 +783,7 @@ async function keepAwake() {
   }
 }
 
-/** Runs relax mode: camera changes, then on to the other line at the end. */
+/** Runs relax mode: camera changes, then on to the next line at the end. */
 function updateRelax(dt: number) {
   if (!relaxing) return;
   director.update(dt, sim, rig);
@@ -783,7 +793,8 @@ function updateRelax(dt: number) {
   departing -= dt;
   if (departing < 1.2) $("fade").classList.add("on");
   if (departing > 0) return;
-  relaxing = { ...relaxing, route: relaxing.route === "hoshimi" ? "shiokaze" : "hoshimi" };
+  const lines = Object.keys(ROUTES) as RouteId[];
+  relaxing = { ...relaxing, route: lines[(lines.indexOf(relaxing.route) + 1) % lines.length] };
   resetGame();
   announceStation(announce.boarding(sim.current));
 }
@@ -925,8 +936,8 @@ function updateCamera(dt: number) {
   if (inside) {
     cab.update(sim, dt, atmosphere.conditions.night, selfDriving());
     const p = route.trackAt(front - 1);
-    cab.root.position.set(p.x, 0, p.z);
-    cab.root.rotation.y = -p.heading;
+    cab.root.position.set(p.x, route.heightAt(front - 1), p.z);
+    cab.root.rotation.set(Math.atan(route.gradeAt(front - 1)), -p.heading, 0, "YXZ");
   }
   rig.update(shown, sim, reducedMotion.matches ? 0 : Math.min(sim.velocity / 14, 1) * 0.008, dt);
 }
@@ -986,9 +997,9 @@ function frame(time: number) {
     updateHud();
     updateAnnouncements(dt);
     const tunnel = route.inTunnel(sim.position);
-    audio.update(sim.position, sim.velocity, sim.notch, {
+    audio.update(sim.position, Math.abs(sim.velocity), sim.notch, {
       crossing: route.data.crossings.some((c) => Math.abs(c - sim.position) < 90),
-      rain: weather === "rain", tunnel, bridge: route.onBridge(sim.position, -10), sea: sim.position > (route.data.coast ?? Infinity),
+      rain: weather === "rain", tunnel, bridge: route.onBridge(sim.position, -10), sea: sim.position > (route.data.coast ?? Infinity) || sim.position < (route.data.inland ?? 0),
     });
     if (weather === "rain" || weather === "snow") cab.updateGlass(dt, sim.velocity, weather === "snow", !tunnel);
   }

@@ -11,7 +11,7 @@ export const size = (x: number, y: number, z: number) => new THREE.Vector3(x, y,
 
 type Point = [s: number, lateral: number, y: number];
 
-/** Places objects along a route and hides the stretches that are too far away to see. */
+/** Places objects along a route, with heights measured from the rails, and hides the stretches that are too far away to see. */
 export class Layout {
   readonly root = new THREE.Group();
   readonly route: Route;
@@ -47,12 +47,12 @@ export class Layout {
   place(s: number, lateral: number, y: number, turn = 0, scale = ONE) {
     const p = this.route.offsetAt(s, lateral);
     const rotation = new THREE.Quaternion().setFromAxisAngle(UP, turn - p.heading);
-    return new THREE.Matrix4().compose(new THREE.Vector3(p.x, y, p.z), rotation, scale);
+    return new THREE.Matrix4().compose(new THREE.Vector3(p.x, y + this.route.heightAt(s), p.z), rotation, scale);
   }
 
   point([s, lateral, y]: Point) {
     const p = this.route.offsetAt(s, lateral);
-    return new THREE.Vector3(p.x, y, p.z);
+    return new THREE.Vector3(p.x, y + this.route.heightAt(s), p.z);
   }
 
   /** Transform that stretches a unit box between two points. */
@@ -100,9 +100,10 @@ export class Layout {
       for (let i = 0; i <= steps; i++) {
         const s = from + ((to - from) * i) / steps;
         const offset = shift?.(s) ?? 0;
+        const rise = this.route.heightAt(s);
         grid.row([a, b].map(([lateral, y], side) => {
           const p = this.route.offsetAt(s, lateral + offset);
-          return [p.x, y, p.z, (across + side * width) / metres, s / metres];
+          return [p.x, y + rise, p.z, (across + side * width) / metres, s / metres];
         }));
       }
       across += width;
@@ -119,9 +120,10 @@ export class Layout {
       grid.start();
       for (let i = 0; i <= steps; i++) {
         const s = start + ((end - start) * i) / steps;
+        const rise = this.route.heightAt(s);
         grid.row(laterals.map((lateral) => {
           const p = this.route.offsetAt(s, lateral + (shift?.(s) ?? 0));
-          return [p.x, height(s, lateral), p.z, lateral / metres, s / metres];
+          return [p.x, height(s, lateral) + rise, p.z, lateral / metres, s / metres];
         }));
       }
       this.addSurface(grid, material, start);
@@ -139,7 +141,7 @@ export class Layout {
         const s = start + ((end - start) * i) / steps;
         grid.row([left(s), right(s)].map((lateral) => {
           const p = this.route.offsetAt(s, lateral);
-          return [p.x, height(s), p.z, lateral / metres, s / metres];
+          return [p.x, height(s) + this.route.heightAt(s), p.z, lateral / metres, s / metres];
         }));
       }
       this.addSurface(grid, material, start);
@@ -155,7 +157,8 @@ export class Layout {
       const s = from + ((to - from) * i) / steps;
       const p = this.route.offsetAt(s, lateral);
       const y = top(s);
-      grid.row([[p.x, y, p.z, s / metres, 0], [p.x, bottom, p.z, s / metres, (y - bottom) / metres]]);
+      const rise = this.route.heightAt(s);
+      grid.row([[p.x, y + rise, p.z, s / metres, 0], [p.x, bottom + rise, p.z, s / metres, (y - bottom) / metres]]);
     }
     this.addSurface(grid, material, from);
   }

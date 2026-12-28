@@ -1,5 +1,13 @@
 # Changelog 更新履歴
 
+## 2.4.0
+
+- A third line: the single-track Yukimi Line climbs from the lighthouse past rice terraces, over a gorge beside a waterfall and through a tunnel to a snowy hot spring town, then drops through a bamboo grove to the city.
+- Hills change how you drive. The train rolls back if you release the brakes uphill, and gathers speed on the way down. The display shows the slope, and the hints and autopilot allow for it.
+- The Yukimi Line meets the Shiokaze Line at Todaimae and the Hoshimi Line at Tsukimidai, so the three lines form a loop on the metro map.
+- The Night train is now led by a lounge car with tall windows, in place of the windowless engine.
+- Relax mode travels along all three lines in turn.
+
 ## 2.3.1
 
 - Moved two level crossings that had an overhead line mast standing in the road.

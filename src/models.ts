@@ -10,7 +10,23 @@ const shared = {
   snow: { value: 0 },
   /** Start and end of each tunnel as x, z, x, z. */
   tunnels: { value: Array.from({ length: MAX_TUNNELS }, () => new THREE.Vector4()) },
+  /** Height of the rails at the start and end of each tunnel. */
+  tunnelLevels: { value: Array.from({ length: MAX_TUNNELS }, () => new THREE.Vector2()) },
+  /** Ground around the train as a sloping plane: rise per metre in x and z, then the height at the origin. */
+  groundPlane: { value: new THREE.Vector3() },
+  /** Heights between which lying snow begins and is complete. */
+  snowLine: { value: new THREE.Vector2(1e4, 2e4) },
 };
+
+/** Tells materials how high the ground is at a point, and which way it slopes. */
+export function setGroundPlane(x: number, z: number, height: number, slopeX: number, slopeZ: number) {
+  shared.groundPlane.value.set(slopeX, slopeZ, height - x * slopeX - z * slopeZ);
+}
+
+/** Leaves snow lying on everything above a height, whatever the weather. */
+export function setSnowLine(line?: [from: number, to: number]) {
+  shared.snowLine.value.set(...(line ?? [1e4, 2e4]));
+}
 
 export function setStreetLight(color: THREE.Color) {
   shared.streetLight.value.copy(color);
@@ -20,16 +36,17 @@ export function setSnow(amount: number) {
   shared.snow.value = amount;
 }
 
-export function setTunnels(tunnels: THREE.Vector4[]) {
-  shared.tunnels.value.forEach((v, i) => v.copy(tunnels[i] ?? new THREE.Vector4()));
+export function setTunnels(tunnels: { ends: THREE.Vector4; levels: THREE.Vector2 }[]) {
+  shared.tunnels.value.forEach((v, i) => v.copy(tunnels[i]?.ends ?? new THREE.Vector4()));
+  shared.tunnelLevels.value.forEach((v, i) => v.copy(tunnels[i]?.levels ?? new THREE.Vector2()));
 }
 
 /** Finds how deep a point is inside a tunnel, and how far along it is. */
 const tunnelCode = `
   uniform vec4 tunnels[${MAX_TUNNELS}];
+  uniform vec2 tunnelLevels[${MAX_TUNNELS}];
   vec2 tunnelAt(vec3 p) {
     vec2 found = vec2(0.0);
-    if (p.y > 7.6) return found;
     for (int i = 0; i < ${MAX_TUNNELS}; i++) {
       vec2 axis = tunnels[i].zw - tunnels[i].xy;
       float len = length(axis);
@@ -37,7 +54,8 @@ const tunnelCode = `
       axis /= len;
       vec2 q = p.xz - tunnels[i].xy;
       float along = dot(q, axis);
-      if (abs(q.x * axis.y - q.y * axis.x) < 6.8 && along > 0.0 && along < len) found = vec2(min(along, len - along), along);
+      float over = p.y - mix(tunnelLevels[i].x, tunnelLevels[i].y, along / len);
+      if (abs(q.x * axis.y - q.y * axis.x) < 6.8 && over < 7.6 && along > 0.0 && along < len) found = vec2(min(along, len - along), along);
     }
     return found;
   }`;
@@ -70,17 +88,21 @@ export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow
         uniform float streetAmount;
         uniform float snow;
         uniform float snowAmount;
+        uniform vec3 groundPlane;
+        uniform vec2 snowLine;
         ${tunnelCode}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec2 tunnel = tunnelAt(vPlace);
         float inside = smoothstep(0.0, 28.0, tunnel.x);
-        if (snow * snowAmount > 0.0) {
-          float drift = sin(vPlace.x * 1.7 + vPlace.z * 0.6) * sin(vPlace.z * 1.3 - vPlace.x * 0.4) * 0.18;
+        float lying = max(snow, smoothstep(snowLine.x, snowLine.y, vPlace.y));
+        if (lying * snowAmount > 0.0) {
+          float drift = sin(vPlace.x * 1.7 + vPlace.z * 0.6) * sin(vPlace.z * 1.3 - vPlace.x * 0.4) * 0.18 * (1.0 - smoothstep(60.0, 220.0, distance(cameraPosition, vPlace)));
           float cover = smoothstep(0.3, 0.75, vUp * (gl_FrontFacing ? 1.0 : -1.0) + drift);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.84, 0.9), cover * snow * snowAmount * (1.0 - smoothstep(0.0, 6.0, tunnel.x)));
+          // Settled snow in sunshine would dazzle at the brightness falling snow needs under cloud
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.84, 0.9) * mix(0.62, 1.0, snow), cover * lying * snowAmount * (1.0 - smoothstep(0.0, 6.0, tunnel.x)));
         }`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * streetLight * streetAmount * exp(-max(vPlace.y, 0.0) / 6.0) * (1.0 - inside);
+        totalEmissiveRadiance += diffuseColor.rgb * streetLight * streetAmount * exp(-max(vPlace.y - dot(vec3(vPlace.xz, 1.0), groundPlane), 0.0) / 6.0) * (1.0 - inside);
         float lamp = pow(0.5 + 0.5 * cos(tunnel.y * 0.314159), 3.0);
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.68, 0.36) * (0.05 + 0.42 * lamp) * inside;`)
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>

@@ -446,13 +446,13 @@ export class Atmosphere {
     const grid = 6;
     const x = Math.round(focus.x / grid) * grid;
     const z = Math.round(focus.z / grid) * grid;
-    light.target.position.set(x, 0, z);
+    light.target.position.set(x, Math.round(route.heightAt(trainPosition + 35) / grid) * grid, z);
     light.position.copy(lightDirection).multiplyScalar(200).add(light.target.position);
 
     const nose = route.trackAt(trainPosition + 0.5);
     const ahead = route.trackAt(trainPosition + 45);
-    headlight.position.set(nose.x, 1.7, nose.z);
-    headlight.target.position.set(ahead.x, -0.4, ahead.z);
+    headlight.position.set(nose.x, 1.7 + route.heightAt(trainPosition + 0.5), nose.z);
+    headlight.target.position.set(ahead.x, -0.4 + route.heightAt(trainPosition + 45), ahead.z);
 
     for (const { material } of [this.rain, this.snow]) {
       material.uniforms.time.value = time;

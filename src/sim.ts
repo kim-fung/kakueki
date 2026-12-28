@@ -6,6 +6,11 @@ export const MIN_NOTCH = -6;
 export const MAX_NOTCH = 4;
 export const BOARDING_TIME = 8;
 export const CAUTION_KMH = 45;
+const GRAVITY = 9.81;
+/** Hardest slowing down a driver should plan for, as a share of what the brakes can do. */
+const BRAKE_SHARE = 0.8;
+/** How far the train may roll back before the safety system stops it. */
+const MAX_ROLLBACK = 6;
 const OTHER_TRAIN_LENGTH = 60;
 /** Points lost, on top of smoothness, for passing a red signal. */
 const RED_PENALTY = 50;
@@ -45,6 +50,7 @@ export type SimEvent =
   | { type: "missed"; station: number }
   | { type: "refused"; reason: string }
   | { type: "red-passed" }
+  | { type: "rolled-back" }
   | { type: "incident"; incident: Incident }
   | { type: "finished" };
 
@@ -164,21 +170,27 @@ class Opposing {
   }
 }
 
+/** Highest brake notch that keeps its grip in these conditions. */
+const strongestBrake = (train: TrainSpec, slippery: boolean) => (slippery ? Math.min(5, Math.floor(SLIPPERY_GRIP / train.brakeStep)) : 5);
+
 /** Time a steady driver needs between two stations, used to write the timetable. */
 export function runningTime(route: Route, train: TrainSpec, from: number, to: number, slippery: boolean): number {
   const { limits } = route.data;
-  const brake = Math.min(train.brakeStep * 2.6, slippery ? 0.5 : 0.58);
+  const strongest = strongestBrake(train, slippery) * train.brakeStep * BRAKE_SHARE;
   const accel = train.accel * (slippery ? 0.75 : 1);
   const dt = 0.1;
   let s = from;
   let v = 0;
   let time = train.accel / train.response / 2 + 1;
   while (to - s > 0.5) {
+    const slope = GRAVITY * route.gradeAt(s - train.length / 2);
+    // Going downhill, part of the brakes' strength only holds the speed
+    const brake = Math.max(Math.min(train.brakeStep * 2.6, slippery ? 0.5 : 0.58, strongest + Math.min(slope, 0)), 0.12);
     let allowed = Math.min((route.limitAt(s) - 3) / 3.6, Math.sqrt(2 * brake * (to - s)));
     for (const zone of limits) {
       if (zone.from > s) allowed = Math.min(allowed, Math.sqrt(((zone.kmh - 3) / 3.6) ** 2 + 2 * brake * (zone.from - s)));
     }
-    v = Math.max(Math.min(v + accel * Math.min(1, train.baseSpeed / Math.max(v, 1)) * dt, allowed), 0.4);
+    v = Math.max(Math.min(v + (accel * Math.min(1, train.baseSpeed / Math.max(v, 1)) - slope) * dt, allowed), 0.4);
     s += v * dt;
     time += dt;
   }
@@ -230,6 +242,7 @@ export class Sim {
   private usedEmergency = false;
   private passedRed = false;
   private stopJolt = 0;
+  private rolledBack = 0;
   private announced = new Set<Incident>();
   private listener: (event: SimEvent) => void;
 
@@ -284,7 +297,51 @@ export class Sim {
 
   /** Highest brake notch that keeps its grip in these conditions. */
   get strongestBrake(): number {
-    return this.slippery ? Math.min(5, Math.floor(SLIPPERY_GRIP / this.train.brakeStep)) : 5;
+    return strongestBrake(this.train, this.slippery);
+  }
+
+  /** Pull of the slope under the train in m/s². Positive holds it back, negative pushes it on. */
+  get slope(): number {
+    if (!this.route.data.grades) return 0;
+    const { position, train } = this;
+    return (GRAVITY * (this.route.heightAt(position) - this.route.heightAt(position - train.length))) / train.length;
+  }
+
+  /** The same pull averaged over the stretch where the train will be braking. */
+  private get slopeAhead(): number {
+    if (!this.route.data.grades) return 0;
+    const middle = this.position - this.train.length / 2;
+    const reach = clamp(this.distanceToStop, 10, 150);
+    return (GRAVITY * (this.route.heightAt(middle + reach) - this.route.heightAt(middle))) / reach;
+  }
+
+  /** Slowing down, in m/s², that can still be planned for once the brakes have dealt with the slope. */
+  private comfortable(notches: number): number {
+    const { brakeStep } = this.train;
+    return Math.min(brakeStep * notches, this.strongestBrake * brakeStep * BRAKE_SHARE + Math.min(this.slopeAhead, 0));
+  }
+
+  /** Brake notch that slows the train at a rate, allowing for the slope. */
+  private notchFor(rate: number): number {
+    return Math.round((rate - this.slopeAhead) / this.train.brakeStep);
+  }
+
+  /** Brake notch that keeps the speed steady, which is only needed going downhill. */
+  get holdingBrake(): number {
+    return this.slope < -0.1 ? Math.min(Math.round(-this.slope / this.train.brakeStep), this.strongestBrake) : 0;
+  }
+
+  /** Power notch that keeps the speed steady going uphill. */
+  get holdingPower(): number {
+    const { accel, baseSpeed } = this.train;
+    const pull = accel * Math.min(1, baseSpeed / Math.max(this.velocity, 0.1));
+    return this.slope > 0.1 ? Math.min(Math.round((this.slope / pull) * MAX_NOTCH), MAX_NOTCH) : 0;
+  }
+
+  /** Brake notch for the next stop, signal or limit, or 0 if it is too early to start with `notches` in hand. */
+  brakeFor(notches: number): number {
+    const needed = this.brakeNeeded();
+    return needed < this.comfortable(notches) ? 0 : clamp(this.notchFor(needed), 1, this.strongestBrake);
   }
 
   get boardingDuration(): number {
@@ -415,10 +472,8 @@ export class Sim {
 
   /** Brake notch to show as a hint, or 0 if none is needed yet. */
   suggestedBrake(): number {
-    const needed = this.brakeNeeded();
-    const comfortable = this.train.brakeStep * (this.slippery ? 1.65 : 1.9);
-    if (needed < comfortable) return 0;
-    return clamp(Math.round(needed / this.train.brakeStep), 1, this.strongestBrake);
+    const stopping = this.brakeFor(this.slippery ? 1.65 : 1.9);
+    return stopping || (this.kmh > this.limit - 2 ? this.holdingBrake : 0);
   }
 
   step(dt: number): void {
@@ -530,9 +585,14 @@ export class Sim {
     const rate = this.notch === MIN_NOTCH || this.tripped ? 3 : this.train.response;
     this.acceleration += clamp(command - this.acceleration, -rate * dt, rate * dt);
 
+    const { slope } = this;
+    if (v <= 0 && slope) {
+      this.holdOnSlope(slope, dt);
+      if (this.velocity <= 0) return;
+    }
     const drag = v > 0 ? 0.012 + 0.00015 * v * v : 0;
-    const next = v + (this.acceleration - drag) * dt;
-    if (next <= 0) {
+    const next = v + (this.acceleration - drag - slope) * dt;
+    if (next <= 0 && v >= 0) {
       if (v > 0) this.stopJolt = -this.acceleration;
       this.velocity = 0;
       this.acceleration = Math.max(this.acceleration, 0);
@@ -548,6 +608,31 @@ export class Sim {
       this.velocity = 0;
       this.tripped = false;
     }
+  }
+
+  /** Keeps a stopped train still if the brakes or motors are strong enough, or lets it roll back. */
+  private holdOnSlope(slope: number, dt: number): void {
+    const pull = Math.max(this.acceleration, 0) - slope;
+    const hold = Math.max(-this.command(), 0) + 0.02;
+    const rolling = this.velocity < 0;
+    if (!rolling && Math.abs(pull) <= hold) {
+      this.acceleration = Math.max(this.acceleration, 0);
+      return;
+    }
+    if (rolling) {
+      this.velocity = Math.min(this.velocity + (pull + hold) * dt, 0);
+      // Power can carry it straight on up the hill
+      if (this.velocity === 0 && pull > hold) this.velocity = pull * dt;
+    } else this.velocity = pull * dt;
+    if (this.velocity === 0) this.tripped = false;
+    if (this.velocity >= 0) return;
+    this.position += this.velocity * dt;
+    this.rolledBack -= this.velocity * dt;
+    if (this.rolledBack < MAX_ROLLBACK) return;
+    this.rolledBack = 0;
+    this.tripped = this.usedEmergency = true;
+    this.notch = MIN_NOTCH;
+    this.listener({ type: "rolled-back" });
   }
 
   /** The furthest the train can go without meeting another one. */
@@ -627,6 +712,7 @@ export class Sim {
     this.usedEmergency = false;
     this.passedRed = false;
     this.stopJolt = 0;
+    this.rolledBack = 0;
   }
 
   private finish(): void {

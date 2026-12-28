@@ -1,7 +1,7 @@
 # kakueki 各駅
 
-**Drive the local trains of a fictional Japanese city, from neon streets to the sea.**<br>
-**ネオンの街から、海辺の線路まで。架空の街の電車を運転しよう。**
+**Drive the trains of a fictional Japanese city, through neon streets, along the sea and over snowy mountains.**<br>
+**ネオンの街、海辺の線路、雪の山。架空の街の電車を運転しよう。**
 
 ### [▶ Play in your browser ブラウザで遊ぶ](https://kim-fung.github.io/kakueki/)
 
@@ -19,6 +19,10 @@ kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュ�
 |---|---|
 | ![The Shiokaze Line running beside the sea at sunset](public/coast.jpg) | ![The night train passing through the city](public/night-train.jpg) |
 
+| Over the gorge 渓谷の鉄橋 | Hot spring town 雪の温泉街 |
+|---|---|
+| ![A train crossing a red arch bridge over a deep gorge, beside a waterfall](public/gorge.jpg) | ![A train leaving a snowy hot spring town at sunset, with lit wooden inns along a stream](public/hot-spring.jpg) |
+
 | Changing lines のりかえ | In the cab 運転台 |
 |---|---|
 | ![Trains of both lines side by side at Mikazukibashi](public/interchange.jpg) | ![Inside the driver's cab, with the driver at the controls and the sea outside](public/cab.jpg) |
@@ -27,7 +31,7 @@ kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュ�
 
 ## Metro map 路線図
 
-![Map of the Hoshimi Line and the Shiokaze Line, which cross at Mikazukibashi](public/metro-map.svg)
+![Map of the Hoshimi, Shiokaze and Yukimi lines, which meet at Mikazukibashi, Todaimae and Tsukimidai](public/metro-map.svg)
 
 ## Where the name comes from 名前の由来
 
@@ -64,6 +68,14 @@ The names on the second line belong to the wind and the sea. It shares Mikazukib
 - **Isonoki** 磯ノ木: "tree on the rocky shore"
 - **Todaimae** 灯台前: "in front of the lighthouse"
 
+The third line climbs into the snow. It starts at Todaimae and ends at Tsukimidai, where it meets the first line:
+
+- **Yukimi Line** 雪見線: "snow viewing"
+- **Kasumidani** 霞谷: "misty valley"
+- **Takinoue** 滝ノ上: "above the waterfall"
+- **Yukimi-Onsen** 雪見温泉: "snow-viewing hot spring"
+- **Sasamori** 笹森: "bamboo grass woods"
+
 ### The games behind it ゲームの原点
 
 Train driving is a game genre of its own in Japan. Its best-known series, *Densha de GO!* (電車でGO!), began in Taito's arcades in 1996 and made a challenge out of keeping to the timetable and stopping on the mark. kakueki is a small, independent tribute to that idea.
@@ -74,14 +86,15 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 
 ## Features 特徴
 
-- **Two lines 路線:** the Hoshimi Line (星見線) crosses the city, with eight stations, two river bridges, a tunnel and a quiet suburb. The Shiokaze Line (潮風線) starts in the city and comes out of a tunnel beside the sea, where its single track passes a fishing harbour, a shrine gate in the water and two more tunnels on the way to a lighthouse.
-- **An interchange 乗換駅:** the lines meet at Mikazukibashi (三日月橋), where you can see the other line's trains across the platform.
+- **Three lines 路線:** the Hoshimi Line (星見線) crosses the city, with eight stations, two river bridges, a tunnel and a quiet suburb. The Shiokaze Line (潮風線) starts in the city and comes out of a tunnel beside the sea, where its single track passes a fishing harbour, a shrine gate in the water and two more tunnels on the way to a lighthouse. The Yukimi Line (雪見線) climbs from the lighthouse past rice terraces and over a gorge to a snowy hot spring town, then drops through a bamboo grove back to the city.
+- **Hills 坂道:** the Yukimi Line rises and falls by about 85 metres. Hold the brake before you set off uphill or the train rolls back, and brake early on the way down. The display shows how steep the track is.
+- **Interchanges 乗換駅:** the lines meet at Mikazukibashi (三日月橋), Todaimae (灯台前) and Tsukimidai (月見台), where you can see the other line's trains beside yours.
 - **A working cab 運転台:** drag to look around, and scroll to lean in to the instruments. The speedometer, ATS panel, brake pressures and train information screen all follow what the train is doing. Older trains have dials and a paper timetable instead.
-- **Metro map 路線図:** see both lines on the start screen, and pause to find your train on the map. A strip along the top shows your progress while you drive.
+- **Metro map 路線図:** see all three lines on the start screen, and pause to find your train on the map. A strip along the top shows your progress while you drive.
 - **Autopilot 自動運転:** stay in the cab, with every display on, while the train drives itself.
-- **Relax mode 車窓の旅:** the train drives itself while the camera moves between views and quiet music plays. At the last stop it carries on along the other line.
-- **Working signals 信号:** on the Hoshimi Line a train runs ahead of you. On the Shiokaze Line's single track, longer trips pass one coming the other way at Isonoki. Slow to 45 km/h after a yellow signal and stop before a red one, or lose 50 points.
-- **Four trains 車両:** the all-stops local (各駅停車), the express (急行) that skips stations, a vintage two-car set (旧型電車) with slow brakes, and a heavy night train (寝台特急) pulled by an engine. Each drives and sounds different.
+- **Relax mode 車窓の旅:** the train drives itself while the camera moves between views and quiet music plays. At the last stop it carries on along the next line.
+- **Working signals 信号:** on the Hoshimi Line a train runs ahead of you. On the single track of the Shiokaze and Yukimi lines, longer trips pass one coming the other way. Slow to 45 km/h after a yellow signal and stop before a red one, or lose 50 points.
+- **Four trains 車両:** the all-stops local (各駅停車), the express (急行) that skips stations, a vintage two-car set (旧型電車) with slow brakes, and a heavy night train (寝台特急) led by a lounge car with tall windows. Each drives and sounds different.
 - **Driving styles 運転モード:** Guided (ガイド付き) shows how hard to brake. Expert (本格) hides the hints and tightens the timetable and stopping distance.
 - **Time and weather 時間と天気:** start at sunrise (朝焼け), in daylight (昼), at sunset (夕暮れ) or at night (夜), in clear weather, rain, snow or fog. The sky changes as you drive, so a sunset journey ends under the stars.
 - **A city that is busy 街のにぎわい:** passengers get on and off, people cross town under umbrellas, and Hotarugaoka holds a summer festival (夏祭り) with lanterns, food stalls and fireworks on clear evenings.
@@ -117,6 +130,8 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 
 There are on-screen buttons for touch.
 
+On a hill, brakes hold the train still and power has to be on before it can climb. If it rolls back too far, the automatic brake stops it.
+
 In rain and snow, strong power or braking makes the wheels slip. The last page before you set off lists the notches to avoid with the train you picked.
 
 **Graphics:** the game starts on High and lowers itself if it runs slowly. You can also choose a setting on the start or pause screen.
@@ -138,11 +153,11 @@ npm run dev
 
 Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite.
 
-- `src/track.ts`: route, stations, curves, signals and speed limits
+- `src/track.ts`: routes, stations, curves, hills, signals and speed limits
 - `src/sim.ts`: train handling, doors, timetable and scoring
 - `src/service.ts` and `src/fleet.ts`: what can be driven, and how other trains behave
 - `src/autopilot.ts`: drives the train by itself, for autopilot, relax mode and the tests
-- `src/world.ts`: puts a line together from `railway.ts` (track, signals, stations), `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `interchange.ts` (the other line's platforms and trains), `coast.ts` (the sea and shore) and `life.ts` (people, the festival)
+- `src/world.ts`: puts a line together from `railway.ts` (track, signals, stations), `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `interchange.ts` (the other line's platforms and trains), `coast.ts` (the sea and shore), `mountain.ts` (the valley, gorge and hot spring town) and `life.ts` (people, the festival)
 - `src/site.ts`, `src/layout.ts` and `src/kit.ts`: placing objects beside the track, and shared materials
 - `src/models.ts` and `src/textures.ts`: shapes and surfaces
 - `src/atmosphere.ts`: sky, sunlight, weather and graphics quality

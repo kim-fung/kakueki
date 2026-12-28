@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type { Conditions } from "./kit.ts";
-import { setSnow, setStreetLight, setTunnels } from "./models.ts";
+import { setGroundPlane, setSnow, setSnowLine, setStreetLight, setTunnels } from "./models.ts";
 import { buildCoast } from "./coast.ts";
+import { buildMountains } from "./mountain.ts";
 import { buildInterchange } from "./interchange.ts";
 import { buildFestival, buildFireworks, buildPavements } from "./life.ts";
 import { buildCrossings, buildSignals, buildStations, buildTrack, buildWorks, type Passengers } from "./railway.ts";
@@ -37,7 +38,8 @@ export function createWorld(id: RouteId): World {
   const route = ROUTES[id];
   const site = new Site(route, 20);
   buildTrack(site);
-  if (route.data.coast !== undefined) buildCoast(site);
+  if (route.data.grades) buildMountains(site);
+  else if (route.data.coast !== undefined) buildCoast(site);
   else {
     buildGround(site);
     buildRivers(site);
@@ -59,7 +61,7 @@ export function createWorld(id: RouteId): World {
   const centre = route.data.otherTrack / 2;
   const tunnels = route.data.tunnels.map((z) => {
     const [a, b] = [route.offsetAt(z.from, centre), route.offsetAt(z.to, centre)];
-    return new THREE.Vector4(a.x, a.z, b.x, b.z);
+    return { ends: new THREE.Vector4(a.x, a.z, b.x, b.z), levels: new THREE.Vector2(route.heightAt(z.from), route.heightAt(z.to)) };
   });
 
   return {
@@ -69,9 +71,15 @@ export function createWorld(id: RouteId): World {
     setWorks,
     setCrossingLights,
     setSignals,
-    activate: () => setTunnels(tunnels),
+    activate() {
+      setTunnels(tunnels);
+      setSnowLine(route.data.snowLine);
+    },
     update(dt, time, trainPosition, reach) {
       site.layout.show(trainPosition, reach);
+      const { x, z, heading } = route.trackAt(trainPosition + 40);
+      const slope = route.gradeAt(trainPosition + 40);
+      setGroundPlane(x, z, route.heightAt(trainPosition + 40), Math.sin(heading) * slope, -Math.cos(heading) * slope);
       site.kit.updateWater(time);
       updateTraffic(dt, trainPosition);
       updatePavements(dt, trainPosition);

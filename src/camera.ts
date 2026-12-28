@@ -125,14 +125,15 @@ export class CameraRig {
     const { camera, frame } = this;
     const set = (point: THREE.Vector3, s: number, lateral: number, y: number) => {
       const p = route.offsetAt(s, lateral);
-      point.set(p.x, y, p.z);
+      point.set(p.x, y + route.heightAt(s), p.z);
     };
     frame.visible = view.startsWith("window");
     const underground = closeness(front - length / 2, route.data.tunnels) > 0.4;
     if (view === "platform" && !this.platformStop(sim)) view = "trackside";
     if (view === "orbit" && underground) view = "front";
     // Bring outside cameras in close wherever a tunnel or truss is in the way
-    const near = (s: number) => closeness(s, [...route.data.tunnels, ...route.data.bridges]);
+    const { tunnels, bridges, grove } = route.data;
+    const near = (s: number) => closeness(s, [...tunnels, ...bridges, ...(grove ? [grove] : [])]);
 
     if (view === "cab") {
       set(eye, front - 1, -0.35 + Math.sin(front * 0.21) * sway, 2.6 + Math.sin(front * 0.5) * sway);

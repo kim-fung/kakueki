@@ -514,13 +514,24 @@ export function warningSign(top: string, bottom: string) {
 export const stopMarker = () => plate("3", "#ffd23e", "#20232a", 100);
 export const speedSign = (kmh: number) => plate(String(kmh), "#fafafa", "#16181d", 82);
 
+/** Arm of a gradient post. Level track is marked L. */
+export const gradeSign = (permille: number) => canvasTexture(192, 64, (ctx) => {
+  ctx.fillStyle = "#f7f5ee";
+  ctx.fillRect(0, 0, 192, 64);
+  ctx.fillStyle = "#16181d";
+  ctx.font = `bold 50px ${JP_FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(permille ? String(Math.abs(permille)) : "L", 96, 35);
+});
+
 /** How a train is painted. Heights are in texture pixels from the roof down, out of 256. */
 export interface Livery {
   body: string;
   stripes: [y: number, height: number, color: string][];
   /** Door centres in metres from the front of a 20 m car. */
   doors: number[];
-  windows: "wide" | "band" | "small" | "berths" | "engine";
+  windows: "wide" | "band" | "small" | "berths" | "lounge";
   label: string;
   mask: string;
   front?: string;
@@ -604,21 +615,48 @@ export function carSide(livery: Livery, doorsOpen: boolean, glow = false) {
       }
     };
 
-    if (livery.windows === "engine") {
-      pane(60, 90, 40, 74, false);
-      pane(1898, 90, 40, 74, false);
-      if (!glow) {
-        for (let i = 0; i < 6; i++) {
-          const x = 300 + i * 250;
-          ctx.fillStyle = "#16305a";
-          ctx.fillRect(x, 44, 200, 90);
-          ctx.fillStyle = "#3d62a0";
-          for (let y = 50; y < 130; y += 9) ctx.fillRect(x + 6, y, 188, 3);
+    if (livery.windows === "lounge") {
+      for (const x of [56, 1888]) pane(x, 104, 40, 84, false);
+      const [count, width, gap] = [5, 306, 14];
+      for (let i = 0; i < count; i++) {
+        const x = 1024 - (count * (width + gap) - gap) / 2 + i * (width + gap);
+        pane(x, width, 30, 142);
+        // Sofas along the bottom of the glass, with a lamp on every other table
+        ctx.fillStyle = glow ? "#5a2a1c" : "#4d2a26";
+        ctx.beginPath();
+        ctx.roundRect(x + 16, 134, width - 32, 38, 12);
+        ctx.fill();
+        const lamp = x + width / 2;
+        const g = ctx.createRadialGradient(lamp, 106, 2, lamp, 106, 60);
+        g.addColorStop(0, glow ? "rgba(255,226,160,1)" : "rgba(255,214,140,0.75)");
+        g.addColorStop(1, "rgba(255,200,120,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(lamp - 60, 46, 120, 120);
+        ctx.fillStyle = glow ? "#fff2cc" : "#f6dfa8";
+        ctx.beginPath();
+        ctx.moveTo(lamp - 9, 96);
+        ctx.lineTo(lamp + 9, 96);
+        ctx.lineTo(lamp + 17, 118);
+        ctx.lineTo(lamp - 17, 118);
+        ctx.fill();
+        ctx.fillRect(lamp - 2, 118, 4, 18);
+        // Curtains tied back at each side
+        ctx.fillStyle = glow ? "#8a5a20" : "#b98a3c";
+        for (const side of [-1, 1]) {
+          const edge = side < 0 ? x + 4 : x + width - 4;
+          ctx.beginPath();
+          ctx.moveTo(edge, 34);
+          ctx.quadraticCurveTo(edge - side * 40, 70, edge - side * 12, 128);
+          ctx.lineTo(edge, 168);
+          ctx.fill();
         }
-        ctx.fillStyle = "#d9b45a";
-        ctx.font = `bold 40px ${JP_FONT}`;
+      }
+      if (!glow) {
+        ctx.fillStyle = "#e0b659";
+        ctx.fillRect(0, 184, 2048, 5);
+        ctx.font = `bold 34px ${JP_FONT}`;
         ctx.textAlign = "center";
-        ctx.fillText("EF 77", 1024, 182);
+        ctx.fillText("★ すばる 展望ラウンジ ★", 1024, 224);
       }
       return;
     }
@@ -667,9 +705,9 @@ export function carFront(livery: Livery, glow = false) {
       ctx.fillStyle = g;
       ctx.fillRect(x, y, w, h);
     };
-    const engine = livery.windows === "engine";
+    const lounge = livery.windows === "lounge";
     if (!glow) {
-      if (livery.vintage || engine) {
+      if (livery.vintage || lounge) {
         ctx.fillStyle = livery.vintage ? "#5d2a22" : livery.body;
         if (livery.vintage) ctx.fillRect(0, 300, 512, 212);
         else {
@@ -704,12 +742,12 @@ export function carFront(livery: Livery, glow = false) {
       ctx.strokeStyle = "#0d1013";
       ctx.lineWidth = 6;
       ctx.beginPath();
-      ctx.moveTo(180, livery.vintage || engine ? 250 : 296);
+      ctx.moveTo(180, livery.vintage || lounge ? 250 : 296);
       ctx.lineTo(90, 170);
       ctx.stroke();
     }
     ctx.textAlign = "center";
-    if (engine) {
+    if (lounge) {
       // Round headboard carried on named night trains
       ctx.fillStyle = glow ? "#4a4433" : "#1c2f66";
       ctx.beginPath();

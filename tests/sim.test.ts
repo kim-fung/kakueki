@@ -23,6 +23,19 @@ function depart(sim: Sim) {
   assert.equal(sim.doorsOpen, false);
 }
 
+/** Puts a train with its doors shut somewhere along the Yukimi Line. */
+function onHill(position: number, train: TrainId = "local") {
+  const events: string[] = [];
+  const sim = new Sim((e) => events.push(e.type), { route: "yukimi", train });
+  sim.doorsOpen = false;
+  sim.position = position;
+  // Out of the way, so it doesn't hold the single track ahead
+  sim.opposing!.position = -500;
+  const next = sim.stops.findIndex((i) => sim.route.data.stations[i].stop > position);
+  Object.assign(sim, { next, current: sim.stops[next - 1] });
+  return { sim, events };
+}
+
 /** Lets the autopilot run a whole service and returns everything that happened. */
 function complete(service: Partial<Service>, seed: number, surprises = true) {
   const events: SimEvent[] = [];
@@ -136,9 +149,10 @@ test("passing a red signal stops the train, costs points and never causes a coll
 });
 
 test("on the single line, trains only ever pass each other inside the loop", () => {
-  const { loop } = ROUTES.shiokaze.data;
-  for (let seed = 1; seed <= 12; seed++) {
-    const sim = new Sim(undefined, { route: "shiokaze", short: false }, createPlan(new Sim(undefined, { route: "shiokaze" }).service, seed));
+  for (let seed = 1; seed <= 24; seed++) {
+    const route = seed % 2 ? "shiokaze" : "yukimi";
+    const { loop } = ROUTES[route].data;
+    const sim = new Sim(undefined, { route, short: false }, createPlan(new Sim(undefined, { route }).service, seed));
     const pilot = new Autopilot();
     let met = false;
     while (!sim.finished) {
@@ -175,6 +189,47 @@ test("full power slips on wet rails and pulls away more slowly", () => {
     return sim.velocity;
   });
   assert.ok(speeds[0] > speeds[1]);
+});
+
+test("trains need their brakes to stay still on a hill", () => {
+  for (const train of trains) {
+    const { sim } = onHill(900, train);
+    sim.setNotch(-3);
+    run(sim, 10);
+    assert.equal(sim.velocity, 0, `${train} slipped away with its brakes on`);
+    assert.equal(sim.position, 900);
+    sim.setNotch(0);
+    run(sim, 3);
+    assert.ok(sim.velocity < 0 && sim.position < 900, `${train} didn't roll back`);
+    sim.setNotch(4);
+    run(sim, 30);
+    assert.ok(sim.velocity > 3 && sim.position > 900, `${train} couldn't climb`);
+  }
+});
+
+test("a train rolling backwards is stopped automatically", () => {
+  const { sim, events } = onHill(900);
+  sim.setNotch(0);
+  run(sim, 30);
+  assert.deepEqual(events, ["rolled-back"]);
+  assert.equal(sim.velocity, 0);
+  assert.equal(sim.notch, MIN_NOTCH);
+  assert.ok(900 - sim.position < 12, String(sim.position));
+});
+
+test("coasting downhill gathers speed, and the hint says how to hold it", () => {
+  const { sim } = onHill(5060);
+  sim.velocity = 10;
+  sim.setNotch(0);
+  run(sim, 5);
+  assert.ok(sim.velocity > 11);
+  const hold = sim.holdingBrake;
+  assert.ok(hold > 0);
+  sim.setNotch(-hold);
+  run(sim, 2);
+  const before = sim.velocity;
+  run(sim, 5);
+  assert.ok(Math.abs(sim.velocity - before) < 0.8, `${before} to ${sim.velocity}`);
 });
 
 test("each train stops in a noticeably different distance", () => {
@@ -239,6 +294,7 @@ test("routes are laid out sensibly", () => {
     };
     for (const st of stations) {
       straight(st.stop - 72, st.stop + 14, st.name);
+      for (let s = st.stop - 80; s <= st.stop + 14; s++) assert.equal(route.gradeAt(s), 0, `${st.name} is on a slope`);
       if (st !== stations[0]) assert.ok(signals.some((s) => s > st.stop + 14 && s < st.stop + 60), `${st.name} has no departure signal`);
       assert.ok(!route.inTunnel(st.stop, 90) && !route.onBridge(st.stop, 30), st.name);
     }
@@ -258,6 +314,7 @@ test("the map marker moves steadily from one end of each line to the other", () 
     const { stations } = ROUTES[id].data;
     const [first, last] = [stations[0].stop, stations[stations.length - 1].stop];
     const direction = Math.sign(mapPoint(id, last)[0] - mapPoint(id, first)[0]);
+    assert.ok(direction);
     let [x, y] = mapPoint(id, 0);
     for (let s = 0; s <= ROUTES[id].data.length; s += 10) {
       const [nx, ny] = mapPoint(id, s);

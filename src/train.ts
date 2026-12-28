@@ -7,13 +7,14 @@ import { block, cityMaterial, merge, paint, tube } from "./models.ts";
 interface CarPlan {
   length: number;
   /** Which side texture to use, or the plain body colour. */
-  side: "coach" | "engine";
+  side: "coach" | "lounge";
   pantographs?: number[];
 }
 
 interface Look {
   livery: Livery;
-  engine?: Livery;
+  /** The lounge car that leads the night train, with the driver's cab at its front. */
+  lounge?: Livery;
   cars: CarPlan[];
   /** Body colour used for noses, roofs and other shaped parts. */
   roof: number;
@@ -41,8 +42,8 @@ const LOOKS: Record<TrainId, Look> = {
   },
   sleeper: {
     livery: { body: "#1f3b70", stripes: [[20, 6, "#e9e4d2"], [150, 6, "#e9e4d2"], [236, 6, "#e9e4d2"]], doors: [2, 18], windows: "berths", label: "寝台特急", mask: "#141a22" },
-    engine: { body: "#23477f", stripes: [[196, 34, "#e9dfc0"]], doors: [], windows: "engine", label: "すばる", mask: "#141a22", front: "#e9dfc0" },
-    cars: [{ length: 17, side: "engine", pantographs: [-5.6, 5.6] }, { length: 20, side: "coach" }, { length: 20, side: "coach" }, { length: 20, side: "coach" }],
+    lounge: { body: "#1f3b70", stripes: [[8, 6, "#e9e4d2"], [236, 6, "#e9e4d2"]], doors: [], windows: "lounge", label: "すばる", mask: "#141a22", front: "#e9dfc0" },
+    cars: [{ length: 17, side: "lounge", pantographs: [6.4] }, { length: 20, side: "coach" }, { length: 20, side: "coach" }, { length: 20, side: "coach" }],
     roof: 0x5c656d, metal: 0.12, headlamps: [[-0.42, 3.42, 0.14], [0.42, 3.42, 0.14]],
   },
 };
@@ -70,6 +71,12 @@ function roofGeometry(half: number) {
   g.setIndex(indices);
   g.computeVertexNormals();
   return g;
+}
+
+/** Glass panels that carry the lounge windows up over the edge of the roof. */
+function skylights() {
+  return merge([-1, 1].flatMap((side) => Array.from({ length: 5 }, (_, i) =>
+    block(0.05, 0.42, 2.4, 0, 0, 0, 0xffffff).rotateZ(side * 0.62).translate(side * 1.29, 3.44, (i - 2) * 2.66))));
 }
 
 function endGeometry() {
@@ -157,7 +164,7 @@ function underframe(length: number, pantographs: number[], vintage: boolean) {
 function createParts(id: TrainId) {
   const look = LOOKS[id];
   const side = (livery: Livery, open: boolean) => ({ map: carSide(livery, open), emissiveMap: carSide(livery, open, true) });
-  const front = look.engine ?? look.livery;
+  const front = look.lounge ?? look.livery;
   const nose = look.nose ?? 0;
   const lamps = look.headlamps.map(([x, y, r]) => (r
     ? new THREE.CylinderGeometry(r, r, 0.12, 16).rotateX(Math.PI / 2).translate(x, y, 0)
@@ -165,10 +172,10 @@ function createParts(id: TrainId) {
   return {
     look, nose,
     closed: side(look.livery, false), open: side(look.livery, true),
-    engine: look.engine && side(look.engine, false),
+    lounge: look.lounge && side(look.lounge, false),
     front: { map: carFront(front), emissiveMap: carFront(front, true) },
-    /** The other end of an engine-hauled train is a plain coach end. */
-    back: look.engine && { map: carFront(look.livery), emissiveMap: carFront(look.livery, true) },
+    /** The night train ends in a plain sleeping car. */
+    back: look.lounge && { map: carFront(look.livery), emissiveMap: carFront(look.livery, true) },
     end: endGeometry(),
     noseShape: nose ? noseGeometry(nose) : undefined,
     lamps: merge(lamps.map((g) => paint(g, 0xffffff))),
@@ -196,7 +203,8 @@ export class Train {
       cityMaterial({ metalness: look.metal, roughness: 0.36, emissive: 0xffffff, emissiveIntensity: 0.9, ...options }, 0.6);
     this.doorSide = shiny(parts.closed);
     const plainSide = shiny(parts.closed);
-    const engineSide = parts.engine && shiny(parts.engine);
+    const loungeSide = parts.lounge && shiny(parts.lounge);
+    const skylight = cityMaterial({ color: 0x1a232c, roughness: 0.12, metalness: 0.2, emissive: 0xffc878, emissiveIntensity: 0.5 }, 0.2, 0.2);
     const front = shiny(parts.front);
     const back = parts.back ? shiny(parts.back) : front;
     const dark = cityMaterial({ color: 0x34383d }, 0.5);
@@ -223,15 +231,16 @@ export class Train {
       const [ahead, behind] = [first ? half - nose : half, last ? half - nose : half];
       const middle = (behind - ahead) / 2;
       const panel = new THREE.PlaneGeometry(ahead + behind, 2.2);
-      const engine = plan.side === "engine" && engineSide;
-      add(panel, engine || this.doorSide, -1.4, 2.1, middle, -Math.PI / 2);
-      add(panel, engine || plainSide, 1.4, 2.1, middle, Math.PI / 2);
+      const lounge = plan.side === "lounge" && loungeSide;
+      add(panel, lounge || this.doorSide, -1.4, 2.1, middle, -Math.PI / 2);
+      add(panel, lounge || plainSide, 1.4, 2.1, middle, Math.PI / 2);
+      if (lounge) add(skylights(), skylight);
       add(roofGeometry((ahead + behind) / 2), roof, 0, 0, middle);
       add(underframe(plan.length, plan.pantographs ?? [], look.livery.vintage === true), equipment);
       if (first && parts.noseShape) add(parts.noseShape, painted, 0, 0, -ahead);
-      else add(parts.end, first ? front : engine ? front : dark, 0, 0, -ahead, Math.PI);
+      else add(parts.end, first ? front : dark, 0, 0, -ahead, Math.PI);
       if (last && parts.noseShape) add(parts.noseShape, painted, 0, 0, behind, Math.PI);
-      else add(parts.end, last ? back : engine ? front : dark, 0, 0, behind);
+      else add(parts.end, last ? back : dark, 0, 0, behind);
       if (first) add(parts.lamps, headlamp, 0, 0, -half - 0.02);
       if (last) add(parts.tails, tail, 0, 0, half + 0.02);
       this.cars.push({ group, length: plan.length, offset: offset + plan.length / 2 });
@@ -242,14 +251,14 @@ export class Train {
 
   /** `front` is the leading end's distance along the track; direction is 1 or -1. */
   update(route: Route, front: number, lateral: number | ((s: number) => number) = 0, direction = 1) {
-    const at = (s: number) => route.offsetAt(s, typeof lateral === "number" ? lateral : lateral(s));
+    const at = (s: number) => ({ ...route.offsetAt(s, typeof lateral === "number" ? lateral : lateral(s)), y: route.heightAt(s) });
     for (const { group, length, offset } of this.cars) {
       const centre = front - direction * offset;
       const bogie = length / 2 - 3.5;
       const a = at(centre + direction * bogie);
       const b = at(centre - direction * bogie);
-      group.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
-      group.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+      group.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+      group.rotation.set(Math.atan2(a.y - b.y, bogie * 2), Math.atan2(b.x - a.x, b.z - a.z), 0, "YXZ");
     }
   }
 

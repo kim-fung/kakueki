@@ -8,7 +8,7 @@ import type { Span } from "./track.ts";
 
 const FLAT = -0.62;
 const SEABED = -9;
-const SEA_Y = WATER_Y + 1.1;
+export const SEA_Y = WATER_Y + 1.1;
 const HARBOUR: Span = { from: 3295, to: 3465 };
 /** Where the headland between the city and the sea drops into the water. */
 const HEADLAND = 1850;
@@ -356,9 +356,8 @@ function buildSeaSights(site: Site) {
   }
 }
 
-function buildLighthouse(site: Site, s: number, rock: THREE.Material) {
+export function buildLighthouse(site: Site, s: number, rock: THREE.Material, lateral = 58) {
   const { layout, kit } = site;
-  const lateral = 58;
   const cape = new THREE.IcosahedronGeometry(1, 4);
   const { position } = cape.attributes;
   for (let i = 0; i < position.count; i++) {

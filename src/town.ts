@@ -174,7 +174,7 @@ function buildBuildings(site: Site, sides: number[], isKind: IsKind) {
           if (!isKind(s, "city")) continue;
           const lateral = site.out(side, row);
           if (site.blocked(s, lateral, v.depth / 2 + 8)) continue;
-          layout.add(v.geometry, kit.facades[v.style], s, layout.place(s, lateral, STREET_Y, random() < 0.5 ? 0 : Math.PI), site.pick(kit.palettes[v.style]));
+          layout.add(v.geometry, kit.facades[v.style], s, layout.place(s, lateral, STREET_Y - site.sink(s, length), random() < 0.5 ? 0 : Math.PI), site.pick(kit.palettes[v.style]));
           const face = lateral - side * (v.depth / 2);
           if (rowIndex === 0) {
             const shop = Math.floor(random() * SHOP_ROWS);
@@ -255,6 +255,10 @@ function buildHouses(site: Site, sides: number[], isKind: IsKind) {
             continue;
           }
           const lateral = site.out(side, row + site.between(-0.8, 0.8));
+          if (site.blocked(s, lateral, 10)) {
+            s += 8;
+            continue;
+          }
           const turn = random() < 0.5 ? 0 : Math.PI;
           if (!village && random() < 0.13) {
             const flat = site.pick(flats);
@@ -264,7 +268,7 @@ function buildHouses(site: Site, sides: number[], isKind: IsKind) {
           }
           const geometry = site.pick(village && random() < 0.6 ? cottages : houses);
           const quarter = random() < 0.35 ? Math.PI / 2 : 0;
-          layout.add(geometry, kit.facades.old, s, layout.place(s, lateral, STREET_Y, turn + quarter), site.pick(kit.palettes.house));
+          layout.add(geometry, kit.facades.old, s, layout.place(s, lateral, STREET_Y - site.sink(s, 12), turn + quarter), site.pick(kit.palettes.house));
           if (rowIndex === 0) {
             const edge = lateral - side * 5.1;
             layout.add(hedge, kit.lowProps, s, layout.place(s + 2, edge, STREET_Y + 0.72, 0, size(1, site.between(0.8, 1.2), 7)), site.pick(greens));
@@ -365,6 +369,9 @@ function buildTraffic(site: Site, streets: Map<number, Span[]>) {
   };
 }
 
+/** Beside Tsukimidai, inside the bend of the line that joins there. */
+const LANDMARK = { s: 2170, lateral: -260 };
+
 /** A red and white broadcasting tower standing over the city. */
 export function buildLandmark(site: Site) {
   const { layout, kit, route } = site;
@@ -410,7 +417,8 @@ export function buildLandmark(site: Site) {
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 1, 38, 8), red);
   mast.position.y = 168;
   tower.add(mast);
-  const p = route.offsetAt(1950, -260);
+  const p = route.offsetAt(LANDMARK.s, LANDMARK.lateral);
   tower.position.set(p.x, -0.6, p.z);
   layout.root.add(tower);
+  for (const x of [-20, 0, 20]) for (const z of [-20, 0, 20]) site.obstacles.push(new THREE.Vector3(p.x + x, 0, p.z + z));
 }

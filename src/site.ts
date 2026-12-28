@@ -55,6 +55,11 @@ export class Site {
     return this.data.crossings.some((c) => Math.abs(c - s) < margin);
   }
 
+  /** How far a building has to sit into a slope so that no gap shows under its lower end. */
+  sink(s: number, length: number) {
+    return (Math.abs(this.route.gradeAt(s)) * length) / 2;
+  }
+
   /** Whether another line passes within a distance of this spot. */
   blocked(s: number, lateral: number, margin: number) {
     if (!this.obstacles.length) return false;
@@ -82,8 +87,9 @@ export class Site {
   cable(s0: number, x0: number, y0: number, s1: number, x1: number, y1: number, sag: number, pieces = 6) {
     for (let i = 0; i < pieces; i++) {
       for (const t of [i / pieces, (i + 1) / pieces]) {
-        const p = this.route.offsetAt(s0 + (s1 - s0) * t, x0 + (x1 - x0) * t);
-        this.wires.push(p.x, y0 + (y1 - y0) * t - sag * 4 * t * (1 - t), p.z);
+        const s = s0 + (s1 - s0) * t;
+        const p = this.route.offsetAt(s, x0 + (x1 - x0) * t);
+        this.wires.push(p.x, y0 + (y1 - y0) * t - sag * 4 * t * (1 - t) + this.route.heightAt(s), p.z);
       }
     }
   }

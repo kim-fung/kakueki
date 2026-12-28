@@ -23,6 +23,16 @@ export interface Transfer {
   station: number;
   line: RouteId;
   lateral: number;
+  /**
+   * How the other line's tracks leave: curving away at both ends under a station hall ("city"),
+   * straight along the sea ("shore"), or starting here and heading into the hills ("hills").
+   */
+  setting: "city" | "shore" | "hills";
+}
+
+/** A slope, in metres climbed per thousand. Negative goes down. */
+export interface Grade extends Span {
+  permille: number;
 }
 
 export interface RouteData {
@@ -41,11 +51,15 @@ export interface RouteData {
   signals: number[];
   crossings: number[];
   curves: (Span & { angle: number })[];
+  /** Slopes, which ease in and out. Everywhere else is level. */
+  grades?: Grade[];
   /** Tunnels and bridges must sit on straight track. */
   tunnels: Span[];
   bridges: Span[];
   scenery: (Span & { kind: Scenery })[];
   festival?: Span;
+  /** Woodland that closes in over the track, where outside cameras have to stay low. */
+  grove?: Span;
   loop?: Loop;
   /** Listed on both of the lines that meet. */
   transfers: Transfer[];
@@ -53,11 +67,15 @@ export interface RouteData {
   short: number;
   /** Station shown beside the start screen. */
   showcase: number;
+  /** Heights between which snow begins to lie and covers everything, on a line that climbs that far. */
+  snowLine?: [from: number, to: number];
+  /** Where the line leaves the sea behind, if it starts there. */
+  inland?: number;
   /** Where the line comes out beside the sea, if it does. */
   coast?: number;
 }
 
-export type RouteId = "hoshimi" | "shiokaze";
+export type RouteId = "hoshimi" | "shiokaze" | "yukimi";
 
 export interface TrackPoint {
   x: number;
@@ -69,6 +87,8 @@ export interface TrackPoint {
 export class Route {
   readonly data: RouteData;
   private samples: TrackPoint[] = [{ x: 0, z: 0, heading: 0 }];
+  /** Height of the rails at every metre, or empty on a level line. */
+  private heights: number[] = [];
 
   constructor(data: RouteData) {
     this.data = data;
@@ -78,6 +98,25 @@ export class Route {
       const mid = (last.heading + heading) / 2;
       this.samples.push({ x: last.x + Math.sin(mid), z: last.z - Math.cos(mid), heading });
     }
+    if (!data.grades) return;
+    this.heights.push(0);
+    for (let i = 1; i <= data.length; i++) this.heights.push(this.heights[i - 1] + this.gradeAt(i - 0.5));
+  }
+
+  /** How steeply the line climbs, as a fraction. Negative goes down. */
+  gradeAt(s: number): number {
+    const slope = this.data.grades?.find((g) => s > g.from && s < g.to);
+    if (!slope) return 0;
+    return (slope.permille / 1000) * ease((s - slope.from) / GRADE_EASE) * ease((slope.to - s) / GRADE_EASE);
+  }
+
+  /** Height of the rails above the start of the line. */
+  heightAt(s: number): number {
+    const { heights } = this;
+    if (!heights.length) return 0;
+    const at = Math.min(Math.max(s, 0), heights.length - 1);
+    const i = Math.min(Math.floor(at), heights.length - 2);
+    return heights[i] + (heights[i + 1] - heights[i]) * (at - i);
   }
 
   curvature(s: number): number {
@@ -146,14 +185,17 @@ export class Route {
   secondTrackAt(s: number): number {
     const { loop, otherTrack } = this.data;
     if (!loop) return otherTrack;
-    const ease = (t: number) => {
-      const c = Math.min(Math.max(t, 0), 1);
-      return c * c * (3 - 2 * c);
-    };
     return LOOP_OFFSET * Math.min(ease((s - loop.from) / LOOP_TAPER), ease((loop.to - s) / LOOP_TAPER));
   }
 }
 
+const ease = (t: number) => {
+  const c = Math.min(Math.max(t, 0), 1);
+  return c * c * (3 - 2 * c);
+};
+
+/** Metres over which a slope begins and ends. */
+const GRADE_EASE = 50;
 const LOOP_OFFSET = 3.8;
 export const LOOP_TAPER = 45;
 
@@ -207,7 +249,7 @@ export const ROUTES: Record<RouteId, Route> = {
       { from: 4650, to: 8200, kind: "city" },
     ],
     festival: { from: 3590, to: 3860 },
-    transfers: [{ station: 5, line: "shiokaze", lateral: -12 }],
+    transfers: [{ station: 2, line: "yukimi", lateral: -12, setting: "city" }, { station: 5, line: "shiokaze", lateral: -12, setting: "city" }],
     short: 3,
     showcase: 0,
   }),
@@ -227,7 +269,7 @@ export const ROUTES: Record<RouteId, Route> = {
       { name: "Isonoki", kanji: "磯ノ木", kana: "いそのき", stop: 4700 },
       { name: "Todaimae", kanji: "灯台前", kana: "とうだいまえ", stop: 6500 },
     ],
-    transfers: [{ station: 1, line: "hoshimi", lateral: 12 }],
+    transfers: [{ station: 1, line: "hoshimi", lateral: 12, setting: "city" }, { station: 5, line: "yukimi", lateral: -12, setting: "hills" }],
     short: 3,
     showcase: 2,
     coast: 1960,
@@ -251,8 +293,57 @@ export const ROUTES: Record<RouteId, Route> = {
       { from: 0, to: 1480, kind: "city" }, { from: 1480, to: 2200, kind: "wild" },
       { from: 2200, to: 2680, kind: "village" }, { from: 2680, to: 3020, kind: "wild" }, { from: 3020, to: 3700, kind: "village" },
       { from: 3700, to: 4480, kind: "wild" }, { from: 4480, to: 5000, kind: "village" }, { from: 5000, to: 6020, kind: "wild" },
-      { from: 6020, to: 6620, kind: "village" }, { from: 6620, to: 7100, kind: "wild" },
+      { from: 6020, to: 6830, kind: "village" }, { from: 6830, to: 7100, kind: "wild" },
     ],
     loop: { from: 4540, to: 4850, station: 4 },
+  }),
+  yukimi: new Route({
+    id: "yukimi",
+    name: "Yukimi Line",
+    kanji: "雪見線",
+    kana: "ゆきみせん",
+    detail: "Over the snowy mountains, with steep hills",
+    length: 7900,
+    otherTrack: 0,
+    stations: [
+      { name: "Todaimae", kanji: "灯台前", kana: "とうだいまえ", stop: 160 },
+      { name: "Kasumidani", kanji: "霞谷", kana: "かすみだに", stop: 1500 },
+      { name: "Takinoue", kanji: "滝ノ上", kana: "たきのうえ", stop: 2800 },
+      { name: "Yukimi-Onsen", kanji: "雪見温泉", kana: "ゆきみおんせん", stop: 4330 },
+      { name: "Sasamori", kanji: "笹森", kana: "ささもり", stop: 5720 },
+      { name: "Tsukimidai", kanji: "月見台", kana: "つきみだい", stop: 7500 },
+    ],
+    transfers: [{ station: 0, line: "shiokaze", lateral: 12, setting: "shore" }, { station: 5, line: "hoshimi", lateral: 12, setting: "city" }],
+    short: 3,
+    showcase: 3,
+    snowLine: [69, 80],
+    inland: 560,
+    grove: { from: 5470, to: 6160 },
+    limits: [
+      { from: 0, kmh: 50 }, { from: 240, kmh: 55 }, { from: 820, kmh: 60 }, { from: 1390, kmh: 50 }, { from: 1540, kmh: 60 },
+      { from: 2690, kmh: 50 }, { from: 2840, kmh: 55 }, { from: 3290, kmh: 60 }, { from: 4150, kmh: 45 }, { from: 4500, kmh: 55 },
+      { from: 5600, kmh: 50 }, { from: 5770, kmh: 55 }, { from: 6820, kmh: 60 }, { from: 7340, kmh: 50 },
+    ],
+    signals: [320, 860, 1390, 1535, 2080, 2690, 2835, 3270, 3910, 4160, 4365, 5040, 5610, 5755, 6250, 6815, 7380, 7535],
+    crossings: [1640, 4560, 6600, 7000, 7240],
+    curves: [
+      { from: 240, to: 780, angle: -0.6 }, { from: 820, to: 1360, angle: 0.5 }, { from: 1560, to: 2060, angle: -0.45 },
+      { from: 2100, to: 2640, angle: 0.55 }, { from: 3290, to: 3530, angle: 0.25 }, { from: 3930, to: 4150, angle: -0.24 },
+      { from: 4510, to: 5030, angle: -0.55 }, { from: 5060, to: 5560, angle: 0.5 }, { from: 5770, to: 6230, angle: 0.5 },
+      { from: 6270, to: 6800, angle: -0.55 }, { from: 6830, to: 7200, angle: 0.35 },
+    ],
+    grades: [
+      { from: 480, to: 1400, permille: 28 }, { from: 1560, to: 2690, permille: 30 }, { from: 2840, to: 3040, permille: 25 },
+      { from: 3290, to: 4140, permille: 30 }, { from: 4500, to: 5620, permille: -33 }, { from: 5770, to: 7310, permille: -33 },
+    ],
+    tunnels: [{ from: 3560, to: 3900 }],
+    bridges: [{ from: 3060, to: 3250 }],
+    scenery: [
+      { from: 0, to: 480, kind: "village" }, { from: 480, to: 1340, kind: "wild" }, { from: 1340, to: 1760, kind: "village" },
+      { from: 1760, to: 2660, kind: "wild" }, { from: 2660, to: 2900, kind: "village" }, { from: 2900, to: 4140, kind: "wild" },
+      { from: 4140, to: 4640, kind: "village" }, { from: 4640, to: 6180, kind: "wild" }, { from: 6180, to: 6480, kind: "suburb" },
+      { from: 6480, to: 7900, kind: "city" },
+    ],
+    loop: { from: 4170, to: 4480, station: 3 },
   }),
 };
