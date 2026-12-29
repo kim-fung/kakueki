@@ -3,7 +3,7 @@ import { test } from "node:test";
 import * as THREE from "three";
 import { Autopilot } from "../src/autopilot.ts";
 import { FLEET, type TrainId } from "../src/fleet.ts";
-import { WEATHERS, createPlan, dailyChallenge, dayKey, type Service } from "../src/service.ts";
+import { SKIES, WEATHERS, createPlan, dailyChallenge, dayKey, type Service } from "../src/service.ts";
 import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
 import { ROUTES, type RouteId } from "../src/track.ts";
 import { VIEWS } from "../src/camera.ts";
@@ -60,7 +60,7 @@ function complete(service: Partial<Service>, seed: number, surprises = true) {
 for (const route of routes) {
   for (const train of trains) {
     test(`a careful driver does well: ${route}, ${train}`, () => {
-      for (const weather of WEATHERS) {
+      for (const weather of SKIES) {
         for (const expert of [false, true]) {
           for (let seed = 1; seed <= 4; seed++) {
             const service = { route, train, weather, expert, short: false };
@@ -195,6 +195,38 @@ test("full power slips on wet rails and pulls away more slowly", () => {
     return sim.velocity;
   });
   assert.ok(speeds[0] > speeds[1]);
+});
+
+test("automatic weather changes along the way, with warning before the rails get slippery", () => {
+  const seen = new Set<string>();
+  for (const route of routes) {
+    for (let seed = 1; seed <= 12; seed++) {
+      const service = { route, weather: "auto", short: true } as const;
+      const events: [string, number][] = [];
+      let grip: number | undefined;
+      const sim: Sim = new Sim((e) => { if (e.type === "weather") events.push([e.weather, sim.position]); }, service, createPlan(new Sim(undefined, service).service, seed));
+      seen.add(sim.weather);
+      const pilot = new Autopilot();
+      let before = sim.slippery;
+      while (!sim.finished) {
+        pilot.step(sim, DT);
+        sim.step(DT);
+        if (sim.slippery !== before && events.length) grip ??= sim.position - events.at(-1)![1];
+        before = sim.slippery;
+      }
+      assert.ok(events.length >= 1, `${route} ${seed} never changed`);
+      assert.ok(grip === undefined || grip > 100, String(grip));
+      for (const [weather, at] of events) {
+        seen.add(weather);
+        assert.ok(sim.route.data.stations.every(({ stop }) => stop < at || stop - at > 400), `changed just before a station at ${at}`);
+      }
+    }
+  }
+  assert.deepEqual([...seen].sort(), [...WEATHERS].sort());
+  // A trip carried on along another line keeps the weather it had, and a fixed choice never changes
+  const { service } = new Sim(undefined, { weather: "auto", from: 2 });
+  for (const now of WEATHERS) assert.equal(createPlan(service, 3, true, now).forecast[0].weather, now);
+  assert.deepEqual(createPlan({ ...service, weather: "fog" }, 3, true, "rain").forecast, [{ from: 0, weather: "fog" }]);
 });
 
 test("trains need their brakes to stay still on a hill", () => {

@@ -122,6 +122,7 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
   - Steam 蒸気機関車: turning wheels, clouds of smoke, and a view along the boiler
 - **Driving styles 運転モード:** Guided (ガイド付き) shows how hard to brake. Expert (本格) hides the hints and tightens the timetable and stopping distance.
 - **Time and weather 時間と天気:** start at sunrise (朝焼け), in daylight (昼), at sunset (夕暮れ) or at night (夜), in clear weather, rain, snow or fog. The sky changes as you drive, so a sunset journey ends under the stars.
+- **Automatic weather おまかせ:** let the weather change along the way. Clouds gather before the rain, snow settles and melts, and you are told before the rails get slippery.
 - **A city that is busy 街のにぎわい:** passengers get on and off, people cross town under umbrellas, and Hotarugaoka holds a summer festival (夏祭り) with lanterns, food stalls and fireworks on clear evenings.
 - **Japanese announcements 車内放送:** spoken in Japanese, with captions in Japanese and English.
 - **Surprises 出来事:** other trains run differently every time, and you may meet track work, a held train or a crowded platform.

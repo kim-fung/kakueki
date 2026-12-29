@@ -5,13 +5,16 @@ export const TIMES = ["sunrise", "day", "sunset", "night"] as const;
 export const WEATHERS = ["clear", "rain", "snow", "fog"] as const;
 export type Time = (typeof TIMES)[number];
 export type Weather = (typeof WEATHERS)[number];
+/** What the player can ask for: one kind of weather, or a sky that changes along the way. */
+export type Sky = "auto" | Weather;
+export const SKIES: readonly Sky[] = ["auto", ...WEATHERS];
 
 /** Everything the player chooses before setting off. */
 export interface Service {
   route: RouteId;
   train: TrainId;
   time: Time;
-  weather: Weather;
+  weather: Sky;
   expert: boolean;
   /** The train drives itself, and nothing is scored. */
   auto: boolean;
@@ -30,12 +33,14 @@ export type Incident =
   | { kind: "slow"; from: number; to: number; kmh: number }
   | { kind: "crowd"; station: number; seconds: number };
 
-/** How other trains behave on one particular run. */
+/** How other trains and the weather behave on one particular run. */
 export interface Plan {
   seed: number;
   leader: { start: number; speed: number; dwell: number[] };
   /** Seconds before the train coming the other way leaves the far end of a single line. */
   opposingDelay: number;
+  /** The weather from each distance along the line until the next one. */
+  forecast: { from: number; weather: Weather }[];
   incidents: Incident[];
 }
 
@@ -55,9 +60,37 @@ export function servedStations(service: Pick<Service, "route" | "train" | "short
   return service.short ? stops.filter((station, i) => i < 3 || station <= ROUTES[service.route].data.short) : stops;
 }
 
-export const isSlippery = (weather: Weather) => weather === "rain" || weather === "snow";
+export const isSlippery = (weather: Sky) => weather === "rain" || weather === "snow";
 
-export function createPlan(service: Service, seed: number, surprises = true): Plan {
+/** What each kind of weather can turn into. Those listed twice are more likely. */
+const TURNS: Record<Weather, Weather[]> = {
+  clear: ["rain", "rain", "snow", "fog"], rain: ["clear", "clear", "fog"], snow: ["clear", "clear", "fog"], fog: ["clear", "rain", "snow"],
+};
+const FIRST: Weather[] = ["clear", "clear", "clear", "rain", "snow", "fog"];
+
+/** Decides where along the line the weather changes, always well before the next station. */
+function createForecast({ route, weather, from = 0 }: Service, seed: number, now?: Weather): Plan["forecast"] {
+  if (weather !== "auto") return [{ from: 0, weather }];
+  const random = seeded(seed ^ 0x5eed);
+  const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)];
+  const forecast = [{ from: 0, weather: now ?? pick(FIRST) }];
+  const stations = ROUTES[route].data.stations.slice(from);
+  let steady = 0;
+  stations.slice(1).forEach(({ stop }, i) => {
+    const before = stations[i].stop;
+    // It never stays the same for two stations in a row, so even a short trip sees a change
+    if (random() < 0.3 && !steady) {
+      steady++;
+      return;
+    }
+    steady = 0;
+    forecast.push({ from: Math.round(before + (stop - before) * (0.15 + random() * 0.25)), weather: pick(TURNS[forecast[forecast.length - 1].weather]) });
+  });
+  return forecast;
+}
+
+/** `now` is the weather to carry on from, when a trip continues on another line. */
+export function createPlan(service: Service, seed: number, surprises = true, now?: Weather): Plan {
   const random = seeded(seed);
   const between = (lo: number, hi: number) => lo + random() * (hi - lo);
   const { data } = ROUTES[service.route];
@@ -74,6 +107,7 @@ export function createPlan(service: Service, seed: number, surprises = true): Pl
       dwell: data.stations.map(() => between(12, 20)),
     },
     opposingDelay: between(0, 25),
+    forecast: createForecast(service, seed, now),
     incidents: [],
   };
   if (!surprises) return plan;

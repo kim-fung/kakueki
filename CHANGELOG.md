@@ -1,5 +1,11 @@
 # Changelog 更新履歴
 
+## 3.2.0
+
+- Automatic weather (おまかせ): choose it in place of clear, rain, snow or fog, and the weather changes as you drive. Clouds gather before anything falls, streets get wet or white little by little, and snow melts once the sky clears.
+- A message says when the weather turns, and which notches to avoid before the rails get slippery. The timetable allows for it.
+- The weather carries on when you change to another line, and in relax mode.
+
 ## 3.1.0
 
 - Four new trains, making eight. Each has its own look, handling, stops, sound and cab:

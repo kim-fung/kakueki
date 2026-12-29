@@ -165,10 +165,10 @@ export class TrainAudio {
     if (this.ctx && this.master) this.master.gain.setTargetAtTime(muted ? 0 : 0.5, this.ctx.currentTime, 0.03);
   }
 
-  update(position: number, velocity: number, notch: number, around: { crossing: boolean; rain: boolean; tunnel: boolean; bridge: boolean; sea: boolean }) {
+  update(position: number, velocity: number, notch: number, around: { crossing: boolean; rain: number; tunnel: boolean; bridge: boolean; sea: boolean }) {
     if (!this.ctx || !this.motor || !this.motorGain || !this.rollGain || !this.rollFilter) return;
     const now = this.ctx.currentTime;
-    this.rainGain?.gain.setTargetAtTime(around.rain && !around.tunnel ? 0.07 : 0, now, 0.3);
+    this.rainGain?.gain.setTargetAtTime(around.tunnel ? 0 : around.rain * 0.07, now, 0.3);
     // Waves break one after another, never quite evenly
     const swell = 0.5 + 0.5 * Math.sin(now * 0.75 + Math.sin(now * 0.21) * 1.6);
     this.seaGain?.gain.setTargetAtTime(around.sea && !around.tunnel ? 0.035 + 0.13 * swell ** 2 : 0, now, 0.3);

@@ -97,14 +97,26 @@ interface WeatherEffect {
   snow: number;
   /** Brightness of the cloud layer, relative to a clear sky. */
   shade: number;
+  /** How high up the sky the mist reaches, and how pale it is. */
+  haze: number;
+  pale: number;
+  /** How much rain and snow is falling. */
+  rain: number;
+  flakes: number;
 }
 
 const WEATHER: Record<Weather, WeatherEffect> = {
-  clear: { overcast: 0, cover: 0.42, view: 1, near: 110, wet: 0, snow: 0, shade: 1 },
-  rain: { overcast: 0.95, cover: 0.95, view: 0.65, near: 40, wet: 1, snow: 0, shade: 0.62 },
-  snow: { overcast: 0.85, cover: 0.95, view: 0.42, near: 14, wet: 0.35, snow: 1, shade: 1 },
-  fog: { overcast: 0.8, cover: 0.8, view: 0.24, near: 3, wet: 0.4, snow: 0, shade: 0.95 },
+  clear: { overcast: 0, cover: 0.42, view: 1, near: 110, wet: 0, snow: 0, shade: 1, haze: 0.13, pale: 1, rain: 0, flakes: 0 },
+  rain: { overcast: 0.95, cover: 0.95, view: 0.65, near: 40, wet: 1, snow: 0, shade: 0.62, haze: 0.29, pale: 1, rain: 1, flakes: 0 },
+  snow: { overcast: 0.85, cover: 0.95, view: 0.42, near: 14, wet: 0.35, snow: 1, shade: 1, haze: 0.5, pale: 1.12, rain: 0, flakes: 1 },
+  fog: { overcast: 0.8, cover: 0.8, view: 0.24, near: 3, wet: 0.4, snow: 0, shade: 0.95, haze: 0.95, pale: 1.12, rain: 0, flakes: 0 },
 };
+/** Seconds for the sky to change, for streets to get wet or snowy, and for them to clear again. */
+const TURNING = 16;
+const SETTLING = 14;
+const CLEARING = 40;
+/** The sky relights the scene in this many steps as the weather changes. */
+const RELIGHTS = 14;
 
 const SKY_VERTEX = `
   varying vec3 vDirection;
@@ -279,6 +291,11 @@ export class Atmosphere {
   private quality: Quality = "high";
   private time: Time = "sunset";
   private weather: Weather = "clear";
+  /** The weather as it looks now, what it is changing from, and how far the change has got from 0 to 1. */
+  private effect: WeatherEffect = { ...WEATHER.clear };
+  private before: WeatherEffect = this.effect;
+  private turning = 1;
+  private litTurning = 1;
   /** Mirrors the sun's path, so it can set over the sea. */
   private flipped = false;
   private height = NaN;
@@ -328,7 +345,7 @@ export class Atmosphere {
 
   setQuality(quality: Quality) {
     this.quality = quality;
-    const { shadows, drops } = SETTINGS[quality];
+    const { shadows } = SETTINGS[quality];
     const { light } = this;
     this.renderer.shadowMap.enabled = shadows > 0;
     light.castShadow = shadows > 0;
@@ -337,7 +354,6 @@ export class Atmosphere {
       light.shadow.map?.dispose();
       light.shadow.map = null;
     }
-    for (const { geometry, ends } of [this.rain, this.snow]) geometry.setDrawRange(0, drops * ends);
     this.height = NaN;
     this.resize();
   }
@@ -345,21 +361,55 @@ export class Atmosphere {
   setService(time: Time, weather: Weather, flipped = false) {
     this.time = time;
     this.weather = weather;
+    this.effect = { ...WEATHER[weather] };
+    this.turning = this.litTurning = 1;
     this.flipped = flipped;
     this.height = this.litHeight = NaN;
     this.shadows.refresh();
   }
 
-  /** Moves the sun to match how much of the journey is done, from 0 to 1. */
-  setProgress(progress: number) {
+  /** Turns the sky to different weather over the next few seconds. */
+  changeWeather(weather: Weather) {
+    this.weather = weather;
+    this.before = { ...this.effect };
+    this.turning = this.litTurning = 0;
+  }
+
+  /** How much rain and snow is falling, from 0 to 1. */
+  get falling() {
+    return { rain: this.effect.rain, snow: this.effect.flakes };
+  }
+
+  /** Returns whether the weather looks any different from the last time. */
+  private turnWeather(dt: number): boolean {
+    const { effect, before } = this;
+    const next = WEATHER[this.weather];
+    if (this.turning >= 1 && effect.wet === next.wet && effect.snow === next.snow) return false;
+    this.turning = Math.min(this.turning + dt / TURNING, 1);
+    const t = this.turning;
+    const ease = (v: number) => clamp01(v) ** 2 * (3 - 2 * clamp01(v));
+    for (const key of ["overcast", "cover", "view", "near", "shade", "haze", "pale"] as const) effect[key] = mix(before[key], next[key], ease(t));
+    // Clouds gather before anything falls, and it stops falling before they part
+    for (const key of ["rain", "flakes"] as const) effect[key] = mix(before[key], next[key], next[key] > before[key] ? ease((t - 0.35) / 0.65) : ease(t / 0.5));
+    for (const key of ["wet", "snow"] as const) {
+      if (next[key] > effect[key]) effect[key] = Math.min(effect[key] + (t > 0.45 ? dt / SETTLING : 0), next[key]);
+      else effect[key] = Math.max(effect[key] - dt / CLEARING, next[key]);
+    }
+    return true;
+  }
+
+  /** Moves the sun to match how much of the journey is done, from 0 to 1, and carries on any change in the weather. */
+  setProgress(progress: number, dt = 0) {
     const path = SUN_PATH[this.time];
     const height = mix(path.from, path.to, clamp01(progress));
-    if (Math.abs(height - this.height) < 0.02) return;
+    if (!this.turnWeather(dt) && Math.abs(height - this.height) < 0.02) return;
     this.height = height;
     this.applyLook(height, THREE.MathUtils.degToRad(path.bearing * (this.flipped ? -1 : 1)));
     // Relighting the scene from the sky costs more, so it happens in small steps
-    if (Math.abs(height - this.litHeight) < 0.6) return;
+    const step = Math.floor(this.turning * RELIGHTS) / RELIGHTS;
+    if (Math.abs(height - this.litHeight) < 0.6 && step === this.litTurning) return;
     this.litHeight = height;
+    this.litTurning = step;
     this.sky.uniforms.disc.value = 0;
     const next = this.generator.fromScene(this.sky.surroundings, 0, 0.1, 100);
     this.sky.uniforms.disc.value = 1;
@@ -370,7 +420,7 @@ export class Atmosphere {
 
   private applyLook(height: number, bearing: number) {
     const clear = lookAt(height);
-    const effect = WEATHER[this.weather];
+    const { effect } = this;
     const { overcast } = effect;
     const { uniforms } = this.sky;
     const luminance = ([r, g, b]: number[]) => r * 0.25 + g * 0.6 + b * 0.15;
@@ -378,7 +428,7 @@ export class Atmosphere {
     // Under cloud everything turns towards one flat grey, warmed at night by the city below
     const level = mix(luminance(clear.horizon) * 0.95, 0.045, dark) * effect.shade;
     const grey = mixAll([0.95, 1, 1.06], [1.06, 0.98, 0.98], dark).map((c) => c * level);
-    const fogGrey = this.weather === "fog" || this.weather === "snow" ? grey.map((c) => c * 1.12) : grey;
+    const fogGrey = grey.map((c) => c * effect.pale);
 
     const direction = (degrees: number, angle: number) => {
       const up = THREE.MathUtils.degToRad(degrees);
@@ -403,7 +453,7 @@ export class Atmosphere {
     uniforms.cloudLight.value.fromArray(bright);
     uniforms.cloudShade.value.fromArray(mixAll(mixAll(clear.horizon, clear.zenith, 0.55).map((c) => c * 0.9), grey.map((c) => c * 0.68), overcast));
     uniforms.cover.value = effect.cover;
-    uniforms.haze.value = this.weather === "fog" ? 0.95 : this.weather === "snow" ? 0.5 : mix(0.13, 0.3, overcast);
+    uniforms.haze.value = effect.haze;
     uniforms.stars.value = clear.stars * (1 - overcast);
 
     const { light, hemisphere, headlight, scene, camera } = this;
@@ -455,8 +505,10 @@ export class Atmosphere {
     const target = route.inTunnel(trainPosition) ? 1 + (1 - this.conditions.night) * 0.9 : 1;
     this.adaptation += (target - this.adaptation) * Math.min(dt * 1.4, 1);
     this.renderer.toneMappingExposure = this.exposure * this.adaptation;
-    this.rain.object.visible = this.weather === "rain" && !inside;
-    this.snow.object.visible = this.weather === "snow" && !inside;
+    for (const [{ object, geometry, ends }, amount] of [[this.rain, this.effect.rain], [this.snow, this.effect.flakes]] as const) {
+      object.visible = amount > 0.01 && !inside;
+      geometry.setDrawRange(0, Math.floor(SETTINGS[this.quality].drops * amount) * ends);
+    }
     this.sky.uniforms.drift.value = time * 0.0035;
 
     const { light, headlight, lightDirection } = this;

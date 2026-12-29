@@ -1,5 +1,5 @@
 import { FLEET, type TrainId } from "./fleet.ts";
-import type { Time, Weather } from "./service.ts";
+import type { Sky, Time } from "./service.ts";
 import { ROUTES } from "./track.ts";
 
 /** Ways to use the game, chosen on the first page. */
@@ -22,8 +22,8 @@ export const STEP_NAMES: Record<Step, [name: string, japanese: string, title: st
 export const TIME_NAMES: Record<Time, [name: string, japanese: string]> = {
   sunrise: ["Sunrise", "朝焼け"], day: ["Day", "昼"], sunset: ["Sunset", "夕暮れ"], night: ["Night", "夜"],
 };
-export const WEATHER_NAMES: Record<Weather, [name: string, japanese: string]> = {
-  clear: ["Clear", "晴れ"], rain: ["Rain", "雨"], snow: ["Snow", "雪"], fog: ["Fog", "霧"],
+export const WEATHER_NAMES: Record<Sky, [name: string, japanese: string]> = {
+  auto: ["Automatic", "おまかせ"], clear: ["Clear", "晴れ"], rain: ["Rain", "雨"], snow: ["Snow", "雪"], fog: ["Fog", "霧"],
 };
 
 export const ja = (text: string) => `<span class="ja" lang="ja">${text}</span>`;

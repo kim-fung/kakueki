@@ -1,5 +1,5 @@
 import { FLEET, type TrainSpec } from "./fleet.ts";
-import { DEFAULT_SERVICE, createPlan, isSlippery, servedStations, type Incident, type Plan, type Service } from "./service.ts";
+import { DEFAULT_SERVICE, createPlan, isSlippery, servedStations, type Incident, type Plan, type Service, type Weather } from "./service.ts";
 import { ROUTES, type Route } from "./track.ts";
 
 export const MIN_NOTCH = -6;
@@ -18,6 +18,8 @@ const RED_PENALTY = 50;
 /** Above this force, slippery rails let the wheels slide and most of the grip is lost. */
 const SLIPPERY_GRIP = 0.8;
 const SLIDING_GRIP = 0.5;
+/** How far the train runs after the weather changes before the rails are wet, or dry again. */
+const SOAKING = 120;
 
 const START_CLOCK: Record<Service["time"], number> = {
   sunrise: 5 * 3600 + 40 * 60,
@@ -52,6 +54,7 @@ export type SimEvent =
   | { type: "red-passed" }
   | { type: "rolled-back" }
   | { type: "incident"; incident: Incident }
+  | { type: "weather"; weather: Weather }
   | { type: "finished" };
 
 export function notchLabel(notch: number): string {
@@ -171,7 +174,7 @@ class Opposing {
 }
 
 /** Highest brake notch that keeps its grip in these conditions. */
-const strongestBrake = (train: TrainSpec, slippery: boolean) => (slippery ? Math.min(5, Math.floor(SLIPPERY_GRIP / train.brakeStep)) : 5);
+export const strongestBrake = (train: TrainSpec, slippery: boolean) => (slippery ? Math.min(5, Math.floor(SLIPPERY_GRIP / train.brakeStep)) : 5);
 
 /** Time a steady driver needs between two stations, used to write the timetable. */
 export function runningTime(route: Route, train: TrainSpec, from: number, to: number, slippery: boolean): number {
@@ -212,7 +215,8 @@ export class Sim {
   readonly route: Route;
   readonly train: TrainSpec;
   readonly plan: Plan;
-  readonly slippery: boolean;
+  /** What the sky is doing right now. */
+  weather: Weather;
   /** Indexes of the stations this train serves. */
   readonly stops: number[];
   readonly leader?: Leader;
@@ -252,10 +256,10 @@ export class Sim {
     this.route = ROUTES[this.service.route];
     this.train = FLEET[this.service.train];
     this.plan = plan ?? createPlan(this.service, 1, false);
-    this.slippery = isSlippery(this.service.weather);
     this.stops = servedStations(this.service);
     this.current = this.stops[0];
     this.position = this.route.data.stations[this.current].stop;
+    this.weather = this.weatherAt(this.position);
     if (this.route.data.loop) this.opposing = new Opposing(this.route, this.plan, this.timeToLoop());
     else this.leader = new Leader(this.route, this.train.stops[this.service.route], this.plan);
     this.clock = START_CLOCK[this.service.time];
@@ -266,6 +270,23 @@ export class Sim {
   startAt(clock: number): void {
     this.dueAt += clock - this.clock;
     this.clock = clock;
+  }
+
+  private weatherAt(s: number): Weather {
+    const { forecast } = this.plan;
+    let i = forecast.length - 1;
+    while (i > 0 && forecast[i].from > s) i--;
+    return forecast[i].weather;
+  }
+
+  get slippery(): boolean {
+    return isSlippery(this.weatherAt(this.position - SOAKING));
+  }
+
+  /** Whether any of the rails between two places will be slippery, as far as the timetable knows. */
+  private slipperyBetween(from: number, to: number): boolean {
+    const { forecast } = this.plan;
+    return forecast.some((f, i) => isSlippery(f.weather) && f.from < to && (forecast[i + 1]?.from ?? Infinity) + SOAKING > from);
   }
 
   get expert(): boolean {
@@ -497,6 +518,7 @@ export class Sim {
     this.move(dt);
     this.checkSignals(before);
     this.checkIncidents();
+    this.checkWeather();
 
     if (this.kmh > this.limit + 3) this.overspeedTime += dt;
     if (this.slipping) this.slipTime += dt;
@@ -507,18 +529,18 @@ export class Sim {
   private timeToLoop(): number {
     const { stations, loop } = this.route.data;
     const stops = servedStations({ ...this.service, short: false }).filter((i) => i <= loop!.station);
-    return stops.slice(1).reduce((total, station, i) =>
-      total + BOARDING_TIME + 3 + runningTime(this.route, this.train, stations[stops[i]].stop, stations[station].stop, this.slippery), 0);
+    return stops.slice(1).reduce((total, station, i) => {
+      const [from, to] = [stations[stops[i]].stop, stations[station].stop];
+      return total + BOARDING_TIME + 3 + runningTime(this.route, this.train, from, to, this.slipperyBetween(from, to));
+    }, 0);
   }
 
   private legTime(from: number, to: number): number {
     const { stations } = this.route.data;
-    const time = runningTime(
-      this.route, this.train, stations[this.stops[from]].stop, stations[this.stops[to]].stop, this.slippery,
-    );
-    const slow = this.slowZone;
     const start = stations[this.stops[from]].stop;
     const end = stations[this.stops[to]].stop;
+    const time = runningTime(this.route, this.train, start, end, this.slipperyBetween(start, end));
+    const slow = this.slowZone;
     const works = slow && slow.from > start && slow.from < end ? 14 : 0;
     return time * (this.expert ? 1.04 : 1.09) + (this.expert ? 5 : 10) + works;
   }
@@ -543,6 +565,13 @@ export class Sim {
     this.heldAt = passed;
     this.notch = MIN_NOTCH;
     this.listener({ type: "red-passed" });
+  }
+
+  private checkWeather(): void {
+    const weather = this.weatherAt(this.position);
+    if (weather === this.weather) return;
+    this.weather = weather;
+    this.listener({ type: "weather", weather });
   }
 
   private checkIncidents(): void {

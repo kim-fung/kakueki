@@ -515,14 +515,14 @@ export class Cab {
     this.wiper.rotation.z = -this.angle;
   }
 
-  /** Adds drops or melting snowflakes to the windscreen and sweeps them away with the wiper. */
-  updateGlass(dt: number, speed: number, snow = false, outside = true) {
+  /** Adds drops or melting snowflakes to the windscreen, as many as are falling, and sweeps them away with the wiper. */
+  updateGlass(dt: number, speed: number, falling: number, snow = false) {
     const ctx = this.rain;
     ctx.globalCompositeOperation = "destination-out";
     ctx.fillStyle = `rgba(0,0,0,${Math.min(dt * 0.22, 0.05)})`;
     ctx.fillRect(0, 0, GLASS_WIDTH, GLASS_HEIGHT);
     ctx.globalCompositeOperation = "source-over";
-    const drops = outside ? Math.floor(dt * (120 + speed * 14) * (snow ? 0.45 : 1) + Math.random()) : 0;
+    const drops = falling ? Math.floor(dt * falling * (120 + speed * 14) * (snow ? 0.45 : 1) + Math.random()) : 0;
     for (let i = 0; i < drops; i++) {
       const x = Math.random() * GLASS_WIDTH;
       const y = Math.random() * GLASS_HEIGHT;

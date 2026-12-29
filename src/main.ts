@@ -15,9 +15,9 @@ import { FLEET, type TrainId } from "./fleet.ts";
 import { changesOn, connectionAt, mostPossible, totalScore, type Connection, type Leg } from "./network.ts";
 import { LINE_COLORS, LineStrip, mapPoint, metroMap } from "./map.ts";
 import {
-  DEFAULT_SERVICE, TIMES, WEATHERS, createPlan, dailyChallenge, dayKey, servedStations, type Incident, type Service, type Time, type Weather,
+  DEFAULT_SERVICE, SKIES, TIMES, createPlan, dailyChallenge, dayKey, isSlippery, servedStations, type Incident, type Service, type Sky, type Time, type Weather,
 } from "./service.ts";
-import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, tripTime, type SimEvent } from "./sim.ts";
+import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, strongestBrake, tripTime, type SimEvent } from "./sim.ts";
 import { INK, stampPicture } from "./stamps.ts";
 import { ROUTES, type RouteId } from "./track.ts";
 import { Train } from "./train.ts";
@@ -48,7 +48,7 @@ function loadService(): Service {
   try {
     const saved = JSON.parse(load("service") ?? "{}") as Partial<Service>;
     const service = { ...DEFAULT_SERVICE, ...saved };
-    if (TIMES.includes(service.time) && WEATHERS.includes(service.weather) && service.route in ROUTES && service.train in FLEET) return service;
+    if (TIMES.includes(service.time) && SKIES.includes(service.weather) && service.route in ROUTES && service.train in FLEET) return service;
   } catch {
     // Fall through to the default
   }
@@ -80,6 +80,9 @@ let legs: Leg[] = [];
 let changing: { to: Connection; left: number } | undefined;
 /** How far the sky had moved on when this train was joined. */
 let skyBefore = 0;
+let weatherBefore: Weather | undefined;
+/** Seconds the wiper keeps going once nothing is falling. */
+let wiping = 0;
 /** What this trip has added to the stamp book. */
 let collected: { stamps: string[]; rewards: Reward[] } = { stamps: [], rewards: [] };
 let pilot = new Autopilot();
@@ -184,8 +187,9 @@ function resize() {
 
 function applyConditions() {
   // The sun sets over the sea on the lines that reach it
-  atmosphere.setService(sim.service.time, sim.service.weather, sim.service.route !== "hoshimi");
+  atmosphere.setService(sim.service.time, sim.weather, sim.service.route !== "hoshimi");
   cab.clearGlass();
+  wiping = 0;
 }
 
 /** How much of this train's journey is done, from 0 to 1. */
@@ -196,8 +200,8 @@ function journeyShare() {
 }
 
 /** Moves the sky along with the journey and lights the city to match. */
-function updateConditions() {
-  atmosphere.setProgress(skyBefore + (1 - skyBefore) * journeyShare());
+function updateConditions(dt: number) {
+  atmosphere.setProgress(skyBefore + (1 - skyBefore) * journeyShare(), dt);
   const { conditions } = atmosphere;
   const state = conditions.night + conditions.wet * 10 + conditions.snow * 100 + conditions.mirrored * 1000;
   if (Math.abs(state - shownNight) < 0.004) return;
@@ -347,6 +351,7 @@ function changeTrains() {
 function boardConnection({ route, from }: Connection) {
   legs.push({ route: sim.service.route, results: sim.results });
   skyBefore += (1 - skyBefore) * journeyShare();
+  weatherBefore = sim.weather;
   // A minute and a half to walk across the platform
   const clock = sim.clock + 90;
   onward = { ...sim.service, route, from, short: false };
@@ -405,6 +410,10 @@ function onEvent(event: SimEvent) {
     case "incident":
       say(incidentText(event.incident), false, 6);
       announceStation(announce.incident(event.incident.kind, sim.current));
+      break;
+    case "weather":
+      atmosphere.changeWeather(event.weather);
+      say(`${WEATHER_NEWS[event.weather]}${!selfDriving() && isSlippery(event.weather) ? ` ${gripNote()}` : ""}`, false, 7);
       break;
     case "red-passed":
       say("You passed a red signal. The automatic brake is stopping the train.", true, 6);
@@ -470,7 +479,7 @@ function choose(name: string, value: string) {
   if (name === "train") service.train = value as TrainId;
   if (name === "style") service.expert = value === "expert";
   if (name === "time") service.time = value as Time;
-  if (name === "weather") service.weather = value as Weather;
+  if (name === "weather") service.weather = value as Sky;
   save("service", JSON.stringify(service));
   if (name === "trip" || name === "style") return;
   // Building a line takes a moment, so let the choice show as picked first
@@ -490,15 +499,24 @@ function poseScene() {
   sim.position = stations[showcase].stop;
 }
 
-const weatherNames: Record<Weather, string> = { clear: "clear", rain: "rain", snow: "snow", fog: "fog" };
+const weatherNames: Record<Sky, string> = { auto: "changing weather", clear: "clear", rain: "rain", snow: "snow", fog: "fog" };
+const WEATHER_NEWS: Record<Weather, string> = {
+  clear: "The sky is clearing.", rain: "It's starting to rain.", snow: "It's starting to snow.", fog: "Fog is rolling in.",
+};
 
 /** What to watch out for, which depends on how hard the train can pull and brake. */
 function weatherNote({ weather }: Service) {
+  if (weather === "auto") return "The weather changes along the way. You'll be told when the rails are about to get slippery.";
   if (weather === "clear") return "Dry rails.";
   if (weather === "fog") return "You won't see far, so trust the signal and distance readings.";
-  const slips = [...(sim.train.accel > 0.8 ? ["P4"] : []), ...["B1", "B2", "B3", "B4", "B5"].slice(sim.strongestBrake)];
+  return `${weather === "snow" ? "A short view. " : ""}${gripNote()}`;
+}
+
+/** Which notches slip on wet or snowy rails. */
+function gripNote() {
+  const slips = [...(sim.train.accel > 0.8 ? ["P4"] : []), ...["B1", "B2", "B3", "B4", "B5"].slice(strongestBrake(sim.train, true))];
   const avoid = slips.length ? `avoid ${slips.join(", ").replace(/, (?=[^,]*$)/, " and ")}` : "this train is gentle enough to use every notch";
-  return `${weather === "snow" ? "Slippery rails and a short view" : "Slippery rails"}: ${avoid}.`;
+  return `Slippery rails: ${avoid}.`;
 }
 
 const painted = (id: TrainId) => collection.paintFor(id);
@@ -533,7 +551,7 @@ function begin() {
 }
 
 const summary = () => [
-  ROUTES[service.route].data.name, FLEET[service.train].name, TIME_NAMES[service.time][0], WEATHER_NAMES[service.weather][0],
+  ROUTES[service.route].data.name, FLEET[service.train].name, TIME_NAMES[service.time][0], weatherNames[service.weather],
 ].map((text, i) => (i ? text.toLowerCase() : text)).join(", ");
 
 const howToDrive = `<ol>
@@ -645,7 +663,7 @@ function readyPage() {
   const chosen: [step: Step, picture: string, text: string, japanese: string][] = [
     ["line", `line-${service.route}`, data.name, data.kanji],
     ["train", trainPicture(service.train, painted(service.train)), FLEET[service.train].name, FLEET[service.train].kanji],
-    ["sky", `${service.route}-${service.weather === "clear" ? service.time : service.weather}`, `${time[0]}, ${weather[0].toLowerCase()}`, `${time[1]}・${weather[1]}`],
+    ["sky", `${service.route}-${service.weather === "clear" ? service.time : service.weather}`, `${time[0]}, ${weatherNames[service.weather]}`, `${time[1]}・${weather[1]}`],
   ];
   const [short, full] = [journey(true), journey(false)];
   const single = short.count === full.count;
@@ -885,7 +903,7 @@ function resetGame() {
   const chosen = onward ?? relaxing ?? daily?.service ?? { ...service };
   // Other trains and surprises differ every run, except in the daily challenge
   const seed = daily?.seed ?? Math.floor(Math.random() * 2 ** 31);
-  sim = new Sim(onEvent, chosen, createPlan(chosen, seed, !relaxing));
+  sim = new Sim(onEvent, chosen, createPlan(chosen, seed, !relaxing, weatherBefore));
   assignTrains();
   world.setWorks(sim.slowZone);
   applyConditions();
@@ -916,6 +934,7 @@ function newTrip() {
   onward = undefined;
   legs = [];
   skyBefore = 0;
+  weatherBefore = undefined;
   collected = { stamps: [], rewards: [] };
 }
 
@@ -977,6 +996,7 @@ function updateRelax(dt: number) {
   const lines = Object.keys(ROUTES) as RouteId[];
   const next = connectionAt(relaxing.route, sim.current) ?? { route: lines[(lines.indexOf(relaxing.route) + 1) % lines.length], from: undefined };
   relaxing = { ...relaxing, ...next };
+  weatherBefore = sim.weather;
   resetGame();
   announceStation(announce.boarding(sim.current));
 }
@@ -1167,7 +1187,6 @@ function frame(time: number) {
     updateChange(dt);
   }
   const { route } = sim;
-  const { weather } = sim.service;
   if (mode === "playing") {
     slowFrames.add(elapsed);
     accumulator += dt;
@@ -1185,9 +1204,11 @@ function frame(time: number) {
     const tunnel = route.inTunnel(sim.position);
     audio.update(sim.position, Math.abs(sim.velocity), sim.notch, {
       crossing: route.data.crossings.some((c) => Math.abs(c - sim.position) < 90),
-      rain: weather === "rain", tunnel, bridge: route.onBridge(sim.position, -10), sea: sim.position > (route.data.coast ?? Infinity) || sim.position < (route.data.inland ?? 0),
+      rain: atmosphere.falling.rain, tunnel, bridge: route.onBridge(sim.position, -10), sea: sim.position > (route.data.coast ?? Infinity) || sim.position < (route.data.inland ?? 0),
     });
-    if (weather === "rain" || weather === "snow") cab.updateGlass(dt, sim.velocity, weather === "snow", !tunnel);
+    const { rain, snow } = atmosphere.falling;
+    wiping = rain || snow ? 12 : wiping - dt;
+    if (wiping > 0) cab.updateGlass(dt, sim.velocity, tunnel ? 0 : Math.max(rain, snow), snow > rain);
   }
   const clock = mode === "paused" ? sim.clock % 1000 : (time / 1000) % 1000;
   const bangs = world.update(mode === "playing" || mode === "menu" ? dt : 0, clock, sim.position, atmosphere.reach);
@@ -1209,7 +1230,7 @@ function frame(time: number) {
   world.setSignals((signal) => sim.aspect(signal));
   world.setCrossingLights(sim.clock, sim.position);
   updateCamera(mode === "paused" ? 0 : dt);
-  updateConditions();
+  updateConditions(mode === "paused" ? 0 : dt);
   atmosphere.update(clock, dt, route, sim.position, sim.velocity);
   atmosphere.render();
 }
