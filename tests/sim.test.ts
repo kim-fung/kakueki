@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 import * as THREE from "three";
 import { Autopilot } from "../src/autopilot.ts";
 import { FLEET, LONGEST_TRAIN, type TrainId } from "../src/fleet.ts";
-import { SEASONS, SKIES, WEATHERS, createPlan, dailyChallenge, dayKey, seasonOn, seeded, weatherIn, type Season, type Service } from "../src/service.ts";
+import { SEASONS, SKIES, WEATHERS, createPlan, dailyChallenge, dayKey, seasonOn, seeded, skiesIn, weatherIn, type Season, type Service } from "../src/service.ts";
 import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
 import { LOOP_TAPER, ROUTES, otherEnd, type RouteId } from "../src/track.ts";
 import { VIEWS } from "../src/camera.ts";
@@ -19,6 +20,7 @@ import { MOST, Passengers, type Motion, type Place, type Room } from "../src/pas
 import { figureGeometry } from "../src/figures.ts";
 import { PLATFORM_BACK, PLATFORM_FRONT } from "../src/site.ts";
 import { Seasons } from "../src/seasons.ts";
+import { lineCards, missionCards, seasonCards, timeCards, trainCards, weatherCards } from "../src/setup.ts";
 import { hasScene, stampPicture } from "../src/stamps.ts";
 
 const DT = 1 / 60;
@@ -106,6 +108,20 @@ test("changing weather suits the season, and a mixed one can have anything", () 
   assert.deepEqual([...seen("winter")].sort(), ["clear", "fog", "snow"]);
   for (const season of ["spring", "summer", "autumn"] as const) assert.deepEqual([...seen(season)].sort(), ["clear", "fog", "rain"]);
   for (const season of SEASONS) assert.equal(weatherIn(season, "clear"), "clear");
+});
+
+test("snow can only be chosen in winter, or when seasons are mixed", () => {
+  assert.deepEqual(SEASONS.filter((season) => skiesIn(season).includes("snow")), ["mixed", "winter"]);
+  for (const { service } of MISSIONS) assert.ok(skiesIn(service.season).includes(service.weather));
+  for (const season of SEASONS) assert.ok(skiesIn(season).includes("rain") && skiesIn(season).includes("auto"));
+});
+
+test("every choice on the start screen has a picture", () => {
+  const cards = [
+    ...lineCards(), ...missionCards(() => false), ...trainCards(() => undefined), ...trainCards((train) => REWARDS.find((r) => "train" in r && r.train === train)?.id),
+    ...routes.flatMap((route) => [...seasonCards(route), ...SEASONS.flatMap((season) => [...timeCards(route, season), ...weatherCards(route, season)])]),
+  ];
+  assert.deepEqual(cards.map(({ picture }) => picture).filter((name) => !existsSync(new URL(`../public/preview/${name}.webp`, import.meta.url))), []);
 });
 
 test("the daily challenge follows the calendar", () => {

@@ -1,5 +1,16 @@
 # Changelog 更新履歴
 
+## 3.9.1
+
+- **Much lighter on phones:**
+  - Low graphics draw about 40% less, with simpler lighting and shapes, and haze that starts nearer. If the game is still slow, Low now makes the picture softer and then the view shorter, step by step, until it keeps up.
+  - Phones use far less memory. Pictures on surfaces are half the size, and lines you have left are cleared from the graphics memory.
+  - Phones start on Medium instead of High, the scene behind the menu is redrawn less often, and so are the cab's screens and wet windscreen.
+- The time and weather pictures on the start screen now follow the season you choose.
+- Snow can only be chosen in winter, or when seasons are mixed. If you had picked snow and change to a warmer season, it turns to rain.
+- Nobody lies on the beach at Shiomi in autumn or winter, or while it snows.
+- Festival-goers and hot spring guests wear cotton robes in summer and when seasons are mixed, and ordinary clothes the rest of the year.
+
 ## 3.9.0
 
 - **Missions 任務:** twelve short jobs with goals of their own, from a first run in spring to the last train through the snow. Choose Missions on the start screen.

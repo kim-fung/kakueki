@@ -53,7 +53,7 @@ There are on-screen buttons for touch.
 - **Signals:** slow to 45 km/h after a yellow signal, and stop before a red one. Passing a red signal costs 50 points.
 - **Hills:** hold the brake before you set off uphill, or the train rolls back. Brake early on the way down.
 - **Falling rain and snow:** strong power or braking makes the wheels slip. The last page before you set off lists the notches to avoid.
-- **Graphics:** the game starts on High and lowers itself if it runs slowly. You can also choose a setting on the start or pause screen.
+- **Graphics:** the game starts on High, or Medium on a phone, and lowers itself if it runs slowly. You can also choose a setting on the start or pause screen.
 - **No voice?** Announcements use your device's Japanese voice. Without one you still get the captions. On Windows, add Japanese under **Settings > Time & language > Speech**.
 
 ## Features 特徴
@@ -240,7 +240,7 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite. Good p
 - **Station districts:** `places.ts` and `sights.ts`, drawn in `citysights.ts`, `centralsights.ts` and `countrysights.ts`
 - **Building blocks:** `site.ts` and `layout.ts` (placing objects beside the track), `kit.ts` (shared materials), `seasons.ts` (how plants and the ground change through the year), `models.ts` and `textures.ts` (shapes and surfaces), `figures.ts` and `people.ts` (people and crowds)
 - **Trains:** `nose.ts` (streamlined noses), `carside.ts` (painted sides), `cabin.ts` (seats and still passengers inside), `passengers.ts` (people who move about in the car you sit in), `cab.ts` (the driver's cab and its instruments)
-- **Light and weather:** `atmosphere.ts`, `shadows.ts` and `shading.ts`
+- **Light and weather:** `atmosphere.ts`, `shadows.ts`, `shading.ts` and `detail.ts` (what phones and the lowest graphics leave out)
 - **Sound:** `audio.ts`, `music.ts` and `announcer.ts`
 - **Screen:** `camera.ts` and `director.ts` (views, and which one relax mode picks), `map.ts` (the metro map and the line strip), `setup.ts` (the start screen), `collection.ts` and `stamps.ts` (rewards and the stamp book)
 

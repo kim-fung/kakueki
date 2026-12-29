@@ -26,6 +26,8 @@ export interface World extends Passengers {
   setSignals(aspect: (signal: number) => Aspect): void;
   /** Call when this world comes into view, and when the season changes. */
   setSeason(season: Season): void;
+  /** Call when another world takes this one's place, to free the memory it takes up. */
+  rest(): void;
   /** Returns how many fireworks have just burst. */
   update(dt: number, time: number, trainPosition: number, reach: number): number;
 }
@@ -97,6 +99,7 @@ export function createWorld(id: RouteId): World {
       const line = route.data.snowLine;
       setSnowLine(line && [line[0] + THAW[season], line[1] + THAW[season]]);
     },
+    rest: () => site.layout.rest(),
     update(dt, time, trainPosition, reach) {
       site.layout.show(trainPosition, reach);
       setTunnels(tunnels.filter(({ span }) => span.to > trainPosition - 700 && span.from < trainPosition + reach + 160));

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { detail } from "./detail.ts";
 import { driverGeometry, limb } from "./figures.ts";
 import { FLEET, type TrainId } from "./fleet.ts";
 import { block, cityMaterial, merge, paint, tube } from "./models.ts";
@@ -33,17 +34,23 @@ const PIVOT = { x: 235, y: 292 };
 const WIPER_REACH = 215;
 const TOP_SPEED = 120;
 
+/** Seconds between new pictures for the main screen, the other screens and the wet windscreen. Sending them is slow on a phone. */
+const REDRAW = detail.phone ? { main: 0.12, others: 0.5, glass: 0.08 } : { main: 0.06, others: 0.25, glass: 0 };
+
 /** A screen or gauge panel that is redrawn while the train runs. */
 class Panel {
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private ctx: Ctx;
   private texture: THREE.CanvasTexture;
+  private size: [width: number, height: number];
 
   constructor(width: number, height: number, w: number, h: number) {
     const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = width * detail.pictures;
+    canvas.height = height * detail.pictures;
+    this.size = [width, height];
     this.ctx = canvas.getContext("2d")!;
+    this.ctx.scale(detail.pictures, detail.pictures);
     this.texture = new THREE.CanvasTexture(canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.anisotropy = 8;
@@ -53,7 +60,7 @@ class Panel {
   draw(paintPanel: (ctx: Ctx, width: number, height: number) => void) {
     const { ctx } = this;
     ctx.save();
-    paintPanel(ctx, ctx.canvas.width, ctx.canvas.height);
+    paintPanel(ctx, ...this.size);
     ctx.restore();
     this.texture.needsUpdate = true;
   }
@@ -228,6 +235,7 @@ export class Cab {
   private driver: Driver;
   private sinceMain = 1;
   private sinceOther = 1;
+  private sinceGlass = 0;
 
   constructor() {
     const inside = (options: THREE.MeshStandardMaterialParameters) => cityMaterial(options, 0, 0);
@@ -549,11 +557,11 @@ export class Cab {
 
     this.sinceMain += dt;
     this.sinceOther += dt;
-    if (this.sinceMain > 0.06) {
+    if (this.sinceMain > REDRAW.main) {
       this.sinceMain = 0;
       this.main.draw((ctx, w, h) => (this.theme.dials ? this.drawDials(ctx, w, h, sim, night) : drawSpeed(ctx, w, h, sim, automatic)));
     }
-    if (this.sinceOther > 0.25) {
+    if (this.sinceOther > REDRAW.others) {
       this.sinceOther = 0;
       this.ats.draw((ctx, w, h) => drawAts(ctx, w, h, sim, automatic));
       this.info.draw((ctx, w, h) => (this.theme.dials ? drawTimetable(ctx, w, h, sim, night) : drawInfo(ctx, w, h, sim)));
@@ -625,6 +633,9 @@ export class Cab {
     ctx.arc(PIVOT.x, PIVOT.y, WIPER_REACH, from - Math.PI / 2, to - Math.PI / 2);
     ctx.fill();
     ctx.globalCompositeOperation = "source-over";
+    this.sinceGlass += dt;
+    if (this.sinceGlass <= REDRAW.glass) return;
+    this.sinceGlass = 0;
     this.glass.material.map!.needsUpdate = true;
   }
 }

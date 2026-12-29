@@ -81,6 +81,7 @@ export function gather(site: Site, s: number, y: number, spots: [along: number, 
   const crowd = new Crowd(site, spots.length, { s, coats });
   spots.forEach(([along, lateral, turn], i) => crowd.place(i, s + along, lateral, y, turn, site.between(0.9, 1.05)));
   crowd.settle();
+  return crowd;
 }
 
 /** Petals or leaves drifting down around the train while it passes through, in some seasons only. */

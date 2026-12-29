@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { detail } from "./detail.ts";
 
 const MAX_TUNNELS = 3;
 
@@ -21,7 +22,33 @@ const shared = {
   groundPlane: { value: new THREE.Vector3() },
   /** Heights between which lying snow begins and is complete. */
   snowLine: { value: new THREE.Vector2(1e4, 2e4) },
+  /** Light from the sky overhead, from the sides and from below, for the simple kind of lighting. */
+  skyTop: { value: new THREE.Color() },
+  skySide: { value: new THREE.Color() },
+  skyBelow: { value: new THREE.Color() },
 };
+
+const cityMaterials = new Set<THREE.MeshStandardMaterial>();
+const describe = (material: THREE.MeshStandardMaterial) => {
+  if (detail.simple) material.defines!.SIMPLE = "";
+  else delete material.defines!.SIMPLE;
+};
+
+/** Switches every surface between full and simple lighting. */
+export function setSimple(simple: boolean) {
+  if (detail.simple === simple) return;
+  detail.simple = simple;
+  for (const material of cityMaterials) {
+    describe(material);
+    material.needsUpdate = true;
+  }
+}
+
+export function setSkyLight(top: number[], side: number[], below: number[]) {
+  shared.skyTop.value.setRGB(top[0], top[1], top[2], THREE.LinearSRGBColorSpace);
+  shared.skySide.value.setRGB(side[0], side[1], side[2], THREE.LinearSRGBColorSpace);
+  shared.skyBelow.value.setRGB(below[0], below[1], below[2], THREE.LinearSRGBColorSpace);
+}
 
 /** Tells materials how high the ground is at a point, and which way it slopes. */
 export function setGroundPlane(x: number, z: number, height: number, slopeX: number, slopeZ: number) {
@@ -98,6 +125,33 @@ const patchCode = `
     return mix(mix(dots(i), dots(i + vec2(1, 0)), f.x), mix(dots(i + vec2(0, 1)), dots(i + vec2(1, 1)), f.x), f.y);
   }`;
 
+/** Sun, sky and headlight without the finer points of how surfaces reflect, for devices that can't keep up. */
+const simpleLight = `
+  vec3 view = normalize(vViewPosition);
+  vec3 upward = viewMatrix[1].xyz;
+  vec3 matte = diffuseColor.rgb * (1.0 - metalnessFactor);
+  vec3 shine = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor);
+  float gloss = 1.0 - roughnessFactor;
+  float high = dot(normal, upward);
+  vec3 around = high > 0.0 ? mix(skySide, skyTop, high) : mix(skySide, skyBelow, -high);
+  reflectedLight.indirectDiffuse += matte * (around + getHemisphereLightIrradiance(hemisphereLights[0], normal) * RECIPROCAL_PI);
+  float facing = max(dot(normal, directionalLights[0].direction), 0.0);
+  reflectedLight.directDiffuse += matte * directionalLights[0].color * facing * RECIPROCAL_PI;
+  vec3 bounce = reflect(-view, normal);
+  float rise = dot(bounce, upward);
+  vec3 seen = rise > 0.0 ? mix(skySide, skyTop, smoothstep(0.0, 0.6, rise)) : mix(skySide, skyBelow, min(-rise * 2.0, 1.0));
+  float edge = 1.0 - max(dot(normal, view), 0.0);
+  reflectedLight.indirectSpecular += seen * (shine + max(vec3(gloss) - shine, 0.0) * edge * edge * edge * edge * edge);
+  if (gloss > 0.4 && facing > 0.0) {
+    float spread = max(roughnessFactor * roughnessFactor, 0.06);
+    reflectedLight.directSpecular += shine * directionalLights[0].color * facing * pow(max(dot(bounce, directionalLights[0].direction), 0.0), 0.5 / (spread * spread)) / (12.6 * spread * spread);
+  }
+  if (spotLights[0].color.r > 0.0) {
+    IncidentLight beam;
+    getSpotLightInfo(spotLights[0], -vViewPosition, beam);
+    reflectedLight.directDiffuse += matte * beam.color * max(dot(normal, beam.direction), 0.0) * RECIPROCAL_PI;
+  }`;
+
 /**
  * Standard material that also knows about street glow, tunnels, snow and rain.
  * Its transparency channel goes above 1 on surfaces wet enough to mirror what is around them.
@@ -129,6 +183,7 @@ export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow
         uniform float puddleAmount;
         uniform vec3 groundPlane;
         uniform vec2 snowLine;
+        uniform vec3 skyTop, skySide, skyBelow;
         ${patchCode}
         ${tunnelCode}`)
       .replace("#include <map_fragment>", `#include <map_fragment>
@@ -161,6 +216,11 @@ export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow
         totalEmissiveRadiance += diffuseColor.rgb * streetLight * streetAmount * exp(-max(vPlace.y - dot(vec3(vPlace.xz, 1.0), groundPlane), 0.0) / 6.0) * (1.0 - inside);
         float lamp = pow(0.5 + 0.5 * cos(tunnel.y * 0.314159), 3.0);
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.68, 0.36) * (0.05 + 0.42 * lamp) * inside;`)
+      .replace("#include <lights_physical_fragment>", `#ifdef SIMPLE
+        ${simpleLight}
+        #else
+        #include <lights_physical_fragment>`)
+      .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n#endif")
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>
         float daylight = mix(1.0, 0.03, inside);
         reflectedLight.directDiffuse *= daylight;
@@ -173,6 +233,8 @@ export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow
       gl_FragColor.a += soaked * mix(0.4, 1.0, puddle);`);
   };
   material.customProgramCacheKey = () => "city";
+  describe(material);
+  cityMaterials.add(material);
   return material;
 }
 
@@ -495,7 +557,9 @@ export function houseGeometry(random: () => number, bays: number, depth: number,
     for (let i = 0; i < 4; i++) parts.push(block(0.12, 0.24, 0.07, side * (depth / 2 + 0.62), height - 0.1, (i - 1.5) * length * 0.27, 0x4b3a2e));
   }
   parts.push(block(0.5, 1.4, 0.5, depth * 0.2, height + 1.9, -length * 0.3, 0x8d8a84));
-  return merge(parts);
+  const geometry = merge(parts);
+  geometry.userData.far = merge(parts.slice(0, 3));
+  return geometry;
 }
 
 /** A broad tree for hillsides, about two units across. */

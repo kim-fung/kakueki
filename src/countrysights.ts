@@ -137,12 +137,7 @@ export const resort: Builder = (site, span) => {
   for (let s = span.from + 6; s < span.to; s += 15) tree(s, at(2.4), sand(2.4) - 0.2, site.between(0.9, 1.15), random() * 6);
   for (let s = span.from + 10; s < span.to; s += 11) tree(s, -30 + site.between(-2, 2), STREET_Y, site.between(0.8, 1.2), random() * 6);
 
-  // Summer things are put away in the cold months and when it snows
   const summer = cityMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  let snowing = false;
-  const tidy = () => { summer.visible = !snowing && kit.seasons.has(["spring", "summer"]); };
-  kit.seasons.follow(tidy);
-  kit.changes.push((c) => { snowing = c.snow > 0; tidy(); });
   const parasol = merge([tube(0.04, 2.3, 0, 1.15, 0, 0xf4f1ea, 6), ...Array.from({ length: 8 }, (_, i) => paint(new THREE.ConeGeometry(1.5, 0.6, 1, 1, true, (i / 8) * Math.PI * 2, Math.PI / 4).translate(0, 2.3, 0), i % 2 ? 0xffffff : 0xa0a0a0))]);
   const lounger = merge([block(0.65, 0.08, 1.4, 0, 0.32, 0, 0xffffff), paint(new THREE.BoxGeometry(0.65, 0.08, 0.7).rotateX(0.7).translate(0, 0.54, 0.9), 0xffffff), block(0.6, 0.3, 0.06, 0, 0.15, -0.5, 0xb0a894), block(0.6, 0.3, 0.06, 0, 0.15, 0.5, 0xb0a894)]);
   const bright = tints([0xff6b5a, 0x35b0b8, 0xffd23e, 0x5a9af0, 0xff9ac0, 0x6ccf7a]);
@@ -154,8 +149,16 @@ export const resort: Builder = (site, span) => {
       for (const side of [-1, 1]) layout.add(lounger, summer, z, layout.place(z + side * 0.9, x + 0.4, sand(x - 5.2), Math.PI / 2 + 0.15 * side), site.pick(bright));
     }
   }
-  gather(site, (span.from + span.to) / 2 - 60, sand(9), Array.from({ length: 24 }, () => [site.between(-110, 40), at(site.between(6, 12)), random() * 6] as [number, number, number]), bright);
-  gather(site, (span.from + span.to) / 2 + 110, sand(9), Array.from({ length: 18 }, () => [site.between(-50, 60), at(site.between(6, 12)), random() * 6] as [number, number, number]), bright);
+  const bathers = [gather(site, (span.from + span.to) / 2 - 60, sand(9), Array.from({ length: 24 }, () => [site.between(-110, 40), at(site.between(6, 12)), random() * 6] as [number, number, number]), bright),
+  gather(site, (span.from + span.to) / 2 + 110, sand(9), Array.from({ length: 18 }, () => [site.between(-50, 60), at(site.between(6, 12)), random() * 6] as [number, number, number]), bright)];
+  // Summer things are put away in the cold months and when it snows, and nobody lies on the beach
+  let snowing = false;
+  const tidy = () => {
+    summer.visible = !snowing && kit.seasons.has(["spring", "summer"]);
+    for (const crowd of bathers) crowd.visible = summer.visible;
+  };
+  kit.seasons.follow(tidy);
+  kit.changes.push((c) => { snowing = c.snow > 0; tidy(); });
 
   // Beach houses on stilts, surfboards and the lifeguard's chair
   const hut = merge([

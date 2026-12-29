@@ -76,6 +76,9 @@ const FIRST: Weather[] = ["clear", "clear", "clear", "rain", "snow", "fog"];
 export const weatherIn = (season: Season, weather: Weather): Weather =>
   (season === "winter" && weather === "rain" ? "snow" : season !== "winter" && season !== "mixed" && weather === "snow" ? "rain" : weather);
 
+/** What the player can ask for at this time of year. */
+export const skiesIn = (season: Season) => SKIES.filter((sky) => sky !== "snow" || season === "mixed" || season === "winter");
+
 /** Decides where along the line the weather changes, always well before the next station. */
 function createForecast({ route, weather, season, from = 0 }: Service, seed: number, now?: Weather): Plan["forecast"] {
   if (weather !== "auto") return [{ from: 0, weather }];

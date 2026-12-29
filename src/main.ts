@@ -5,9 +5,10 @@ import { Atmosphere, QUALITIES, type Quality } from "./atmosphere.ts";
 import { TrainAudio } from "./audio.ts";
 import { Collection, MISSION_REWARDS, PERFECT, REWARDS, STAMP_STATIONS, type Reward, type RewardId } from "./collection.ts";
 import {
-  SEASON_NAMES, STEPS, STEP_NAMES, TIME_NAMES, WEATHER_NAMES, ja, lineCards, missionCards, picks, pictureButtons, preload, preview, progress, seasonCards, timeCards, trainCards, trainPicture, weatherCards, type Step, type Way,
+  SEASON_NAMES, STEPS, STEP_NAMES, TIME_NAMES, WEATHER_NAMES, ja, lineCards, missionCards, picks, pictureButtons, preload, preview, progress, seasonCards, skyPicture, timeCards, trainCards, trainPicture, weatherCards, type Step, type Way,
 } from "./setup.ts";
 import { Cab } from "./cab.ts";
+import { detail } from "./detail.ts";
 import { CameraRig, VIEWS, VIEW_NAMES, type Shot, type View } from "./camera.ts";
 import { Autopilot } from "./autopilot.ts";
 import { Director } from "./director.ts";
@@ -16,7 +17,7 @@ import { changesOn, connectionAt, mostPossible, totalScore, type Connection, typ
 import { MISSIONS, missionPlan, missionTrip, tripOf, type Goal, type GoalState, type Mission } from "./missions.ts";
 import { LINE_COLORS, LineStrip, MAP, mapPoint, metroMap } from "./map.ts";
 import {
-  DEFAULT_SERVICE, SEASONS, SKIES, TIMES, createPlan, dailyChallenge, dayKey, isSlippery, servedStations, type Incident, type Season, type Service, type Sky, type Time, type Weather,
+  DEFAULT_SERVICE, SEASONS, TIMES, createPlan, dailyChallenge, dayKey, isSlippery, servedStations, skiesIn, type Incident, type Season, type Service, type Sky, type Time, type Weather,
 } from "./service.ts";
 import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, strongestBrake, tripTime, type SimEvent } from "./sim.ts";
 import { INK, stampPicture } from "./stamps.ts";
@@ -50,7 +51,7 @@ function loadService(): Service {
   try {
     const saved = JSON.parse(load("service") ?? "{}") as Partial<Service>;
     const service = { ...DEFAULT_SERVICE, ...saved };
-    if (SEASONS.includes(service.season) && TIMES.includes(service.time) && SKIES.includes(service.weather) && service.route in ROUTES && service.train in FLEET) return service;
+    if (SEASONS.includes(service.season) && TIMES.includes(service.time) && skiesIn(service.season).includes(service.weather) && service.route in ROUTES && service.train in FLEET) return service;
   } catch {
     // Fall through to the default
   }
@@ -103,7 +104,7 @@ let announce = createAnnouncements(sim);
 let messageUntil = 0;
 
 const savedQuality = QUALITIES.find((q) => q === load("graphics"));
-let quality: Quality = savedQuality ?? "high";
+let quality: Quality = savedQuality ?? (detail.phone ? "medium" : "high");
 /** Until the player picks a setting, graphics drop by themselves if frames are slow. */
 let autoQuality = savedQuality === undefined;
 
@@ -133,7 +134,10 @@ function showWorld(id: RouteId) {
   if (!worlds.has(id)) worlds.set(id, createWorld(id));
   const next = worlds.get(id)!;
   if (next === world) return;
-  if (world) atmosphere.scene.remove(world.root);
+  if (world) {
+    atmosphere.scene.remove(world.root);
+    if (detail.phone) world.rest();
+  }
   world = next;
   atmosphere.scene.add(world.root);
   world.setSeason(sim.service.season);
@@ -517,7 +521,10 @@ function choose(name: string, value: string) {
   if (name === "route") service.route = value as RouteId;
   if (name === "train") service.train = value as TrainId;
   if (name === "style") service.expert = value === "expert";
-  if (name === "season") service.season = value as Season;
+  if (name === "season") {
+    service.season = value as Season;
+    if (!skiesIn(service.season).includes(service.weather)) service.weather = "rain";
+  }
   if (name === "time") service.time = value as Time;
   if (name === "weather") service.weather = value as Sky;
   save("service", JSON.stringify(service));
@@ -706,8 +713,12 @@ function showMenu() {
   bind("map", showMap);
   bind("book", showBook);
   bindQuality();
-  preload("line", service.route, painted);
+  preload("line", service.route, service.season, painted);
 }
+
+/** The times and weather to choose from, as they look in the chosen season. */
+const skyPicks = () => picks("time", `Time ${ja("時間")}`, timeCards(service.route, service.season), service.time)
+  + picks("weather", `Weather ${ja("天気")}`, weatherCards(service.route, service.season), service.weather);
 
 function showStep(step: Step) {
   menuView = MENU_VIEWS[step];
@@ -720,8 +731,7 @@ function showStep(step: Step) {
     line: () => picks("route", "Line", lineCards(), service.route),
     train: () => picks("train", "Train", trainCards(painted), service.train, 2),
     sky: () => picks("season", `Season ${ja("季節")}`, seasonCards(service.route), service.season)
-      + picks("time", `Time ${ja("時間")}`, timeCards(service.route), service.time)
-      + picks("weather", `Weather ${ja("天気")}`, weatherCards(service.route), service.weather),
+      + `<div id="skies">${skyPicks()}</div>`,
     ready: readyPage,
   };
   showPanel(`${progress(way, step)}
@@ -739,26 +749,28 @@ function showStep(step: Step) {
     if (last) begin();
     else showStep(steps[at + 1]);
   });
-  panel.querySelectorAll<HTMLInputElement>("input").forEach((input) => input.addEventListener("change", () => {
-    choose(input.name, input.value);
+  panel.querySelector("form")!.addEventListener("change", ({ target }) => {
+    const { name, value } = target as HTMLInputElement;
+    choose(name, value);
+    if (name === "season") $("skies").innerHTML = skyPicks();
     if (step === "ready") setText("note", readyNote());
-  }));
+  });
   panel.querySelectorAll<HTMLButtonElement>("[data-step]").forEach((button) =>
     button.addEventListener("click", () => showStep(button.dataset.step as Step)));
   bind("back", () => (at ? showStep(steps[at - 1]) : showMenu()));
   if (!last) bind("skip", begin);
-  preload(steps[at + 1], service.route, painted);
+  preload(steps[at + 1], service.route, service.season, painted);
 }
 
 function readyPage() {
   const { data } = ROUTES[service.route];
   const { season } = service;
   const [time, weather] = [TIME_NAMES[service.time], WEATHER_NAMES[service.weather]];
-  const sky = service.weather !== "clear" ? service.weather : service.time !== "day" || season === "mixed" ? service.time : season;
+  const sky = skyPicture(service.route, season, service.weather === "clear" ? service.time : service.weather);
   const chosen: [step: Step, picture: string, text: string, japanese: string][] = [
     ["line", `line-${service.route}`, data.name, data.kanji],
     ["train", trainPicture(service.train, painted(service.train)), FLEET[service.train].name, FLEET[service.train].kanji],
-    ["sky", `${service.route}-${sky}`, `${capital(whenText(service))}, ${weatherNames[service.weather]}`, `${season === "mixed" ? "" : `${SEASON_NAMES[season][1]}・`}${time[1]}・${weather[1]}`],
+    ["sky", sky, `${capital(whenText(service))}, ${weatherNames[service.weather]}`, `${season === "mixed" ? "" : `${SEASON_NAMES[season][1]}・`}${time[1]}・${weather[1]}`],
   ];
   const [short, full] = [journey(true), journey(false)];
   const single = short.count === full.count;
@@ -1281,7 +1293,8 @@ const slowFrames = {
   },
   add(seconds: number) {
     // Very long gaps mean the page was in the background, not that it was slow
-    if (!autoQuality || quality === "low" || seconds > 3) return;
+    // The lowest setting keeps adjusting itself, even when it was picked by hand
+    if (!(autoQuality || quality === "low") || seconds > 3) return;
     if (this.settling > 0) {
       this.settling -= seconds;
       return;
@@ -1291,7 +1304,7 @@ const slowFrames = {
     if (this.total < 3 || this.count < 4) return;
     const average = this.total / this.count;
     this.reset();
-    if (average < 1 / 38 || atmosphere.soften()) return;
+    if (average < 1 / (quality === "low" ? 28 : 38) || atmosphere.soften() || atmosphere.shorten() || quality === "low") return;
     quality = QUALITIES[QUALITIES.indexOf(quality) - 1];
     atmosphere.setQuality(quality);
     say(`Graphics set to ${quality} to keep the game smooth.`);
@@ -1301,11 +1314,12 @@ const slowFrames = {
 let previousTime = 0;
 let accumulator = 0;
 
-/** Milliseconds between pictures while the game is paused, when nothing moves. */
+/** Milliseconds between pictures while the game is paused or hidden behind the menu. */
 const RESTING = 100;
 
 function frame(time: number) {
-  if (mode === "paused" && time - previousTime < RESTING) return;
+  // On a phone the menu covers nearly all of the scene
+  if ((mode === "paused" || (mode === "menu" && detail.phone)) && time - previousTime < RESTING) return;
   const elapsed = (time - previousTime) / 1000;
   const dt = Math.min(elapsed, 0.1);
   previousTime = time;
@@ -1338,7 +1352,7 @@ function frame(time: number) {
     });
     const { rain, snow } = atmosphere.falling;
     wiping = rain || snow ? 12 : wiping - dt;
-    if (wiping > 0) cab.updateGlass(dt, sim.velocity, tunnel ? 0 : Math.max(rain, snow), snow > rain);
+    if (wiping > 0 && cab.root.visible) cab.updateGlass(dt, sim.velocity, tunnel ? 0 : Math.max(rain, snow), snow > rain);
   }
   const clock = mode === "paused" ? sim.clock % 1000 : (time / 1000) % 1000;
   const bangs = world.update(mode === "playing" || mode === "menu" ? dt : 0, clock, sim.position, atmosphere.reach);

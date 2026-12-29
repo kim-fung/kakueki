@@ -1,21 +1,28 @@
 import * as THREE from "three";
 import type { Livery } from "./carside.ts";
+import { detail } from "./detail.ts";
 import { seeded } from "./service.ts";
 
 export const JP_FONT = '"Yu Gothic", "Hiragino Sans", "Noto Sans JP", sans-serif';
 type Ctx = CanvasRenderingContext2D;
 
-function createCanvas(width: number, height: number) {
+/** Smaller pictures than this gain too little from being shrunk. */
+const SHRINKS = 256;
+
+/** Everything is painted as if at full size, and larger pictures come out smaller where memory is short. */
+function createCanvas(width: number, height: number, scale = Math.max(width, height) < SHRINKS ? 1 : detail.pictures) {
   const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  return { canvas, ctx: canvas.getContext("2d")! };
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(scale, scale);
+  return { canvas, ctx };
 }
 
 function toTexture(canvas: HTMLCanvasElement, color = true) {
   const texture = new THREE.CanvasTexture(canvas);
   if (color) texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = detail.phone ? 2 : 8;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   return texture;
 }
@@ -29,7 +36,9 @@ export function canvasTexture(width: number, height: number, draw: (ctx: Ctx) =>
 /** Puts several pictures of the same size next to each other in one, so that things showing different ones can be drawn together. */
 export function sideBySide(maps: THREE.CanvasTexture[]) {
   const { width, height } = maps[0].image as HTMLCanvasElement;
-  return canvasTexture(width * maps.length, height, (ctx) => maps.forEach((map, i) => ctx.drawImage(map.image as HTMLCanvasElement, i * width, 0)));
+  const { canvas, ctx } = createCanvas(width * maps.length, height, 1);
+  maps.forEach((map, i) => ctx.drawImage(map.image as HTMLCanvasElement, i * width, 0));
+  return toTexture(canvas);
 }
 
 /** Copies of a shape, each showing one of the pictures that are side by side. */

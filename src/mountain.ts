@@ -505,6 +505,7 @@ function buildHotSprings(site: Site) {
   };
   const [front, back] = [[inn(3, 4, 8), inn(2, 4, 8), inn(3, 5, 8), inn(4, 4, 8)], [inn(4, 5, 10), inn(5, 6, 11)]];
   const lantern = paint(new THREE.SphereGeometry(0.24, 10, 8).scale(1, 1.3, 1), 0xffffff);
+  Object.assign(lantern.userData, { far: paint(new THREE.SphereGeometry(0.24, 7, 4).scale(1, 1.3, 1), 0xffffff), simpler: 60 });
   const paperLight = kit.bright(new THREE.MeshBasicMaterial({ color: 0xffb866 }), 0.8, 1.9);
   kit.changes.push((c) => paperLight.color.setRGB(1, 0.62, 0.3).multiplyScalar(0.8 + c.night * 1.3));
 
@@ -604,7 +605,7 @@ function buildHotSprings(site: Site) {
     ...Array.from({ length: 5 }, (_, i) => ({ s: from + 40 + i * 66, lateral: 68, y: 9, spread: 2, rise: 12, count: 7 })),
   ], 8.5, 0.24);
 
-  // Guests out for a stroll in cotton robes
+  // Guests out for a stroll, in cotton robes unless it is cold
   const guests = new Crowd(site, 22, { s: bath, coats: YUKATA, role: "robe" });
   const people = Array.from({ length: 22 }, (_, i) => ({
     s: site.between(from + 10, to - 10), lateral: i % 3 ? site.between(51.4, 54) : site.between(32.8, 34.8), direction: random() < 0.5 ? 1 : -1,

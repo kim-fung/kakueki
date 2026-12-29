@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { detail } from "./detail.ts";
 import { size } from "./layout.ts";
 import { ROLES, peopleMaterial, personGeometry, type Role } from "./figures.ts";
 import { block, merge, paint, tube, weld } from "./models.ts";
@@ -17,12 +18,17 @@ function umbrellaGeometry() {
 let shapes: { near: THREE.BufferGeometry; far: THREE.BufferGeometry; umbrella: THREE.BufferGeometry } | undefined;
 /** Beyond this many metres people are small enough to draw more simply. */
 const FAR = 90;
+/** On the lowest graphics, those who move along the line are left out beyond this many metres. */
+const TOO_FAR = 150;
+const farFrom = () => (detail.simple ? 12 : FAR);
 /** Half-turns of the legs for each metre walked. */
 const STEPS = 4.2;
 
 /** What is known about each member of a crowd. */
 interface Member {
   coat: THREE.Color;
+  /** What they wear instead when it is too cold for a cotton robe. */
+  warm: THREE.Color;
   umbrella: THREE.Color;
   matrix: THREE.Matrix4;
   s: number;
@@ -37,6 +43,11 @@ class Copies {
   /** Who is in each place, so that colours are only written when that changes. */
   private order: number[] = [];
 
+  /** Call when members have changed colour. */
+  repaint() {
+    this.order = [];
+  }
+
   constructor(geometry: THREE.BufferGeometry, material: THREE.Material, count: number) {
     this.mesh = new THREE.InstancedMesh(geometry, material, count);
     for (let i = 0; i < count; i++) this.mesh.setColorAt(i, COATS[0]);
@@ -44,7 +55,7 @@ class Copies {
     this.mesh.count = 0;
   }
 
-  show(members: Member[], who: number[], color: "coat" | "umbrella", role = 0) {
+  show(members: Member[], who: number[], color: "coat" | "warm" | "umbrella", role = 0) {
     const { mesh, order } = this;
     const pose = mesh.geometry.attributes.pose as THREE.InstancedBufferAttribute | undefined;
     who.forEach((id, place) => {
@@ -67,6 +78,7 @@ export class Crowd {
   private site: Site;
   private role: number;
   private members: Member[];
+  private wasRobed?: boolean;
   private near: Copies;
   /** Those far enough away to draw more simply, in a crowd that moves along the line. */
   private far?: Copies;
@@ -77,7 +89,7 @@ export class Crowd {
     this.role = ROLES[options.role ?? "passenger"];
     shapes ??= { near: weld(personGeometry()), far: weld(personGeometry(true)), umbrella: umbrellaGeometry() };
     const coats = Array.from({ length: count }, () => site.pick(options.coats ?? COATS));
-    this.members = coats.map((coat) => ({ coat, umbrella: options.umbrellas ? site.pick(UMBRELLAS) : coat, matrix: new THREE.Matrix4(), s: 0, step: 0, about: false }));
+    this.members = coats.map((coat, i) => ({ coat, warm: COATS[(i * 5) % COATS.length], umbrella: options.umbrellas ? site.pick(UMBRELLAS) : coat, matrix: new THREE.Matrix4(), s: 0, step: 0, about: false }));
     const { s } = options;
     const add = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
       const copies = new Copies(geometry, material, count);
@@ -99,11 +111,16 @@ export class Crowd {
     const [near, far] = [own(shapes.near, shared), own(shapes.far, s === undefined ? pose() : shared)];
     this.near = add(near, peopleMaterial());
     if (s === undefined) this.far = add(far, peopleMaterial());
-    else site.updates.push((_, __, position) => { this.near.mesh.geometry = Math.abs(position - s) > FAR + 60 ? far : near; });
+    else site.updates.push((_, __, position) => { this.near.mesh.geometry = detail.simple || Math.abs(position - s) > FAR + 60 ? far : near; });
     if (options.umbrellas) {
       const { mesh } = (this.umbrellas = add(shapes.umbrella, site.kit.props));
       site.kit.changes.push((c) => { mesh.visible = c.wet > 0.6 || c.snow > 0; });
     }
+  }
+
+  /** Cotton robes are for summer, and for places that are known for them. */
+  private get robed() {
+    return this.role === ROLES.robe && this.site.kit.seasons.has(["summer"]);
   }
 
   /** `walked` is how far someone on the move has come. */
@@ -128,11 +145,18 @@ export class Crowd {
 
   /** Shows everyone where they have been placed. People far from `position`, if given, are drawn more simply. */
   commit(position?: number) {
-    const { members, role } = this;
-    const about = members.flatMap((m, i) => (m.about ? [i] : []));
-    const distant = (i: number) => this.far !== undefined && position !== undefined && Math.abs(members[i].s - position) > FAR;
-    this.near.show(members, about.filter((i) => !distant(i)), "coat", role);
-    this.far?.show(members, about.filter(distant), "coat", role);
+    const { members, robed } = this;
+    const changing = this.role === ROLES.robe && robed !== this.wasRobed;
+    if (changing) for (const copies of [this.near, this.far]) copies?.repaint();
+    this.wasRobed = robed;
+    const cold = this.role === ROLES.robe && !robed;
+    const role = cold ? ROLES.passenger : this.role;
+    const color = cold ? "warm" : "coat";
+    const unseen = (m: Member) => detail.simple && position !== undefined && Math.abs(m.s - position) > TOO_FAR;
+    const about = members.flatMap((m, i) => (m.about && !unseen(m) ? [i] : []));
+    const distant = (i: number) => this.far !== undefined && position !== undefined && Math.abs(members[i].s - position) > farFrom();
+    this.near.show(members, about.filter((i) => !distant(i)), color, role);
+    this.far?.show(members, about.filter(distant), color, role);
     this.umbrellas?.show(members, about, "umbrella");
   }
 

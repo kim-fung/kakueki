@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { detail } from "./detail.ts";
 import { STILL } from "./shadows.ts";
 import type { Route } from "./track.ts";
 
@@ -16,6 +17,8 @@ const VIEW_PER_METRE = 3600;
 const JOINED = 1536;
 /** Beyond this many metres, shapes that have a simpler version use it. A geometry can set its own distance. */
 const SIMPLER = 300;
+/** On the lowest graphics, small things disappear and shapes turn simple at these shares of the usual distance. */
+const EARLIER = { reach: 0.6, simpler: 0.35 };
 
 export const size = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -257,12 +260,24 @@ export class Layout {
 
   /** Shows only the stretches near the train. */
   show(position: number, reach: number) {
+    const early = detail.simple ? EARLIER : { reach: 1, simpler: 1 };
     for (const { group, from, to, reach: own, shapes } of this.groups.values()) {
-      group.visible = to > position - Math.min(own, 420) && from < position + Math.min(own, reach);
+      group.visible = to > position - Math.min(own * early.reach, 420, reach) && from < position + Math.min(own * early.reach, reach);
       if (!group.visible || !shapes.length) continue;
       const distance = Math.max(from - position, position - to);
-      for (const { mesh, near, far, simpler } of shapes) mesh.geometry = distance > simpler ? far : near;
+      for (const { mesh, near, far, simpler } of shapes) mesh.geometry = distance > simpler * early.simpler ? far : near;
     }
+  }
+
+  /** Clears everything out of the graphics card's memory. It goes back by itself when shown again. */
+  rest() {
+    for (const { shapes } of this.groups.values()) for (const { near, far } of shapes) for (const shape of [near, far]) shape.dispose();
+    this.root.traverse((object) => {
+      if (object instanceof THREE.InstancedMesh) object.dispose();
+      if (!(object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.LineSegments)) return;
+      object.geometry.dispose();
+      for (const material of [object.material].flat() as THREE.MeshStandardMaterial[]) for (const map of [material.map, material.emissiveMap, material.roughnessMap, material.normalMap]) map?.dispose();
+    });
   }
 }
 

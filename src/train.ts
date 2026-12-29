@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { cabinGeometry, glassGeometry, leafGeometry, riderIn, wallGeometry, type Extras, type Rider } from "./cabin.ts";
 import { carSide, sideOpenings, type Livery } from "./carside.ts";
 import type { PaintId } from "./collection.ts";
+import { detail } from "./detail.ts";
 import { FLEET, type TrainId } from "./fleet.ts";
 import { PassengerMaterial, Passengers, passengersGeometry, readersIn, type Motion } from "./passengers.ts";
 import { getKit } from "./kit.ts";
@@ -50,6 +51,8 @@ const coaches = (count: number, pantographs: Record<number, number[]> = {}): Car
 
 /** Beyond this many metres, cars have painted windows and doors instead of real ones. */
 const DETAIL = 95;
+/** The same on the lowest graphics. */
+const SIMPLE_DETAIL = 28;
 /** Seconds that doors take to open or close. */
 const DOOR_TIME = 1.7;
 
@@ -616,6 +619,8 @@ export class Train {
   ride!: { car: THREE.Object3D; seat: Rider };
   /** Those who share that car. */
   private crowd?: { people: Passengers; material: PassengerMaterial };
+  /** Cars that show what is inside them up close. */
+  private sides: THREE.LOD[] = [];
   /** How far open the doors are, from 0 to 1. */
   private ajar = 0;
 
@@ -691,6 +696,7 @@ export class Train {
         const lod = new THREE.LOD();
         lod.addLevel(near, 0);
         lod.addLevel(far, DETAIL);
+        this.sides.push(lod);
         group.add(lod);
       } else {
         add(sides, materials.lounge!);
@@ -734,6 +740,7 @@ export class Train {
 
   /** `front` is the leading end's distance along the track; direction is 1 or -1. */
   update(route: Route, front: number, lateral: number | ((s: number) => number) = 0, direction = 1) {
+    for (const { levels } of this.sides) levels[1].distance = detail.simple ? SIMPLE_DETAIL : DETAIL;
     const at = (s: number) => ({ ...route.offsetAt(s, typeof lateral === "number" ? lateral : lateral(s)), y: route.heightAt(s) });
     for (const { group, length, offset } of this.cars) {
       const centre = front - direction * offset;

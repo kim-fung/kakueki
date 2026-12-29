@@ -1,6 +1,6 @@
 import { FLEET, type TrainId } from "./fleet.ts";
 import { MISSIONS } from "./missions.ts";
-import type { Season, Sky, Time } from "./service.ts";
+import { SEASONS, TIMES, skiesIn, type Season, type Sky, type Time } from "./service.ts";
 import { ROUTES } from "./track.ts";
 
 /** Ways to use the game, chosen on the first page. */
@@ -80,12 +80,12 @@ export const trainCards = (painted: (train: TrainId) => string | undefined): Car
 }));
 export const trainPicture = (train: TrainId, paint?: string) => `train-${train}${paint ? `-${paint}` : ""}`;
 
-const skyCards = (names: Record<string, [string, string]>, route: string): Card[] => Object.entries(names).map(([value, [name, japanese]]) => ({
-  value, name, japanese, picture: `${route}-${value}`,
-}));
-export const seasonCards = (route: string) => skyCards(SEASON_NAMES, route);
-export const timeCards = (route: string) => skyCards(TIME_NAMES, route);
-export const weatherCards = (route: string) => skyCards(WEATHER_NAMES, route);
+/** A line at some time of day or in some weather, as it looks in a season. */
+export const skyPicture = (route: string, season: Season, sky: Time | Sky) => `${route}${season === "mixed" ? "" : `-${season}`}-${sky === "clear" ? "day" : sky}`;
+const card = (value: string, [name, japanese]: [string, string], picture: string): Card => ({ value, name, japanese, picture });
+export const seasonCards = (route: string) => SEASONS.map((season) => card(season, SEASON_NAMES[season], `${route}-${season}`));
+export const timeCards = (route: string, season: Season) => TIMES.map((time) => card(time, TIME_NAMES[time], skyPicture(route, season, time)));
+export const weatherCards = (route: string, season: Season) => skiesIn(season).map((sky) => card(sky, WEATHER_NAMES[sky], skyPicture(route, season, sky)));
 
 export const missionCards = (done: (id: string) => boolean): Card[] => MISSIONS.map(({ id, name, japanese, service }, i) => ({
   value: `mission-${id}`, name: `${i + 1}. ${name}`, japanese, done: done(id), picture: `mission-${id}`,
@@ -93,7 +93,7 @@ export const missionCards = (done: (id: string) => boolean): Card[] => MISSIONS.
 }));
 
 /** Fetches a page's pictures early, so they are there when the page opens. */
-export function preload(step: Step | undefined, route: string, painted: (train: TrainId) => string | undefined) {
-  const cards = step === "line" ? lineCards() : step === "train" ? trainCards(painted) : step === "sky" ? [...seasonCards(route), ...timeCards(route), ...weatherCards(route)] : [];
+export function preload(step: Step | undefined, route: string, season: Season, painted: (train: TrainId) => string | undefined) {
+  const cards = step === "line" ? lineCards() : step === "train" ? trainCards(painted) : step === "sky" ? [...seasonCards(route), ...timeCards(route, season), ...weatherCards(route, season)] : [];
   for (const { picture } of cards) new Image().src = preview(picture!);
 }

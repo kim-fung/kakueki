@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import type { Conditions } from "./kit.ts";
+import { setSimple, setSkyLight } from "./models.ts";
 import type { Time, Weather } from "./service.ts";
 import { FinishPass, Glow, Reflections, SoftShading } from "./shading.ts";
 import { keepShadows } from "./shadows.ts";
@@ -11,13 +12,17 @@ export const QUALITIES = ["low", "medium", "high"] as const;
 export type Quality = (typeof QUALITIES)[number];
 
 const SETTINGS: Record<Quality, { pixelRatio: number; shadows: number; bloom: boolean; drops: number; distance: number }> = {
-  low: { pixelRatio: 1, shadows: 0, bloom: false, drops: 1500, distance: 600 },
+  low: { pixelRatio: 1, shadows: 0, bloom: false, drops: 800, distance: 400 },
   medium: { pixelRatio: 1.25, shadows: 1024, bloom: false, drops: 4000, distance: 1000 },
   high: { pixelRatio: 1.5, shadows: 3072, bloom: true, drops: 7000, distance: 1200 },
 };
 
 /** Each step down in sharpness that is tried before turning off any effects. */
 const SOFTER = 0.125;
+/** The fewest pixels to draw for each one on the page. The lowest setting has nothing else left to turn off, so it goes further. */
+const SOFTEST = { low: 0.6, medium: 1.2, high: 1.2 };
+/** Shares of the viewing distance to fall back on once the picture can't get any softer. */
+const NEARER = [1, 0.75, 0.55];
 
 /** How high the sun is at the start and end of a journey, in degrees, and its compass bearing. */
 const SUN_PATH: Record<Time, { from: number; to: number; bearing: number }> = {
@@ -299,6 +304,8 @@ export class Atmosphere {
   private quality: Quality = "high";
   /** How far the picture has been softened on a screen with very fine pixels. */
   private softened = 0;
+  /** Which share of the viewing distance is in use. */
+  private nearer = 0;
   private time: Time = "sunset";
   private weather: Weather = "clear";
   /** The weather as it looks now, what it is changing from, and how far the change has got from 0 to 1. */
@@ -352,7 +359,8 @@ export class Atmosphere {
 
   setQuality(quality: Quality) {
     this.quality = quality;
-    this.softened = 0;
+    this.softened = this.nearer = 0;
+    setSimple(quality === "low");
     const { shadows } = SETTINGS[quality];
     const { light } = this;
     this.renderer.shadowMap.enabled = shadows > 0;
@@ -362,7 +370,7 @@ export class Atmosphere {
       light.shadow.map?.dispose();
       light.shadow.map = null;
     }
-    this.height = NaN;
+    this.height = this.litHeight = NaN;
     this.resize();
   }
 
@@ -418,6 +426,13 @@ export class Atmosphere {
     if (Math.abs(height - this.litHeight) < 0.6 && step === this.litTurning) return;
     this.litHeight = height;
     this.litTurning = step;
+    // Simple lighting only needs a few colours of the sky, which are already known
+    if (this.quality === "low") {
+      this.scene.environment = null;
+      this.environment?.dispose();
+      this.environment = undefined;
+      return;
+    }
     this.sky.uniforms.disc.value = 0;
     const next = this.generator.fromScene(this.sky.surroundings, 0, 0.1, 100);
     this.sky.uniforms.disc.value = 1;
@@ -470,6 +485,12 @@ export class Atmosphere {
     hemisphere.color.setRGB(...mixAll([0.66, 0.74, 0.95], [0.85, 0.88, 0.95], overcast) as [number, number, number]);
     hemisphere.intensity = clear.ambient * (1 + overcast * 0.5);
     scene.environmentIntensity = clear.sky * (1 + overcast * 0.25);
+    // Roughly what a surface facing up, sideways or down gathers from the sky
+    const { sky: strength } = clear;
+    const clouds = Math.min(effect.cover * 0.55 + overcast * 0.35, 0.9);
+    const above = mixAll(mixAll(horizon, zenith, 0.6), bright, clouds);
+    const lit = (color: number[]) => color.map((c) => c * strength * (1 + overcast * 0.25));
+    setSkyLight(lit(above), lit(mixAll(mixAll(horizon, above, 0.45), fog, 0.45)), lit(fog.map((c) => c * 0.62)));
     this.exposure = clear.exposure * (1 + overcast * (1 - dark) * 0.12);
 
     const night = clamp01(clear.lamps + overcast * 0.3 * (1 - clear.lamps));
@@ -480,7 +501,7 @@ export class Atmosphere {
     this.conditions.snow = effect.snow;
     headlight.intensity = 38 * clamp01((night - 0.2) / 0.6);
 
-    const distance = SETTINGS[this.quality].distance * effect.view;
+    const distance = SETTINGS[this.quality].distance * NEARER[this.nearer] * effect.view;
     this.fog.color.setRGB(...fog as [number, number, number]);
     this.fog.near = Math.min(effect.near * mix(1, 0.6, dark), distance * 0.4);
     this.fog.far = distance * mix(1, 0.8, dark * (1 - overcast));
@@ -507,9 +528,17 @@ export class Atmosphere {
     return Math.min(devicePixelRatio, SETTINGS[this.quality].pixelRatio);
   }
 
+  /** Shows a little less of the distance, on the lowest setting only. Returns whether there was room to. */
+  shorten(): boolean {
+    if (this.quality !== "low" || this.nearer >= NEARER.length - 1) return false;
+    this.nearer++;
+    this.height = NaN;
+    return true;
+  }
+
   /** Draws slightly fewer pixels, which saves a lot of work and is hard to notice. Returns whether there was room to. */
   soften(): boolean {
-    if (this.sharpest - this.softened - SOFTER < 1.2) return false;
+    if (this.sharpest - this.softened - SOFTER < SOFTEST[this.quality]) return false;
     this.softened += SOFTER;
     this.resize();
     return true;

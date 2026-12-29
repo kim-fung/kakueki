@@ -87,10 +87,11 @@ const stallTexture = (text: string, a: string, b: string) => canvasTexture(512, 
   ctx.fillText(text, 256, 67);
 });
 
-/** Lanterns, food stalls, a small shrine and a crowd in summer kimono. */
+/** Lanterns, food stalls, a small shrine and a crowd in summer kimono, or in coats once it is cold. */
 export function buildFestival(site: Site, span: Span) {
   const { layout, kit, random } = site;
   const lantern = new THREE.SphereGeometry(0.23, 12, 8).scale(1, 1.25, 1);
+  Object.assign(lantern.userData, { far: new THREE.SphereGeometry(0.23, 7, 4).scale(1, 1.25, 1), simpler: 60 });
   const lanterns = [
     kit.bright(new THREE.MeshBasicMaterial({ map: lanternTexture("祭", "#e8402a", "#fff2d8") }), 0.75, 1.9),
     kit.bright(new THREE.MeshBasicMaterial({ map: lanternTexture("蛍", "#fff0cf", "#c22a1c") }), 0.75, 1.5),
