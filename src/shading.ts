@@ -298,7 +298,7 @@ export class FinishPass extends OutputPass {
           return sum / total;
         }
         void main() {`)
-      .replace("gl_FragColor = texture2D( tDiffuse, vUv );", `gl_FragColor = texture2D( tDiffuse, vUv );
+      .replace("gl_FragColor = texture2D( tDiffuse, vUv );", `gl_FragColor = vec4(texture2D(tDiffuse, vUv).rgb, 1.0);
         float z = distanceAt(vUv);
         if (z < ${REACH}.0) {
           vec4 mirror;

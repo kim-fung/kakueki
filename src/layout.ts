@@ -13,7 +13,7 @@ const REACHES = [120, 220, 420, 800, Infinity];
 const VIEW_PER_METRE = 3600;
 /** Repeated objects with fewer corners than this are joined to their neighbours, which is quicker to draw but takes more memory. */
 const JOINED = 1536;
-/** Beyond this many metres, shapes that have a simpler version use it. */
+/** Beyond this many metres, shapes that have a simpler version use it. A geometry can set its own distance. */
 const SIMPLER = 300;
 
 export const size = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -34,7 +34,7 @@ interface Stretch {
   to: number;
   reach: number;
   /** Meshes that have a simpler shape for the distance. */
-  shapes: { mesh: THREE.Mesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry }[];
+  shapes: { mesh: THREE.Mesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry; simpler: number }[];
 }
 
 /** Places objects along a route, with heights measured from the rails, and hides the stretches that are too far away to see. */
@@ -196,14 +196,14 @@ export class Layout {
   /** Turns the repeated objects into as few meshes as possible. Call once everything is placed. */
   build() {
     const joined = new Map<string, Batch[]>();
-    const add = (mesh: THREE.Mesh, { s, material }: Batch, reach: number, far?: THREE.BufferGeometry) => {
+    const add = (mesh: THREE.Mesh, { s, material, geometry }: Batch, reach: number, far?: THREE.BufferGeometry) => {
       const solid = material instanceof THREE.MeshStandardMaterial;
       mesh.receiveShadow = solid;
       mesh.castShadow = solid && material.userData.castShadow !== false;
       if (mesh.castShadow) mesh.layers.set(STILL);
       const { group, shapes } = this.stretch(s, SHORT, reach);
       group.add(mesh);
-      if (far) shapes.push({ mesh, near: mesh.geometry, far });
+      if (far) shapes.push({ mesh, near: mesh.geometry, far, simpler: geometry.userData.simpler ?? SIMPLER });
     };
     const addInstanced = (b: Batch) => {
       const mesh = new THREE.InstancedMesh(b.geometry, b.material, b.matrices.length);
@@ -240,8 +240,8 @@ export class Layout {
     for (const { group, from, to, reach: own, shapes } of this.groups.values()) {
       group.visible = to > position - Math.min(own, 420) && from < position + Math.min(own, reach);
       if (!group.visible || !shapes.length) continue;
-      const distant = Math.max(from - position, position - to) > SIMPLER;
-      for (const { mesh, near, far } of shapes) mesh.geometry = distant ? far : near;
+      const distance = Math.max(from - position, position - to);
+      for (const { mesh, near, far, simpler } of shapes) mesh.geometry = distance > simpler ? far : near;
     }
   }
 }

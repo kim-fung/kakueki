@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { SEA_Y, buildLighthouse } from "./coast.ts";
 import { size } from "./layout.ts";
-import { block, cityMaterial, merge, paint, tube, woodlandGeometry } from "./models.ts";
+import { block, cityMaterial, leafCard, merge, paint, tube, woodlandGeometry } from "./models.ts";
 import { Crowd, YUKATA, stride } from "./people.ts";
 import type { Site } from "./site.ts";
 import { addWater, buildTunnels, smooth } from "./terrain.ts";
@@ -161,39 +161,77 @@ function buildShore(site: Site, rock: THREE.Material) {
   buildLighthouse(site, best.s, rock, best.lateral + 14);
 }
 
-/** A tall cedar drawn on crossed cards. */
+const CEDAR_HEIGHT = 12;
+
+/** A tall cedar: a picture of the whole tree on crossed cards, with sloping branches added when it is near. */
 function cedar() {
-  const map = canvasTexture(256, 512, (ctx) => {
+  // The whole tree is on the left of the picture and one branch, seen from above, on the right
+  const map = canvasTexture(512, 512, (ctx) => {
     let seed = 3;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    ctx.fillStyle = "#3d2f25";
-    ctx.fillRect(122, 60, 12, 452);
-    for (let y = 14; y < 486; y += 5) {
-      const reach = 8 + ((y - 14) / 472) ** 0.85 * 104;
-      for (const side of [-1, 1]) {
-        for (let i = 0; i < 3; i++) {
-          const length = reach * (0.55 + random() * 0.5);
-          ctx.strokeStyle = ["#24402a", "#2f5133", "#1c3423", "#3d6038", "#284a30"][Math.floor(random() * 5)];
-          ctx.lineWidth = 5 + random() * 5;
+    const greens = ["#24402a", "#2f5133", "#1c3423", "#3d6038", "#284a30", "#4a6b40"];
+    /** A twig with needles along both sides, from its root to its tip. */
+    const twig = (x: number, y: number, tipX: number, tipY: number, needles: number) => {
+      const angle = Math.atan2(tipY - y, tipX - x);
+      const length = Math.hypot(tipX - x, tipY - y);
+      ctx.strokeStyle = "#3d2f25";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(tipX, tipY);
+      ctx.stroke();
+      for (let along = 0.12; along <= 1; along += 3 / length) {
+        for (const side of [-1, 1]) {
+          const reach = needles * (1.1 - along * 0.6) * (0.6 + random() * 0.6);
+          const [px, py] = [x + (tipX - x) * along, y + (tipY - y) * along];
+          ctx.strokeStyle = greens[Math.min(Math.floor(random() * 4 + along * 2.4), 5)];
+          ctx.lineWidth = 2.2;
           ctx.beginPath();
-          ctx.moveTo(128, y - 4);
-          ctx.quadraticCurveTo(128 + side * length * 0.6, y, 128 + side * length, y + 8 + length * 0.16);
+          ctx.moveTo(px, py);
+          ctx.lineTo(px + Math.cos(angle + side * 0.75) * reach, py + Math.sin(angle + side * 0.75) * reach);
           ctx.stroke();
         }
       }
+    };
+    ctx.fillStyle = "#3d2f25";
+    ctx.beginPath();
+    ctx.moveTo(128, 20);
+    ctx.lineTo(136, 512);
+    ctx.lineTo(120, 512);
+    ctx.fill();
+    for (let y = 474; y > 12; y -= 7) {
+      const reach = 6 + ((y - 12) / 462) ** 0.8 * 100;
+      for (const side of [-1, 1]) {
+        const length = reach * (0.62 + random() * 0.45);
+        twig(128, y - length * 0.12, 128 + side * length, y + length * 0.3, 8 + reach * 0.13);
+      }
     }
+    for (let i = 0; i < 15; i++) {
+      const y = 490 - i * 31;
+      const reach = 112 * Math.sin(Math.PI * (0.2 + 0.72 * (1 - i / 15)));
+      for (const side of [-1, 1]) twig(384, y, 384 + side * reach, y - reach * 0.75, 20);
+    }
+    twig(384, 500, 384, 10, 18);
   });
-  const material = cityMaterial({ map, alphaTest: 0.45, roughness: 0.95 }, 0.4, 0.42);
-  const cards = [0, 1, 2].flatMap((i) => [0, Math.PI].map((flip) => {
-    const g = new THREE.PlaneGeometry(5.4, 12).translate(0, 6, 0).rotateY((i * Math.PI) / 3 + flip);
-    const { position, normal } = g.attributes;
-    for (let v = 0; v < position.count; v++) {
-      const n = new THREE.Vector3(position.getX(v), 2.4, position.getZ(v)).normalize();
-      normal.setXYZ(v, n.x, n.y, n.z);
-    }
-    return g;
-  }));
-  return { geometry: merge(cards), material };
+  const material = cityMaterial({ map, alphaTest: 0.45, alphaToCoverage: true, roughness: 0.95, vertexColors: true }, 0.4, 0.42);
+  const outward = (p: THREE.Vector3) => new THREE.Vector3(p.x, 2.2, p.z).normalize();
+  const light = (p: THREE.Vector3) => 0.55 + 0.3 * Math.min(Math.hypot(p.x, p.z) / 2.4, 1) + 0.3 * (p.y / CEDAR_HEIGHT);
+  const half = (card: THREE.BufferGeometry, right: number) => {
+    const { uv } = card.attributes;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + right) / 2);
+    return card;
+  };
+  const whole = [0, 1, 2].flatMap((i) => leafCard(half(new THREE.PlaneGeometry(5.4, CEDAR_HEIGHT), 0).translate(0, CEDAR_HEIGHT / 2, 0).rotateY((i * Math.PI) / 3), outward, light));
+  const branches = Array.from({ length: 30 }, (_, i) => {
+    const up = 0.1 + (i / 30) * 0.8;
+    const reach = 2.75 * (1 - up) ** 0.8 + 0.35;
+    const card = half(new THREE.PlaneGeometry(reach * 0.95, reach), 1).translate(0, reach / 2, 0).rotateX(-Math.PI / 2 - 0.42);
+    return leafCard(card.rotateY(i * 2.4).translate(0, up * CEDAR_HEIGHT + reach * 0.2, 0), outward, light);
+  }).flat();
+  const geometry = merge([...whole, ...branches]);
+  geometry.userData.far = merge(whole);
+  geometry.userData.simpler = 130;
+  return { geometry, material };
 }
 
 /** Cedars on the high ground with leafy trees lower down, thinned out where they would hide the valley. */
@@ -593,6 +631,6 @@ function buildBamboo(site: Site, land: Ground) {
     layout.add(joints, kit.lowProps, s, stem);
     if (i % 4) continue;
     const width = site.between(1.4, 2.2);
-    layout.add(site.pick(leaves), kit.foliage[0], s, layout.place(s, lateral, y + site.between(8.4, 11.4) * scale, random() * 6, size(width, width * 1.1, width)), site.pick(fresh));
+    layout.add(site.pick(leaves), kit.bambooLeaves, s, layout.place(s, lateral, y + site.between(8.4, 11.4) * scale, random() * 6, size(width, width * 1.1, width)), site.pick(fresh));
   }
 }

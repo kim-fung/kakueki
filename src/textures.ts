@@ -855,16 +855,61 @@ export function tunnelSign(text: string) {
   });
 }
 
-export function leafTexture(colors: string[]) {
-  const random = seeded(colors.length * 7);
-  return canvasTexture(256, 256, (ctx) => {
-    for (let i = 0; i < 230; i++) {
-      const angle = random() * Math.PI * 2;
-      const radius = Math.sqrt(random()) * 108;
-      ctx.fillStyle = colors[Math.floor(random() * colors.length)];
+/** A spray of leaves on fine twigs, with those underneath in shade. Narrow leaves hang down like bamboo, and blossom has five petals. */
+export function leafTexture(colors: string[], { narrow = false, blossom = false, twig = "#4a3a2c" } = {}) {
+  const random = seeded(colors.length * 7 + (narrow ? 1 : 0));
+  return canvasTexture(512, 512, (ctx) => {
+    const count = narrow ? 420 : 620;
+    ctx.lineCap = "round";
+    for (let i = 0; i < 16; i++) {
+      const angle = (i / 16) * Math.PI * 2 + random() * 0.4;
+      const reach = 130 + random() * 80;
+      ctx.strokeStyle = twig;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.ellipse(128 + Math.cos(angle) * radius, 128 + Math.sin(angle) * radius, 12, 6, random() * 3, 0, 7);
+      ctx.moveTo(256, 256);
+      ctx.quadraticCurveTo(256 + Math.cos(angle + 0.3) * reach * 0.6, 256 + Math.sin(angle + 0.3) * reach * 0.6, 256 + Math.cos(angle) * reach, 256 + Math.sin(angle) * reach);
+      ctx.stroke();
+    }
+    for (let i = 0; i < count; i++) {
+      const around = random() * Math.PI * 2;
+      // Uneven edges, so that a treetop doesn't look like it is made of circles
+      const away = Math.sqrt(random()) * (196 + 34 * Math.sin(around * 5) + 14 * Math.sin(around * 11));
+      const length = (narrow ? 30 : 17) * (0.75 + random() * 0.5);
+      const width = narrow ? 4.2 : length * 0.42;
+      const shade = blossom ? 0.78 + 0.26 * (i / count) : 0.55 + 0.5 * (i / count);
+      const color = colors[Math.floor(random() * colors.length)];
+      const [r, g, b] = [1, 3, 5].map((k) => Math.min(parseInt(color.slice(k, k + 2), 16) * shade, 255));
+      ctx.save();
+      ctx.translate(256 + Math.cos(around) * away, 256 + Math.sin(around) * away);
+      ctx.rotate(narrow ? Math.PI / 2 + (random() - 0.5) * 1.5 : around + (random() - 0.5) * 2.4);
+      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+      if (blossom) {
+        for (let petal = 0; petal < 5; petal++) {
+          ctx.rotate((Math.PI * 2) / 5);
+          ctx.beginPath();
+          ctx.ellipse(length * 0.5, 0, length * 0.48, length * 0.33, 0, 0, 7);
+          ctx.fill();
+        }
+        ctx.fillStyle = "#c9657f";
+        ctx.beginPath();
+        ctx.arc(0, 0, length * 0.15, 0, 7);
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
+      ctx.beginPath();
+      ctx.moveTo(-length, 0);
+      ctx.quadraticCurveTo(-length * 0.1, -width * 1.6, length, 0);
+      ctx.quadraticCurveTo(-length * 0.1, width * 1.6, -length, 0);
       ctx.fill();
+      ctx.strokeStyle = "rgba(255, 255, 230, 0.16)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-length * 0.8, 0);
+      ctx.lineTo(length * 0.8, 0);
+      ctx.stroke();
+      ctx.restore();
     }
   });
 }

@@ -13,7 +13,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; height: 100dvh; overflow: hidden; }
 [hidden] { display: none !important; }
-#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: #000; cursor: grab; touch-action: none; }
 #view.dragging { cursor: grabbing; }
 
 button {

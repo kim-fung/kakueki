@@ -98,6 +98,8 @@ const patchCode = `
  */
 export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow = 1, snow = 1, puddles = 0) {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.85, ...options });
+  // Lets the shader work out the true colour of a leaf's edge from how much of the leaf is in view
+  if (options.alphaTest && options.map) options.map.premultiplyAlpha = true;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, { streetAmount: { value: glow }, snowAmount: { value: snow }, puddleAmount: { value: puddles } });
     shader.vertexShader = shader.vertexShader
@@ -122,6 +124,14 @@ export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow
         uniform vec2 snowLine;
         ${patchCode}
         ${tunnelCode}`)
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        #if defined(USE_MAP) && defined(USE_ALPHATEST)
+          // Blurring for the distance darkens the edges of leaves and wears them away, so this puts both back
+          diffuseColor.rgb /= max(sampledDiffuseColor.a, 0.05);
+          vec2 texel = vMapUv * vec2(textureSize(map, 0));
+          float blur = 0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel))));
+          diffuseColor.a *= 1.0 + max(blur, 0.0) * 0.25;
+        #endif`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec2 tunnel = tunnelAt(vPlace);
         float inside = smoothstep(0.0, 28.0, tunnel.x);
@@ -284,26 +294,81 @@ export function buildingGeometry(shape: BuildingShape, random: () => number) {
   return geometry;
 }
 
-/** A crown of leaf cards whose normals point outwards, so it shades like one volume. */
-export function crownGeometry(random: () => number) {
-  const cards: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 46; i++) {
-    const direction = new THREE.Vector3(random() - 0.5, random() * 0.9 - 0.4, random() - 0.5).normalize();
-    const centre = direction.clone().multiplyScalar(0.55 + random() * 0.8);
-    const turn = new THREE.Euler(random() * 6, random() * 6, random() * 6);
-    for (const flip of [0, Math.PI]) {
-      const card = new THREE.PlaneGeometry(1.35, 1.35).rotateY(flip).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(turn));
-      card.translate(centre.x, centre.y * 0.85, centre.z);
-      const { position, normal } = card.attributes;
-      for (let v = 0; v < position.count; v++) {
-        const n = new THREE.Vector3().fromBufferAttribute(position, v).add(new THREE.Vector3(0, 0.4, 0)).normalize();
-        normal.setXYZ(v, n.x, n.y, n.z);
-      }
-      cards.push(card);
+/** Tree shapes give way to their simpler versions beyond this many metres. */
+const TREE_DETAIL = 130;
+
+/** Two-sided picture of leaves, shaded as part of a rounded treetop and darker towards the inside and underneath. */
+export function leafCard(card: THREE.BufferGeometry, outward: (p: THREE.Vector3) => THREE.Vector3, light: (p: THREE.Vector3) => number) {
+  const back = card.clone();
+  const index = back.index!.array;
+  for (let i = 0; i < index.length; i += 3) [index[i], index[i + 1]] = [index[i + 1], index[i]];
+  return [card, back].map((g) => {
+    const { position, normal } = g.attributes;
+    const colors = new Float32Array(position.count * 3);
+    const p = new THREE.Vector3();
+    for (let v = 0; v < position.count; v++) {
+      p.fromBufferAttribute(position, v);
+      const n = outward(p);
+      normal.setXYZ(v, n.x, n.y, n.z);
+      colors.fill(light(p), v * 3, v * 3 + 3);
     }
-  }
-  return merge(cards);
+    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    return g;
+  });
 }
+
+/**
+ * Random numbers for drawing one tree. It always uses up the same amount of the route's own random numbers,
+ * so that redesigning a tree doesn't move everything that is placed after it.
+ */
+function treeRandom(random: () => number, used: number) {
+  let seed = 1 + Math.floor(random() * 1e9);
+  for (let i = 1; i < used; i++) random();
+  return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+}
+
+interface Treetop {
+  lobes: number;
+  cards: number;
+  size: number;
+  /** How far the middles of the lobes lie from the centre, in each direction. */
+  spread: [number, number, number];
+  lobe: number;
+}
+
+/** Leaves gathered into several rounded lobes, with fewer, larger cards standing in for them further away. */
+function treetop(random: () => number, near: Treetop, far: Pick<Treetop, "cards" | "size">) {
+  const point = () => new THREE.Vector3(random() - 0.5, random() - 0.45, random() - 0.5).normalize();
+  const spread = new THREE.Vector3(...near.spread);
+  // The first lobe fills the middle, and the rest are spaced evenly round it at different heights
+  const middles = Array.from({ length: near.lobes }, (_, i) => {
+    if (!i) return new THREE.Vector3(0, near.spread[1] * 0.45, 0);
+    const angle = (i / (near.lobes - 1)) * Math.PI * 2 + random() * 0.7;
+    return new THREE.Vector3(Math.cos(angle), (i % 3) * 0.55 - 0.5 + random() * 0.3, Math.sin(angle)).multiply(spread);
+  });
+  const edge = Math.max(...near.spread) + near.lobe;
+  const light = (p: THREE.Vector3) => 0.42 + 0.5 * Math.min(p.length() / edge, 1) ** 1.6 + 0.2 * Math.min(Math.max(p.y / edge, -1), 1);
+  const turned = (size: number) => new THREE.PlaneGeometry(size, size).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(random() * 6, random() * 6, random() * 6)));
+  const lift = new THREE.Vector3(0, 0.35, 0);
+  const grow = ({ cards, size }: Pick<Treetop, "cards" | "size">, place: (i: number) => { middle: THREE.Vector3; at: THREE.Vector3 }) =>
+    merge(Array.from({ length: cards }, (_, i) => {
+      const { middle, at } = place(i);
+      const outward = (p: THREE.Vector3) => p.clone().sub(middle).normalize().multiplyScalar(0.6).add(p.clone().normalize()).add(lift).normalize();
+      return leafCard(turned(size * (0.8 + random() * 0.4)).translate(at.x, at.y, at.z), outward, light);
+    }).flat());
+  const geometry = grow(near, (i) => {
+    const middle = middles[i % near.lobes];
+    return { middle, at: point().multiplyScalar(near.lobe * (0.55 + random() * 0.5)).add(middle) };
+  });
+  const middle = new THREE.Vector3();
+  geometry.userData.far = grow(far, () => ({ middle, at: point().multiply(spread).multiplyScalar(0.75 + random() * 0.45) }));
+  geometry.userData.simpler = TREE_DETAIL;
+  return geometry;
+}
+
+/** The leafy top of a street or garden tree, about two metres across each way. */
+export const crownGeometry = (random: () => number) =>
+  treetop(treeRandom(random, 322), { lobes: 8, cards: 84, size: 1.05, spread: [1.12, 0.85, 1.12], lobe: 0.72 }, { cards: 26, size: 1.65 });
 
 function carProfile(points: [number, number][], width: number, color: number) {
   const shape = new THREE.Shape(points.map(([a, y]) => new THREE.Vector2(a, y)));
@@ -392,22 +457,6 @@ export function houseGeometry(random: () => number, bays: number, depth: number,
   return merge(parts);
 }
 
-/** Rounded leafy mass for woodland, cheaper than a full tree crown. */
-export function woodlandGeometry(random: () => number) {
-  const cards: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 15; i++) {
-    const direction = new THREE.Vector3(random() - 0.5, random() * 0.8 - 0.15, random() - 0.5).normalize();
-    const centre = direction.clone().multiplyScalar(0.7 + random() * 0.5);
-    const turn = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(random() * 6, random() * 6, random() * 6));
-    for (const flip of [0, Math.PI]) {
-      const card = new THREE.PlaneGeometry(2.2, 2.2).rotateY(flip).applyMatrix4(turn).translate(centre.x, centre.y, centre.z);
-      const { position, normal } = card.attributes;
-      for (let v = 0; v < position.count; v++) {
-        const n = new THREE.Vector3().fromBufferAttribute(position, v).add(new THREE.Vector3(0, 0.5, 0)).normalize();
-        normal.setXYZ(v, n.x, n.y, n.z);
-      }
-      cards.push(card);
-    }
-  }
-  return merge(cards);
-}
+/** A broad tree for hillsides, about two units across. */
+export const woodlandGeometry = (random: () => number) =>
+  treetop(treeRandom(random, 105), { lobes: 7, cards: 32, size: 1.45, spread: [0.95, 0.72, 0.95], lobe: 0.62 }, { cards: 15, size: 2.2 });

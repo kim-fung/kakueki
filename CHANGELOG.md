@@ -1,5 +1,11 @@
 # Changelog 更新履歴
 
+## 2.9.0
+
+- Fuller trees everywhere: finer leaves, visible branches, deeper shade inside, and cherry blossom with real petals.
+- The cedars on the Yukimi Line have layered branches, and the bamboo grove has narrow, hanging leaves.
+- Leaves have smoother edges, and trees keep their shape in the distance.
+
 ## 2.8.0
 
 - In the rain, wet streets and platforms on High now mirror the signs, shop windows and trains around them.

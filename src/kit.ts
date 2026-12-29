@@ -151,18 +151,22 @@ function createKit() {
   const board = bright(new THREE.MeshBasicMaterial({ map: sideBySide(boardMaps) }), 0.8, 1.2);
   const boards = showing(new THREE.PlaneGeometry(9, 4.5), boardMaps.length);
 
+  const leaves = (map: THREE.Texture) => cityMaterial({ map, alphaTest: 0.5, alphaToCoverage: true, roughness: 0.9, vertexColors: true }, 0.9, 0.75);
   const foliage = [
     leafTexture(["#4f6b35", "#5f7d3f", "#3d5529", "#75904d"]),
-    leafTexture(["#eeb6c4", "#f6ced7", "#e39bb0", "#fbe3e8"]),
+    leafTexture(["#eeb6c4", "#f6ced7", "#e39bb0", "#fbe3e8"], { blossom: true }),
     leafTexture(["#3f5a2e", "#4c6b36", "#2f4522", "#5d7a40", "#6f8246"]),
-  ].map((map) => cityMaterial({ map, alphaTest: 0.5, roughness: 0.9 }, 0.9, 0.75));
+  ].map(leaves);
+  const bambooLeaves = leaves(leafTexture(["#7d9a45", "#92ad55", "#64823a", "#a9bf68"], { narrow: true, twig: "#8a9a55" }));
 
   const wire = new THREE.LineBasicMaterial({ color: 0x15171b });
   const post = tube(0.045, 1, 0, 0.5, 0, 0x5b6066, 7);
   const plate = new THREE.PlaneGeometry(0.8, 0.8);
+  const bough = (length: number, lean: number, turn: number, y: number) => paint(
+    new THREE.CylinderGeometry(0.025, 0.06, length, 5, 1, true).translate(0, length / 2, 0).rotateZ(lean).rotateY(turn).translate(0, y, 0), 0x4a382d);
   const trunk = merge([
-    tube(0.11, 2.4, 0, 1.2, 0, 0x4a382d, 7),
-    paint(new THREE.CylinderGeometry(0.03, 0.06, 1.2, 5).rotateZ(0.6).translate(-0.35, 2.4, 0), 0x4a382d),
+    paint(new THREE.CylinderGeometry(0.06, 0.15, 3, 7, 1, true).translate(0, 1.5, 0), 0x4a382d),
+    bough(1.4, 0.75, 0.4, 1.7), bough(1.3, 0.65, 2.3, 1.9), bough(1.4, 0.8, 4.1, 2.05), bough(1.1, 0.5, 5.4, 2.3),
   ]);
   const lampPost = merge([
     tube(0.06, 6.4, 0, 3.2, 0, 0x5b636a, 8),
@@ -175,7 +179,7 @@ function createKit() {
   return {
     changes, glowing, bright, wettable, props, lowProps, box, flat, glow, pool, streak, points,
     asphalt, ground, paving, line, grass, forestFloor, ballast, railSide, railTop, concrete, concreteMap, lining, steel, water,
-    facades, palettes, shop, signs, board, boards, foliage, wire, post, plate, trunk, lampPost, lampHead, lampLight,
+    facades, palettes, shop, signs, board, boards, foliage, bambooLeaves, wire, post, plate, trunk, lampPost, lampHead, lampLight,
     /** Drifts the ripples so water keeps moving. */
     updateWater(time: number) {
       ripples.offset.set(time * 0.008, time * 0.013);
