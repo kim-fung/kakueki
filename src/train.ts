@@ -1,7 +1,10 @@
 import * as THREE from "three";
+import { cabinGeometry, glassGeometry, leafGeometry, wallGeometry } from "./cabin.ts";
+import { carSide, sideOpenings, type Livery } from "./carside.ts";
 import type { PaintId } from "./collection.ts";
 import { FLEET, type TrainId } from "./fleet.ts";
-import { canvasTexture, carFront, carSide, type Livery } from "./textures.ts";
+import { getKit } from "./kit.ts";
+import { canvasTexture, carFront } from "./textures.ts";
 import type { Route } from "./track.ts";
 import { block, cityMaterial, merge, paint, tube } from "./models.ts";
 
@@ -31,48 +34,59 @@ interface Look {
   /** Colours of the nose: roof, lower band, and the thin line between them. */
   noseColors?: [upper: number, band: number, line: number];
   headlamps: [x: number, y: number, r: number][];
+  /** Colour of the seats inside. */
+  seats: number;
 }
+
+/** A line of passenger cars, with pantographs on those listed. */
+const coaches = (count: number, pantographs: Record<number, number[]> = {}): CarPlan[] =>
+  Array.from({ length: count }, (_, i) => ({ length: 20, side: "coach", pantographs: pantographs[i] }));
+
+/** Beyond this many metres, cars have painted windows and doors instead of real ones. */
+const DETAIL = 95;
+/** Seconds that doors take to open or close. */
+const DOOR_TIME = 1.7;
 
 const LOOKS: Record<TrainId, Look> = {
   local: {
     livery: { body: "#c4c9cd", stripes: [[8, 20, "#e4573d"], [146, 16, "#e4573d"]], ribs: true, doors: [2.5, 7.5, 12.5, 17.5], windows: "wide", label: "各駅停車", mask: "#0f1318" },
-    cars: [{ length: 20, side: "coach" }, { length: 20, side: "coach", pantographs: [-8] }, { length: 20, side: "coach" }],
+    cars: coaches(6, { 1: [-8], 4: [-8] }), seats: 0x3f6d58,
     roof: 0x9da2a6, metal: 0.55, headlamps: [[-0.93, 1.52, 0], [0.93, 1.52, 0]],
   },
   express: {
     livery: { body: "#f1f0ea", stripes: [[0, 26, "#1d3f7a"], [152, 40, "#1d3f7a"], [196, 7, "#e0a33a"]], doors: [4, 16], windows: "band", label: "急行", mask: "#10161e" },
-    cars: [{ length: 20, side: "coach" }, { length: 20, side: "coach", pantographs: [-8, 8] }, { length: 20, side: "coach" }],
+    cars: coaches(6, { 1: [-8, 8], 4: [-8] }), seats: 0x27406e,
     roof: 0x7e8790, metal: 0.2, nose: 2.7, noseColors: [0xf1f0ea, 0x1d3f7a, 0xe0a33a], headlamps: [[-0.72, 1.62, 0], [0.72, 1.62, 0]],
   },
   bullet: {
     livery: { body: "#f3f5f8", stripes: [[0, 30, "#6a3f9c"], [150, 12, "#6a3f9c"], [165, 4, "#e58ab4"]], doors: [2.5, 17.5], windows: "ports", label: "超特急", mask: "#10141e" },
-    cars: [{ length: 20, side: "coach" }, { length: 20, side: "coach", pantographs: [-7] }, { length: 20, side: "coach" }],
+    cars: coaches(6, { 1: [-7], 4: [7] }), seats: 0x574a78,
     roof: 0x6a3f9c, metal: 0.15, nose: 6.6, sleek: true, lampBack: 0.9, noseColors: [0x6a3f9c, 0xf3f5f8, 0xe58ab4], headlamps: [[-0.74, 1.44, 0], [0.74, 1.44, 0]],
   },
   commuter: {
     livery: { body: "#cbd0d2", stripes: [[6, 12, "#7cc242"]], dots: "#7cc242", doors: [2.5, 7.5, 12.5, 17.5], windows: "wide", label: "各駅停車", mask: "#0b0e11" },
-    cars: [{ length: 20, side: "coach" }, { length: 20, side: "coach", pantographs: [-8] }, { length: 20, side: "coach" }],
+    cars: coaches(6, { 1: [-8], 4: [-8] }), seats: 0x4d8a46,
     roof: 0xa4a9ac, metal: 0.5, headlamps: [[-0.78, 3.28, 0], [0.78, 3.28, 0]],
   },
   metro: {
     livery: { body: "#d81f2e", stripes: [[0, 12, "#b01622"], [148, 34, "#f7f7f4"]], wave: "#d81f2e", doors: [3.5, 10, 16.5], windows: "round", label: "", mask: "#0f1216" },
-    cars: [{ length: 20, side: "coach" }, { length: 20, side: "coach" }],
+    cars: coaches(6), seats: 0xa8322f,
     roof: 0xb9bdc0, metal: 0.1, nose: 0.95, round: true, lampBack: 0.2, headlamps: [[-0.86, 1.42, 0.14], [0.86, 1.42, 0.14]],
   },
   railcar: {
     livery: { body: "#f2e7cb", stripes: [[0, 22, "#c5432b"], [142, 114, "#c5432b"], [136, 5, "#ffffff"]], doors: [3, 17], windows: "wide", label: "普通", mask: "#171b1f" },
-    cars: [{ length: 20, side: "coach" }],
+    cars: coaches(2), seats: 0x2f5f86,
     roof: 0x83898b, metal: 0.05, headlamps: [[-0.24, 3.5, 0.13], [0.24, 3.5, 0.13]],
   },
   steam: {
     livery: { body: "#4b2a20", stripes: [[0, 10, "#2e1a14"], [244, 12, "#2e1a14"], [142, 4, "#d8c08a"], [236, 4, "#d8c08a"]], rivets: true, doors: [2, 18], windows: "small", label: "", mask: "#1c1512", vintage: true },
-    cars: [{ length: 20, side: "engine" }, { length: 20, side: "coach" }, { length: 20, side: "coach" }],
+    cars: [{ length: 20, side: "engine" }, ...coaches(4)], seats: 0x2f4a78,
     roof: 0x35383a, metal: 0.05, headlamps: [[0, 3.32, 0.2]],
   },
   sleeper: {
     livery: { body: "#1f3b70", stripes: [[20, 6, "#e9e4d2"], [150, 6, "#e9e4d2"], [236, 6, "#e9e4d2"]], doors: [2, 18], windows: "berths", label: "寝台特急", mask: "#141a22" },
     lounge: { body: "#1f3b70", stripes: [[8, 6, "#e9e4d2"], [236, 6, "#e9e4d2"]], doors: [], windows: "lounge", label: "すばる", mask: "#141a22", front: "#e9dfc0" },
-    cars: [{ length: 17, side: "lounge", pantographs: [6.4] }, { length: 20, side: "coach" }, { length: 20, side: "coach" }, { length: 20, side: "coach" }],
+    cars: [{ length: 17, side: "lounge", pantographs: [6.4] }, ...coaches(5)], seats: 0x6e2f2c,
     roof: 0x5c656d, metal: 0.12, headlamps: [[-0.42, 3.42, 0.14], [0.42, 3.42, 0.14]],
   },
 };
@@ -178,7 +192,7 @@ function domeGeometry(depth: number) {
 function noseGeometry(length: number, [upper, band, line]: [number, number, number], sleek = false) {
   const positions: number[] = [];
   const colors: number[] = [];
-  const steps = sleek ? 22 : 9;
+  const steps = sleek ? 22 : 18;
   const point = ([x, y]: [number, number], t: number) => {
     if (sleek) {
       const d = Math.sin((t * Math.PI) / 2);
@@ -216,7 +230,7 @@ function noseGeometry(length: number, [upper, band, line]: [number, number, numb
         }
         continue;
       }
-      const color = (sleek ? k >= 2 && k <= 5 && Math.abs(a[0] + b[0]) < 2.4 : k >= 2 && k <= 6) ? glass : white;
+      const color = (sleek ? k >= 2 && k <= 5 && Math.abs(a[0] + b[0]) < 2.4 : k >= 4 && k <= 13) ? glass : white;
       const quad = [point(a, t0), point(b, t0), point(a, t1), point(b, t1)];
       push(color, quad[0], quad[1], quad[2], quad[1], quad[3], quad[2]);
     }
@@ -229,7 +243,6 @@ function noseGeometry(length: number, [upper, band, line]: [number, number, numb
   g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array((positions.length / 3) * 2), 2));
   g.computeVertexNormals();
-  if (!sleek) return g;
   // Shares normals between the pieces, so the long nose is one smooth surface
   const { position, normal } = g.attributes;
   const shared = new Map<string, THREE.Vector3>();
@@ -351,7 +364,7 @@ class Smoke {
   }
 }
 
-function underframe(length: number, pantographs: number[], vintage: boolean, [ahead, behind]: [number, number]) {
+function underframe(length: number, pantographs: number[], vintage: boolean, [ahead, behind]: [number, number], [first, last]: [boolean, boolean], roof: number) {
   const bogie = length / 2 - 3.5;
   const wheels = [-1, 1].flatMap((end) => [-1.05, 1.05].flatMap((d) => [-0.55, 0.55].map((x) =>
     paint(new THREE.CylinderGeometry(0.43, 0.43, 0.13, 20).rotateZ(Math.PI / 2).translate(x, 0.43, end * bogie + d), 0x5a5654))));
@@ -359,16 +372,37 @@ function underframe(length: number, pantographs: number[], vintage: boolean, [ah
   return merge([
     ...wheels,
     ...[-bogie, bogie].flatMap((z) => [
-      ...[-0.92, 0.92].map((x) => block(0.16, 0.36, 2.9, x, 0.52, z, 0x33363b)),
+      ...[-0.92, 0.92].flatMap((x) => [
+        block(0.12, 0.22, 2.9, x, 0.56, z, 0x33363b), block(0.2, 0.3, 0.7, x, 0.62, z, 0x3d4147),
+        // Axle boxes, and the air springs that carry the car
+        ...[-1.05, 1.05].map((d) => block(0.2, 0.26, 0.34, x, 0.45, z + d, 0x44484e)), tube(0.24, 0.2, x * 0.98, 0.84, z, 0x1d1f22, 10),
+      ]),
       block(1.9, 0.3, 0.6, 0, 0.6, z, 0x2a2d31),
     ]),
-    block(2.3, 0.62, 2.2, 0, 0.68, -2.6, 0x3b3f44), block(2.3, 0.52, 1.7, 0, 0.72, 0.4, 0x4a4e53), block(2.3, 0.6, 1.5, 0, 0.68, 2.9, 0x33363b),
+    ...([[-2.8, 1.9, 0.62, 0x3b3f44], [-0.9, 1.2, 0.5, 0x4a4e53], [0.6, 1.3, 0.58, 0x33363b], [2.5, 1.9, 0.6, 0x42474c]] as const).flatMap(([z, long, high, color]) => [
+      block(2.3, high, long, 0, 0.96 - high / 2, z, color),
+      // Cooling slots and a hatch on each cabinet
+      ...[-1.16, 1.16].flatMap((x) => [0.3, 0.45, 0.6].map((d) => block(0.02, 0.03, long * 0.7, x, 0.96 - high * d - 0.05, z, 0x15171a))),
+    ]),
+    ...[-0.75, 0.75].map((x) => paint(new THREE.CylinderGeometry(0.17, 0.17, 1.3, 10).rotateX(Math.PI / 2).translate(x, 0.72, bogie - 2.7), 0x5b6066)),
+    // Rain gutters along the edge of the roof
+    ...[-1.41, 1.41].map((x) => block(0.05, 0.05, ahead + behind, x, 3.2, (behind - ahead) / 2, roof)),
+    // Gangways between the cars, folded like bellows, and the couplers under them
+    ...[[-1, first], [1, last]].flatMap(([end, outer]) => (outer ? [] : [
+      paint(endGeometry().rotateY(end === 1 ? 0 : Math.PI).translate(0, 0, Number(end) * (end === 1 ? behind : ahead)), 0x34383d),
+      ...[0.05, 0.13, 0.21].map((d) => block(1.24, 2.1, 0.05, 0, 2.12, Number(end) * ((end === 1 ? behind : ahead) + d), 0x24272b)),
+      block(1.1, 1.98, 0.26, 0, 2.12, Number(end) * ((end === 1 ? behind : ahead) + 0.12), 0x141618), block(0.3, 0.26, 0.5, 0, 0.78, Number(end) * ((end === 1 ? behind : ahead) + 0.05), 0x2a2d31),
+    ])),
     block(2.7, 0.12, ahead + behind - 0.1, 0, 1, (behind - ahead) / 2, 0x4b5055),
     ...(vintage
       // Rows of round ventilators instead of air conditioning
       ? Array.from({ length: 6 }, (_, i) => [-0.45, 0.45].map((x) => tube(0.17, 0.22, x, 3.82, -length / 2 + 3 + i * 2.8, 0x6b7173, 10))).flat()
-      : [block(1.9, 0.36, 3.4, 0, 3.88, 3.4, 0xb7bcc0), block(1.9, 0.36, 3.4, 0, 3.88, -2.6, 0xb7bcc0),
-        ...Array.from({ length: 6 }, (_, i) => block(1.5, 0.02, 0.18, 0, 4.07, 2.2 + i * 0.45, 0x6b7074))]),
+      : [3.4, -2.6].flatMap((z) => [
+        block(1.9, 0.3, 3.4, 0, 3.85, z, 0xb7bcc0), block(1.7, 0.08, 3.1, 0, 4.03, z, 0xc6cbce),
+        // Two round fans on top, and slots along the sides
+        ...[-0.8, 0.8].flatMap((d) => [tube(0.5, 0.03, 0, 4.08, z + d, 0x3a3f44, 18), tube(0.12, 0.05, 0, 4.09, z + d, 0xaab0b4, 8)]),
+        ...[-0.955, 0.955].map((x) => block(0.01, 0.12, 2.8, x, 3.86, z, 0x5b6166)),
+      ])),
     ...pantographs.flatMap((z) => [
       block(1.2, 0.12, 1.5, 0, 4, z, 0x55595d), arm(z + 0.3, 0.75), arm(z + 0.25, -0.75),
       block(1.7, 0.05, 0.09, 0, 5.12, z, 0x3a3d40), block(1.7, 0.05, 0.09, 0, 5.12, z + 0.3, 0x3a3d40),
@@ -376,8 +410,15 @@ function underframe(length: number, pantographs: number[], vintage: boolean, [ah
   ]);
 }
 
+let coupler: THREE.BufferGeometry | undefined;
+/** Coupler and snow guard at an outer end of the train, facing -z. */
+const couplerGeometry = () => (coupler ??= merge([
+  block(0.28, 0.26, 0.5, 0, 0.72, -0.16, 0x2a2d31), block(0.34, 0.34, 0.16, 0, 0.72, -0.42, 0x3d4147),
+  block(2.5, 0.34, 0.1, 0, 0.44, 0.18, 0x4a4f55), ...[-0.62, 0.62].map((x) => paint(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 6).rotateX(0.5).translate(x, 0.72, -0.06), 0x15171a)),
+]));
+
 function createParts(look: Look) {
-  const side = (livery: Livery, open: boolean) => ({ map: carSide(livery, open), emissiveMap: carSide(livery, open, true) });
+  const side = (livery: Livery) => ({ map: carSide(livery), emissiveMap: carSide(livery, true) });
   const front = look.lounge ?? look.livery;
   const nose = look.nose ?? 0;
   const lamps = look.headlamps.map(([x, y, r]) => (r
@@ -385,8 +426,7 @@ function createParts(look: Look) {
     : new THREE.BoxGeometry(look.sleek ? 0.24 : 0.42, look.sleek ? 0.13 : 0.17, look.sleek ? 0.6 : 0.05).translate(x, y, 0)));
   return {
     look, nose,
-    closed: side(look.livery, false), open: side(look.livery, true),
-    lounge: look.lounge && side(look.lounge, false),
+    side: side(look.livery), lounge: look.lounge && side(look.lounge),
     front: { map: carFront(front), emissiveMap: carFront(front, true) },
     /** The night train ends in a plain sleeping car. */
     back: look.lounge && { map: carFront(look.livery), emissiveMap: carFront(look.livery, true) },
@@ -397,6 +437,13 @@ function createParts(look: Look) {
     tails: merge((look.sleek ? [-0.74, 0.74] : [-0.93, 0.93]).map((x) => paint(new THREE.BoxGeometry(look.sleek ? 0.24 : 0.34, look.sleek ? 0.13 : 0.16, look.sleek ? 0.6 : 0.05).translate(x, look.sleek ? 1.44 : 1.5, 0), 0xffffff))),
   };
 }
+
+let cabin: { inside: THREE.MeshBasicMaterial; glass: THREE.MeshStandardMaterial } | undefined;
+/** The inside is lit by its own lamps, so it stands out at night and looks dim on a sunny day. */
+const cabinMaterials = () => (cabin ??= {
+  inside: getKit().bright(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0.62, 1),
+  glass: cityMaterial({ color: 0x8fa3b0, roughness: 0.06, metalness: 0.9, transparent: true, opacity: 0.3, depthWrite: false }, 0.1, 0),
+});
 
 const partsById = new Map<string, ReturnType<typeof createParts>>();
 const getParts = (id: TrainId, paint?: PaintId) => {
@@ -414,25 +461,25 @@ export class Train {
   private cabin?: THREE.Object3D;
   private smoke?: { cloud: Smoke; chimney: THREE.Vector3 };
   private cars: { group: THREE.Group; length: number; offset: number }[] = [];
-  private doorSide: THREE.MeshStandardMaterial;
-  private parts: ReturnType<typeof createParts>;
+  /** Leaves of the doors, and how far each set slides. */
+  private leaves: { mesh: THREE.Mesh; slide: number }[] = [];
+  /** How far open the doors are, from 0 to 1. */
+  private ajar = 0;
 
   constructor(id: TrainId, paint?: PaintId) {
-    this.parts = getParts(id, paint);
-    const { parts } = this;
+    const parts = getParts(id, paint);
     const { look, nose } = parts;
     const shiny = (options: THREE.MeshStandardMaterialParameters) =>
       cityMaterial({ metalness: look.metal, roughness: 0.36, emissive: 0xffffff, emissiveIntensity: 0.9, ...options }, 0.6);
-    this.doorSide = shiny(parts.closed);
-    const plainSide = shiny(parts.closed);
+    const painting = shiny(parts.side);
     const loungeSide = parts.lounge && shiny(parts.lounge);
     const skylight = cityMaterial({ color: 0x1a232c, roughness: 0.12, metalness: 0.2, emissive: 0xffc878, emissiveIntensity: 0.5 }, 0.2, 0.2);
     const front = shiny(parts.front);
     const back = parts.back ? shiny(parts.back) : front;
-    const dark = cityMaterial({ color: 0x34383d }, 0.5);
     const roof = cityMaterial({ color: look.roof, roughness: 0.5, metalness: look.metal * 0.7, side: THREE.DoubleSide }, 0.3);
     const painted = cityMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.1, side: THREE.DoubleSide }, 0.6);
     const equipment = cityMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.3 }, 0.5);
+    const { inside, glass } = cabinMaterials();
     const headlamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4.6, 3.8) });
     const tail = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.2, 0.1) });
 
@@ -479,15 +526,38 @@ export class Train {
         const { uv } = panel.attributes;
         const [from, to] = [(half - ahead) / (half * 2), 1 - (half - behind) / (half * 2)];
         for (let k = 0; k < uv.count; k++) uv.setX(k, side < 0 ? from + uv.getX(k) * (to - from) : 1 - to + uv.getX(k) * (to - from));
-        add(panel, lounge || (side < 0 ? this.doorSide : plainSide), side * 1.4, 2.1, middle, (side * Math.PI) / 2);
+        add(panel, lounge || painting, side * 1.4, 2.1, middle, (side * Math.PI) / 2);
+      }
+      if (!lounge) {
+        // The painted sides are only for the distance
+        const far = new THREE.Group().add(...group.children.splice(-2));
+        const near = new THREE.Group();
+        const span = { half, ahead, behind };
+        const put = (geometry: THREE.BufferGeometry, material: THREE.Material, solid = true) => {
+          const mesh = new THREE.Mesh(geometry, material);
+          mesh.castShadow = mesh.receiveShadow = solid;
+          near.add(mesh);
+          return mesh;
+        };
+        const shape = sideOpenings(look.livery);
+        put(wallGeometry(shape, span), painting);
+        put(cabinGeometry(shape, span, { seats: look.seats, rows: shape.doors.length < 3 && look.livery.windows !== "wide", seed: i + 1, cab: first, vintage: look.livery.vintage === true }), inside, false);
+        put(glassGeometry(shape, span), glass, false);
+        for (const way of [-1, 1]) {
+          const leaves = leafGeometry(shape, span, way);
+          if (leaves) this.leaves.push({ mesh: put(leaves.geometry, painting), slide: leaves.slide });
+        }
+        const lod = new THREE.LOD();
+        lod.addLevel(near, 0);
+        lod.addLevel(far, DETAIL);
+        group.add(lod);
       }
       if (lounge) add(skylights(), skylight);
       add(roofGeometry((ahead + behind) / 2), roof, 0, 0, middle);
-      add(underframe(plan.length, plan.pantographs ?? [], look.livery.vintage === true, [ahead, behind]), equipment);
-      if (first && parts.noseShape) add(parts.noseShape, painted, 0, 0, -ahead);
-      else add((first && parts.face) || parts.end, first ? front : dark, 0, 0, -ahead, Math.PI);
-      if (last && parts.noseShape) add(parts.noseShape, painted, 0, 0, behind, Math.PI);
-      else add((last && parts.face) || parts.end, last ? back : dark, 0, 0, behind);
+      add(underframe(plan.length, plan.pantographs ?? [], look.livery.vintage === true, [ahead, behind], [first, last], look.roof), equipment);
+      if (first) add(parts.noseShape ?? parts.face ?? parts.end, parts.noseShape ? painted : front, 0, 0, -ahead, parts.noseShape ? 0 : Math.PI);
+      if (last) add(parts.noseShape ?? parts.face ?? parts.end, parts.noseShape ? painted : back, 0, 0, behind, parts.noseShape ? Math.PI : 0);
+      for (const [end, at] of [...(first ? [[-1, half]] : []), ...(last ? [[1, half]] : [])]) if (!look.sleek) add(couplerGeometry(), equipment, 0, 0, end * at, end < 0 ? 0 : Math.PI);
       if (first) add(parts.lamps, headlamp, 0, 0, -half - 0.02 + (look.lampBack ?? 0));
       if (last) add(parts.tails, tail, 0, 0, half + 0.02 - (look.lampBack ?? 0));
       this.cars.push({ group, length: plan.length, offset: offset + plan.length / 2 });
@@ -534,10 +604,11 @@ export class Train {
     });
   }
 
-  setDoors(open: boolean) {
-    const { map, emissiveMap } = open ? this.parts.open : this.parts.closed;
-    this.doorSide.map = map;
-    this.doorSide.emissiveMap = emissiveMap;
+  /** Slides the doors on the platform side towards open or shut. */
+  setDoors(open: boolean, dt: number) {
+    this.ajar = THREE.MathUtils.clamp(this.ajar + ((open ? 1 : -1) * dt) / DOOR_TIME, 0, 1);
+    const eased = THREE.MathUtils.smoothstep(this.ajar, 0, 1);
+    for (const { mesh, slide } of this.leaves) mesh.position.z = slide * eased;
   }
 
   setLeadingCarVisible(visible: boolean) {

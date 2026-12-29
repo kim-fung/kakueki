@@ -15,7 +15,7 @@ export function drive(sim: Sim) {
   else if (stopping) sim.setNotch(-stopping);
   else if (sim.kmh > cruise) sim.setNotch(-Math.min(holding + (sim.kmh > cruise + 2 ? 2 : 0), sim.strongestBrake));
   else if (!sim.brakeFor(start * 0.7)) {
-    const power = sim.slippery && sim.train.accel > 0.8 ? 3 : 4;
+    const power = sim.strongestPower;
     sim.setNotch(sim.kmh < cruise - 3 ? power : Math.min(sim.holdingPower, power));
   }
 }

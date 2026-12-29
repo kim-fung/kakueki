@@ -310,7 +310,7 @@ export const ROUTES: Record<RouteId, Route> = {
     crossings: [430, 960, 1440, 3080, 3595, 6200],
     curves: [
       { from: 250, to: 600, angle: 0.45 }, { from: 640, to: 900, angle: -0.5 }, { from: 1270, to: 1560, angle: -0.3 },
-      { from: 1990, to: 2250, angle: 0.25 },
+      { from: 1980, to: 2230, angle: 0.25 },
       { from: 2450, to: 3050, angle: 0.5 }, { from: 3620, to: 3920, angle: -0.28 },
       { from: 4260, to: 4520, angle: 0.24 }, { from: 4870, to: 5220, angle: -0.32 },
       { from: 5890, to: 6320, angle: 0.4 },
@@ -327,7 +327,7 @@ export const ROUTES: Record<RouteId, Route> = {
       { from: 0, to: 640, kind: "hillside" }, { from: 880, to: 1480, kind: "brick" }, { from: 2200, to: 2680, kind: "resort" },
       { from: 3020, to: 3700, kind: "harbour" }, { from: 4480, to: 5000, kind: "pines" }, { from: 6020, to: 6830, kind: "flowers" },
     ],
-    loop: { from: 4540, to: 4850, station: 4 },
+    loop: { from: 4500, to: 4850, station: 4 },
   }),
   yukimi: new Route({
     id: "yukimi",
@@ -352,11 +352,11 @@ export const ROUTES: Record<RouteId, Route> = {
     inland: 560,
     grove: { from: 5470, to: 6160 },
     limits: [
-      { from: 0, kmh: 50 }, { from: 240, kmh: 55 }, { from: 820, kmh: 60 }, { from: 1390, kmh: 50 }, { from: 1540, kmh: 60 },
-      { from: 2690, kmh: 50 }, { from: 2840, kmh: 55 }, { from: 3290, kmh: 60 }, { from: 4150, kmh: 45 }, { from: 4500, kmh: 55 },
-      { from: 5600, kmh: 50 }, { from: 5770, kmh: 55 }, { from: 6820, kmh: 60 }, { from: 7340, kmh: 50 },
+      { from: 0, kmh: 50 }, { from: 240, kmh: 55 }, { from: 820, kmh: 60 }, { from: 1340, kmh: 50 }, { from: 1540, kmh: 60 },
+      { from: 2640, kmh: 50 }, { from: 2840, kmh: 55 }, { from: 3290, kmh: 60 }, { from: 4150, kmh: 45 }, { from: 4500, kmh: 55 },
+      { from: 5560, kmh: 50 }, { from: 5770, kmh: 55 }, { from: 6820, kmh: 60 }, { from: 7340, kmh: 50 },
     ],
-    signals: [320, 860, 1390, 1535, 2080, 2690, 2835, 3270, 3910, 4160, 4365, 5040, 5610, 5755, 6250, 6815, 7380, 7535],
+    signals: [320, 860, 1350, 1535, 2080, 2650, 2835, 3270, 3910, 4140, 4365, 5040, 5570, 5755, 6250, 6815, 7350, 7535],
     crossings: [1640, 4560, 6600, 7000, 7240],
     curves: [
       { from: 240, to: 780, angle: -0.6 }, { from: 820, to: 1360, angle: 0.5 }, { from: 1560, to: 2060, angle: -0.45 },
@@ -365,8 +365,8 @@ export const ROUTES: Record<RouteId, Route> = {
       { from: 6270, to: 6800, angle: -0.55 }, { from: 6830, to: 7200, angle: 0.35 },
     ],
     grades: [
-      { from: 480, to: 1400, permille: 28 }, { from: 1560, to: 2690, permille: 30 }, { from: 2840, to: 3040, permille: 25 },
-      { from: 3290, to: 4140, permille: 30 }, { from: 4500, to: 5620, permille: -33 }, { from: 5770, to: 7310, permille: -33 },
+      { from: 480, to: 1370, permille: 29 }, { from: 1560, to: 2670, permille: 30.5 }, { from: 2840, to: 3040, permille: 25 },
+      { from: 3290, to: 4140, permille: 30 }, { from: 4500, to: 5590, permille: -34 }, { from: 5770, to: 7310, permille: -33 },
     ],
     tunnels: [{ from: 3560, to: 3900 }],
     bridges: [{ from: 3060, to: 3250 }],
@@ -380,7 +380,7 @@ export const ROUTES: Record<RouteId, Route> = {
       { from: 0, to: 480, kind: "flowers" }, { from: 1340, to: 1760, kind: "thatch" }, { from: 2480, to: 3040, kind: "maples" },
       { from: 4140, to: 4640, kind: "spa" }, { from: 5470, to: 6160, kind: "bamboo" }, { from: 7060, to: 7900, kind: "tower" },
     ],
-    loop: { from: 4170, to: 4480, station: 3 },
+    loop: { from: 4150, to: 4480, station: 3 },
   }),
   tenku: new Route({
     id: "tenku",

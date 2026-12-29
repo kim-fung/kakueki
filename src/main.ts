@@ -21,7 +21,7 @@ import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, strongestBrake, tripTime, type S
 import { INK, stampPicture } from "./stamps.ts";
 import { ROUTES, type RouteId } from "./track.ts";
 import { Train } from "./train.ts";
-import { setStopMarkers } from "./railway.ts";
+import { setStopMarkers } from "./stations.ts";
 import { createWorld, setConditions, type World } from "./world.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -160,10 +160,10 @@ function assignTrains() {
   train = swapTrain("player", id, train);
   const ahead: TrainId[] = id === "local" ? ["local", "commuter", "metro"] : ["express", "bullet"];
   leader = swapTrain("leader", ahead[(seed >>> 3) % ahead.length], leader);
-  // On the single line the train coming the other way has to fit the passing loop
-  const passing = (Object.keys(FLEET) as TrainId[]).filter((other) => !sim.opposing || FLEET[other].length <= 60);
+  const passing = Object.keys(FLEET) as TrainId[];
   oncoming = swapTrain("oncoming", passing[seed % passing.length], oncoming);
   setStopMarkers(Math.round(FLEET[id].length / 20));
+  world.prepare(sim.train.doors, sim.train.length);
   cab.setTrain(id);
   audio.setTrain(id);
   audio.setHorn(collection.horn);
@@ -392,7 +392,7 @@ function onEvent(event: SimEvent) {
       say(sim.service.auto ? `Arrived at ${event.result.station}.` : `${stop} ${total} points out of 100.${stamped}`, false, 5);
       audio.chime(perfect ? [784, 988, 1175] : [784, 659]);
       announceStation(announce.arrived(event.station));
-      world.alight(event.station, sim.train.doors);
+      world.alight(event.station, sim.position);
       break;
     }
     case "boarded":
@@ -910,7 +910,6 @@ function resetGame() {
   world.setWorks(sim.slowZone);
   applyConditions();
   announce = createAnnouncements(sim);
-  sim.route.data.stations.forEach((_, i) => world.setBoarding(i, 0, sim.train.doors));
   rig.reset();
   rig.recentre(true);
   strip.build(sim);
@@ -1200,7 +1199,7 @@ function frame(time: number) {
     if (sim.opposing) oncomingPosition = sim.opposing.position;
     else oncomingPosition -= 14 * dt;
     if (!sim.opposing && oncomingPosition < -100) oncomingPosition = route.data.length;
-    if (sim.doorsOpen) world.setBoarding(sim.current, sim.boardingTime / sim.boardingDuration, sim.train.doors);
+    if (sim.doorsOpen) world.setBoarding(sim.current, sim.boardingTime / sim.boardingDuration, sim.position);
     updateHud();
     updateAnnouncements(dt);
     const tunnel = route.inTunnel(sim.position);
@@ -1218,17 +1217,19 @@ function frame(time: number) {
 
   train.update(route, sim.position);
   train.breathe(dt, sim.velocity, Math.max(sim.notch, 0) / 4, atmosphere.conditions.night, route.inTunnel(sim.position, 12));
-  train.setDoors(sim.doorsOpen);
+  const moving = mode === "paused" ? 0 : dt;
+  train.setDoors(sim.doorsOpen, moving);
+  world.setGates(sim.doorsOpen ? sim.current : undefined, moving);
   leader.root.visible = false;
   if (sim.leader) {
     leader.root.visible = !sim.leader.gone && sim.leader.position - sim.position < atmosphere.reach;
     leader.update(route, sim.leader.position);
-    leader.setDoors(sim.leader.doorsOpen);
+    leader.setDoors(sim.leader.doorsOpen, moving);
   }
   oncoming.root.visible = !sim.opposing?.gone;
   oncoming.update(route, oncomingPosition, (s) => route.secondTrackAt(s), -1);
   oncoming.breathe(dt, 12, 0.5, atmosphere.conditions.night, route.inTunnel(oncomingPosition, 12));
-  oncoming.setDoors(sim.opposing?.waiting === true);
+  oncoming.setDoors(sim.opposing?.waiting === true, moving);
   world.setSignals((signal) => sim.aspect(signal));
   world.setCrossingLights(sim.clock, sim.position);
   updateCamera(mode === "paused" ? 0 : dt);

@@ -1,4 +1,4 @@
-import { FLEET, type TrainSpec } from "./fleet.ts";
+import { FLEET, LONGEST_TRAIN, type TrainSpec } from "./fleet.ts";
 import { DEFAULT_SERVICE, createPlan, isSlippery, servedStations, type Incident, type Plan, type Service, type Weather } from "./service.ts";
 import { ROUTES, type Route } from "./track.ts";
 
@@ -11,7 +11,6 @@ const GRAVITY = 9.81;
 const BRAKE_SHARE = 0.8;
 /** How far the train may roll back before the safety system stops it. */
 const MAX_ROLLBACK = 6;
-const OTHER_TRAIN_LENGTH = 60;
 /** Points lost, on top of smoothness, for passing a red signal. */
 const RED_PENALTY = 50;
 
@@ -87,7 +86,7 @@ class Leader {
   }
 
   get gone(): boolean {
-    return this.position - OTHER_TRAIN_LENGTH > this.route.data.length;
+    return this.position - LONGEST_TRAIN > this.route.data.length;
   }
 
   get held(): boolean {
@@ -136,19 +135,19 @@ class Opposing {
   constructor(route: Route, plan: Plan, expected: number) {
     const loop = route.data.loop!;
     this.loop = loop;
-    this.waitAt = route.data.stations[loop.station].stop - OTHER_TRAIN_LENGTH;
+    this.waitAt = route.data.stations[loop.station].stop - LONGEST_TRAIN;
     this.position = route.data.length - 1150;
     const held = plan.incidents.find((i) => i.kind === "held");
     this.delay = Math.max(expected - 140, 0) + plan.opposingDelay + (held?.seconds ?? 0);
   }
 
   get gone(): boolean {
-    return this.position < -OTHER_TRAIN_LENGTH - 60;
+    return this.position < -LONGEST_TRAIN - 60;
   }
 
   /** True until its last car is safely off the single track ahead of the player. */
   get blocking(): boolean {
-    return this.position + OTHER_TRAIN_LENGTH > this.loop.to;
+    return this.position + LONGEST_TRAIN > this.loop.to;
   }
 
   get waiting(): boolean {
@@ -325,6 +324,11 @@ export class Sim {
   /** Highest brake notch that keeps its grip in these conditions. */
   get strongestBrake(): number {
     return strongestBrake(this.train, this.slippery);
+  }
+
+  /** Highest power notch that does not spin the wheels in these conditions. */
+  get strongestPower(): number {
+    return this.slippery ? Math.min(MAX_NOTCH, Math.floor((SLIPPERY_GRIP / this.train.accel) * MAX_NOTCH)) : MAX_NOTCH;
   }
 
   /** Pull of the slope under the train in m/s². Positive holds it back, negative pushes it on. */
@@ -551,7 +555,7 @@ export class Sim {
     if (!this.leader || this.leader.gone) return false;
     const from = signals[signal];
     const to = signals[signal + 1] ?? Infinity;
-    return this.leader.position > from && this.leader.position - OTHER_TRAIN_LENGTH < to;
+    return this.leader.position > from && this.leader.position - LONGEST_TRAIN < to;
   }
 
   private checkSignals(before: number): void {
@@ -672,7 +676,7 @@ export class Sim {
 
   /** The furthest the train can go without meeting another one. */
   private barrier(): number {
-    if (this.leader && !this.leader.gone) return this.leader.position - OTHER_TRAIN_LENGTH - 3;
+    if (this.leader && !this.leader.gone) return this.leader.position - LONGEST_TRAIN - 3;
     if (this.opposing?.blocking) return this.route.data.loop!.to - 2;
     return Infinity;
   }

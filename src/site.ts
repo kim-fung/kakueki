@@ -4,7 +4,7 @@ import { Layout } from "./layout.ts";
 import { seeded } from "./service.ts";
 import type { Route, RouteData, Span } from "./track.ts";
 
-export const PLATFORM_BACK = 72;
+export const PLATFORM_BACK = 126;
 export const PLATFORM_FRONT = 14;
 /** How far the approach cutting reaches in front of a tunnel. */
 export const CUTTING = 70;

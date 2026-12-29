@@ -33,7 +33,7 @@ function closeness(s: number, spans: Span[]) {
 const standAhead = ({ position, velocity }: Sim) => position + 45 + Math.max(velocity, 4) * 5;
 
 const blocked = (route: Route, s: number) =>
-  route.inTunnel(s, 25) || route.onBridge(s, 6) || route.data.stations.some((st) => s > st.stop - 90 && s < st.stop + 24)
+  route.inTunnel(s, 25) || route.onBridge(s, 6) || route.data.stations.some((st) => s > st.stop - 140 && s < st.stop + 24)
   || route.data.crossings.some((c) => Math.abs(c - s) < 9);
 
 /** Places the camera for each way of watching the train. */

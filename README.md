@@ -11,6 +11,10 @@ kakueki is a short train simulator that runs in the browser. Close the doors, fo
 
 kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュレーターです。ドアを閉め、信号に従い、停止位置にぴったり電車を止めましょう。1回の運転は約5分から14分。景色を眺めるだけの「車窓の旅」もあります。
 
+| Screen doors ホームドア | On the platform ホーム |
+|---|---|
+| ![A commuter train at night with its doors open, lined up with the platform screen doors, and passengers sitting inside](public/doors.jpg) | ![Walking beside a red metro train at Tsukimidai at sunset, under a glass roof](public/platform.jpg) |
+
 | Over the river 川を渡る | Station stop 駅に到着 |
 |---|---|
 | ![Crossing a steel river bridge at sunset](public/bridge.jpg) | ![Pulling into Kawabata station](public/station.jpg) |
@@ -29,7 +33,7 @@ kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュ�
 
 | Changing lines のりかえ | In the cab 運転台 |
 |---|---|
-| ![Trains of both lines side by side at Mikazukibashi](public/interchange.jpg) | ![Inside the driver's cab at sunset, with the sea outside](public/cab.jpg) |
+| ![A Hoshimi Line train at Mikazukibashi at sunset, with the Shiokaze Line's platform alongside](public/interchange.jpg) | ![Inside the driver's cab at sunset, with the sea outside](public/cab.jpg) |
 
 ### Every stop is different 駅ごとに変わる景色
 
@@ -112,6 +116,7 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 
 - **Four lines 路線:** the Hoshimi Line (星見線) crosses the city, with eight stations, two river bridges, a tunnel and a quiet suburb. The Shiokaze Line (潮風線) starts in the city and comes out of a tunnel beside the sea, where its single track passes a fishing harbour, a shrine gate in the water and two more tunnels on the way to a lighthouse. The Yukimi Line (雪見線) climbs from the lighthouse past rice terraces and over a gorge to a snowy hot spring town, then drops through a bamboo grove back to the city. The Tenku Line (天空線) runs on a viaduct ten metres above the streets, straight through the city centre and through the middle of an office tower.
 - **21 stations, 21 places 駅ごとの景色:** each station has its own district and a platform roof to match. Hoshimachi (星町) glows with neon, Kawabata (川端) has a canal under carp streamers, a full moon hangs over Tsukimidai (月見台), and you pull into Gingakoen (銀河公園) beside a turning Ferris wheel and a roller coaster. From the Tenku Line you look down on the crowds of a scramble crossing at Akariza (灯座), a castle and its moat at Shiromi (城見), pagodas at Teramachi (寺町) and a giant robot that waves at Karakuricho (からくり町).
+- **Busy platforms ホーム:** people queue on the floor marks, step back for those getting off, then board through doors that really slide. City stations have platform screen doors (ホームドア) that open with the train's, and there are kiosks, posters and vending machines. Country platforms are quieter, with lamps where the roof ends.
 - **Seven views 視点:** sit in the driver's seat or by a passenger window, follow behind, watch from the trackside, a platform or above, or move the camera freely.
 - **Hills 坂道:** the Yukimi Line rises and falls by about 85 metres. Hold the brake before you set off uphill or the train rolls back, and brake early on the way down. The display shows how steep the track is.
 - **Interchanges 乗換駅:** the lines meet at Mikazukibashi (三日月橋), Todaimae (灯台前) and Tsukimidai (月見台), where you can see the other line's trains beside yours. The Tenku Line crosses over the Hoshimi Line at Subarudai (昴台) and over the Shiokaze Line at Kazamizaka (風見坂).
@@ -123,13 +128,13 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 - **Autopilot 自動運転:** stay in the cab, with every display on, while the train drives itself.
 - **Relax mode 車窓の旅:** the train drives itself while the camera moves between views and quiet music plays. At the last stop it changes to the next line.
 - **Working signals 信号:** on the Hoshimi and Tenku lines a train runs ahead of you. On the single track of the Shiokaze and Yukimi lines, longer trips pass one coming the other way. Slow to 45 km/h after a yellow signal and stop before a red one, or lose 50 points.
-- **Eight trains 車両:** each looks, drives and sounds different, and has its own cab.
+- **Eight trains 車両:** each looks, drives and sounds different, and has its own cab. Most have six cars, with lit seats and passengers behind the windows.
   - Local 各駅停車: stops everywhere and responds quickly
   - Express 急行: skips stations and pulls strongly at speed
   - Bullet 超特急: the quickest, with a long nose and very few stops
   - Commuter 通勤電車: the city's newest, silver with green dots, and strong brakes
-  - Metro 地下鉄: two round red cars with a wave along their sides, quick to set off
-  - Country railcar 気動車: a single car with a rumbling diesel engine
+  - Metro 地下鉄: round red cars with a wave along their sides, quick to set off
+  - Country railcar 気動車: two small cars with rumbling diesel engines
   - Night train 寝台特急: heavy, and led by a lounge car
   - Steam 蒸気機関車: turning wheels, clouds of smoke, and a view along the boiler
 - **Driving styles 運転モード:** Guided (ガイド付き) shows how hard to brake. Expert (本格) hides the hints and tightens the timetable and stopping distance.
@@ -198,11 +203,13 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite.
 - `src/network.ts`: where you can change trains, and the score for a whole trip
 - `src/collection.ts` and `src/stamps.ts`: the stamp book and rewards, and the drawing on each stamp
 - `src/autopilot.ts`: drives the train by itself, for autopilot, relax mode and the tests
-- `src/world.ts`: puts a line together from `railway.ts` (track, signals, stations), `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `elevated.ts` (the viaduct and the streets below it), `interchange.ts` (the other line's platforms and trains), `coast.ts` (the sea and shore), `mountain.ts` (the valley, gorge and hot spring town), `places.ts` (the district around each station, drawn in `citysights.ts`, `centralsights.ts` and `countrysights.ts`) and `life.ts` (people, the festival)
+- `src/world.ts`: puts a line together from `railway.ts` (track, signals), `stations.ts` and `platform.ts` (platforms, passengers and screen doors), `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `elevated.ts` (the viaduct and the streets below it), `interchange.ts` (the other line's platforms and trains), `coast.ts` (the sea and shore), `mountain.ts` (the valley, gorge and hot spring town), `places.ts` (the district around each station, drawn in `citysights.ts`, `centralsights.ts` and `countrysights.ts`) and `life.ts` (people, the festival)
 - `src/site.ts`, `src/layout.ts` and `src/kit.ts`: placing objects beside the track, and shared materials
 - `src/models.ts` and `src/textures.ts`: shapes and surfaces
 - `src/atmosphere.ts`, `src/shadows.ts` and `src/shading.ts`: sky, sunlight, shadows, weather and graphics quality
-- `src/train.ts` and `src/cab.ts`: how the trains look, and the driver's cab with its instruments
+- `src/train.ts`, `src/carside.ts` and `src/cabin.ts`: how the trains look, from the paint on their sides to the seats inside
+- `src/figures.ts` and `src/people.ts`: what people look like, and the crowds they make up
+- `src/cab.ts`: the driver's cab with its instruments
 - `src/map.ts`: the metro map and the line strip
 - `src/audio.ts`, `src/music.ts` and `src/announcer.ts`: sounds, music and announcements
 - `src/camera.ts` and `src/director.ts`: camera views, and which one relax mode picks

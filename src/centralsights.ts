@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { size } from "./layout.ts";
 import { FLOOR, block, buildingGeometry, cityMaterial, crownGeometry, merge, paint, tube } from "./models.ts";
-import { Crowd, catGeometry, stride } from "./people.ts";
+import { Crowd, catGeometry } from "./people.ts";
 import { ball, bar, cone, gather, moving, pineTrunk, plantPine, ridge, shadowed, slab, starPoints, tint, tints, windowMaterial, type Builder } from "./sights.ts";
 import { STREET_Y, type Site } from "./site.ts";
 import { JP_FONT, billboard, canvasTexture, showing, sideBySide } from "./textures.ts";
@@ -80,7 +80,7 @@ const scramble: Builder = (site, span) => {
       const t = Math.min(Math.max(((time % cycle) / 21 - late) * pace * 1.25, 0), 1);
       const [a, b] = turn % 2 ? [to, from] : [from, to];
       const [ds, dx] = [b[0] - a[0], b[1] - a[1]];
-      crowd.place(i, X + a[0] + ds * t, middle + a[1] + dx * t, PAVEMENT + 0.05 + (t > 0 && t < 1 ? stride(t * 22) : 0), Math.atan2(-dx, ds), height);
+      crowd.place(i, X + a[0] + ds * t, middle + a[1] + dx * t, PAVEMENT + 0.05, Math.atan2(-dx, ds), height, t < 1 ? t * Math.hypot(ds, dx) : 0);
     });
   };
   walk(0);

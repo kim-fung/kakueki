@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { SEA_Y, buildLighthouse } from "./coast.ts";
 import { size } from "./layout.ts";
 import { block, cityMaterial, leafCard, merge, paint, tube, woodlandGeometry } from "./models.ts";
-import { Crowd, YUKATA, stride } from "./people.ts";
+import { Crowd, YUKATA } from "./people.ts";
 import type { Site } from "./site.ts";
 import { addWater, buildTunnels, smooth } from "./terrain.ts";
 import { canvasTexture, grainTexture } from "./textures.ts";
@@ -590,7 +590,7 @@ function buildHotSprings(site: Site) {
   ], 8.5, 0.24);
 
   // Guests out for a stroll in cotton robes
-  const guests = new Crowd(site, 22, { s: bath, coats: YUKATA });
+  const guests = new Crowd(site, 22, { s: bath, coats: YUKATA, role: "robe" });
   const people = Array.from({ length: 22 }, (_, i) => ({
     s: site.between(from + 10, to - 10), lateral: i % 3 ? site.between(51.4, 54) : site.between(32.8, 34.8), direction: random() < 0.5 ? 1 : -1,
     speed: random() < 0.3 ? 0 : site.between(0.4, 0.9), height: site.between(0.88, 1.04), walked: random() * 9,
@@ -601,7 +601,7 @@ function buildHotSprings(site: Site) {
       p.walked += p.speed * dt;
       p.s += p.speed * p.direction * dt;
       if (p.s > to || p.s < from) p.direction *= -1;
-      guests.place(i, p.s, p.lateral, FLAT + 0.12 + stride(p.walked), p.speed ? (p.direction > 0 ? 0 : Math.PI) : 1.4, p.height);
+      guests.place(i, p.s, p.lateral, FLAT + 0.12, p.speed ? (p.direction > 0 ? 0 : Math.PI) : 1.4, p.height, p.speed && p.walked);
     });
     guests.commit();
   });

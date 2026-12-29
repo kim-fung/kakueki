@@ -1,9 +1,11 @@
 import * as THREE from "three";
 import { buildViaduct } from "./elevated.ts";
+import { FLEET, LONGEST_TRAIN } from "./fleet.ts";
 import { size } from "./layout.ts";
 import { LINE_CODES, LINE_COLORS } from "./map.ts";
-import { buildStations, buildTrack } from "./railway.ts";
+import { buildTrack } from "./railway.ts";
 import { PLATFORM_BACK, PLATFORM_FRONT, Site } from "./site.ts";
+import { buildStations } from "./stations.ts";
 import { concourseFront, transferSign } from "./textures.ts";
 import { ROUTES, Route, otherEnd, type Span, type Transfer } from "./track.ts";
 import { Train } from "./train.ts";
@@ -13,9 +15,10 @@ const REACH = 620;
 /** The same for a line that crosses straight over or under this one. */
 const ACROSS = 420;
 const BEND = 230;
+/** The bend behind the platform is tighter, to turn away before the last river or road. */
+const BEND_BEHIND = 170;
 /** How far from this line another one goes under the hills. */
 const HILL_EDGE = 78;
-const TRAIN_LENGTH = 60;
 
 /** Builds the platforms of another line beside this one, with its tracks leading away and its own trains calling. */
 export function buildInterchange(site: Site, transfer: Transfer) {
@@ -36,7 +39,7 @@ export function buildInterchange(site: Site, transfer: Transfer) {
     places: [{ from: 0, to: length, kind: site.route.placeAt(main.stop)! }],
     scenery: [{ from: 0, to: length, kind: setting === "city" ? "city" as const : "wild" as const }],
     curves: {
-      city: [{ from: stop - 78 - BEND, to: stop - 78, angle }, { from: stop + 20, to: stop + 20 + BEND, angle }],
+      city: [{ from: stop - PLATFORM_BACK - 6 - BEND_BEHIND, to: stop - PLATFORM_BACK - 6, angle }, { from: stop + 20, to: stop + 20 + BEND, angle }],
       hills: [{ from: stop + 30, to: stop + 30 + BEND, angle }],
       shore: [],
       across: [],
@@ -73,7 +76,7 @@ export function buildInterchange(site: Site, transfer: Transfer) {
   else site.obstacles.push(...points);
 
   buildTrack(beside);
-  buildStations(beside, line.stations[line.stations.length - 1].kanji);
+  buildStations(beside, line.stations[line.stations.length - 1].kanji).prepare(FLEET.local.doors, FLEET.local.length);
   for (const { from } of plan.tunnels) buildShed(beside, from);
   if (beside.deck) buildViaduct(beside, [{ from: crossing - site.other - 15.5, to: crossing + 15.5 + site.other }]);
   beside.finish();
@@ -86,8 +89,8 @@ export function buildInterchange(site: Site, transfer: Transfer) {
   const trains = directions.map((direction, i) => {
     const train = new Train(i ? "express" : "local");
     root.add(train.root);
-    const start = direction > 0 ? TRAIN_LENGTH : length - TRAIN_LENGTH;
-    return { train, direction, start, s: start, speed: 0, wait: i * 24, called: false, open: false };
+    const start = direction > 0 ? LONGEST_TRAIN : length - LONGEST_TRAIN;
+    return { train, direction, start, s: start, speed: 0, wait: i * 24, called: false };
   });
   /** Sets the trains off, or leaves one waiting at the platform where its line begins. */
   const begin = () => trains.forEach((t, i) => Object.assign(t, setting === "hills"
@@ -104,18 +107,18 @@ export function buildInterchange(site: Site, transfer: Transfer) {
     if (!root.visible) return;
     for (const t of trains) {
       if (near) {
-        const left = ((t.direction > 0 ? stop : stop - TRAIN_LENGTH) - t.s) * t.direction;
+        const left = ((t.direction > 0 ? stop : stop - LONGEST_TRAIN) - t.s) * t.direction;
         if (t.wait > 0) t.wait -= dt;
         else {
           const safe = t.called ? Infinity : Math.max(Math.sqrt(1.3 * Math.max(left, 0)), 0.3);
           t.speed = Math.min(t.speed + 0.7 * dt, 13, safe);
           t.s += t.speed * t.direction * dt;
           if (!t.called && left < 0.2) Object.assign(t, { called: true, speed: 0, wait: 22 });
-          if (t.s < TRAIN_LENGTH || t.s > length - TRAIN_LENGTH) Object.assign(t, { s: t.start, speed: 0, wait: 15, called: false });
+          if (t.s < LONGEST_TRAIN || t.s > length - LONGEST_TRAIN) Object.assign(t, { s: t.start, speed: 0, wait: 15, called: false });
         }
       }
       const open = t.called && t.wait > 2;
-      if (open !== t.open) t.train.setDoors((t.open = open));
+      t.train.setDoors(open, dt);
       t.train.root.visible = near && t.s !== t.start;
       t.train.update(route, t.s, t.direction > 0 ? 0 : line.otherTrack, t.direction);
     }

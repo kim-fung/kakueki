@@ -423,30 +423,6 @@ export function carGeometry() {
   return { body, trim, lamps };
 }
 
-/** Standing passenger, split into coat (tinted per person) and everything else. A simpler one does for the distance. */
-export function personGeometry(simple = false) {
-  const [caps, around] = simple ? [1, 4] : [3, 8];
-  const ball = (r: number, y: number, z: number, color: number) =>
-    paint(new THREE.SphereGeometry(r, simple ? 6 : 12, simple ? 4 : 9).translate(0, y, z), color);
-  const limb = (x: number, y: number, length: number, r: number, color: number) =>
-    paint(new THREE.CapsuleGeometry(r, length, caps, around).translate(x, y, 0), color);
-  const coat = merge([
-    paint(new THREE.CapsuleGeometry(0.17, 0.36, simple ? 1 : 4, simple ? 6 : 10).scale(1.15, 1, 0.8).translate(0, 1.13, 0), 0xffffff),
-    limb(-0.24, 1.08, 0.42, 0.055, 0xf2f2f2),
-    limb(0.24, 1.08, 0.42, 0.055, 0xf2f2f2),
-  ]);
-  const rest = merge([
-    limb(-0.09, 0.45, 0.68, 0.075, 0x23262d),
-    limb(0.09, 0.45, 0.68, 0.075, 0x23262d),
-    block(0.11, 0.07, 0.25, -0.09, 0.035, -0.04, 0x121314),
-    block(0.11, 0.07, 0.25, 0.09, 0.035, -0.04, 0x121314),
-    ball(0.108, 1.56, 0, 0xe0b592),
-    paint(new THREE.SphereGeometry(0.122, simple ? 6 : 12, simple ? 3 : 8, 0, Math.PI * 2, 0, 1.75).rotateX(0.55).translate(0, 1.575, 0.012), 0x1b1716),
-    block(0.09, 0.26, 0.3, 0.33, 0.78, 0, 0x3a2c22),
-  ]);
-  return { coat, rest };
-}
-
 /** Two-storey house with a tiled roof. The ridge runs along the track. */
 export function houseGeometry(random: () => number, bays: number, depth: number, rustic = false) {
   const length = bays * BAY;

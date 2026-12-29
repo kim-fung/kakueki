@@ -2,17 +2,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
 import { Autopilot } from "../src/autopilot.ts";
-import { FLEET, type TrainId } from "../src/fleet.ts";
+import { FLEET, LONGEST_TRAIN, type TrainId } from "../src/fleet.ts";
 import { SKIES, WEATHERS, createPlan, dailyChallenge, dayKey, type Service } from "../src/service.ts";
 import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
-import { ROUTES, otherEnd, type RouteId } from "../src/track.ts";
+import { LOOP_TAPER, ROUTES, otherEnd, type RouteId } from "../src/track.ts";
 import { VIEWS } from "../src/camera.ts";
 
 import { createAnnouncements } from "../src/announcer.ts";
+import { sideOpenings } from "../src/carside.ts";
 import { Collection, REWARDS, STAMP_STATIONS, type Saved } from "../src/collection.ts";
 import { Layout } from "../src/layout.ts";
 import { mapPoint } from "../src/map.ts";
 import { changesOn, connectionAt } from "../src/network.ts";
+import { PLATFORM_BACK, PLATFORM_FRONT } from "../src/site.ts";
 import { hasScene, stampPicture } from "../src/stamps.ts";
 
 const DT = 1 / 60;
@@ -116,7 +118,7 @@ test("the train ahead shows red behind it, then yellow", () => {
     sim.step(DT);
     signals.forEach((from, i) => {
       const to = signals[i + 1] ?? Infinity;
-      const tail = sim.leader!.position - 60;
+      const tail = sim.leader!.position - LONGEST_TRAIN;
       if (tail >= from && tail < to) {
         assert.equal(sim.aspect(i), "red");
         if (i > 0) assert.equal(sim.aspect(i - 1), "yellow");
@@ -142,7 +144,7 @@ test("passing a red signal stops the train, costs points and never causes a coll
     assert.equal(sim.notch, MIN_NOTCH);
     while (sim.velocity > 0) {
       sim.step(DT);
-      assert.ok(sim.position < sim.leader!.position - 60);
+      assert.ok(sim.position < sim.leader!.position - LONGEST_TRAIN);
     }
     const pilot = new Autopilot();
     while (sim.results.length === 0) {
@@ -166,10 +168,11 @@ test("on the single line, trains only ever pass each other inside the loop", () 
       sim.step(DT);
       const other = sim.opposing!;
       if (other.gone) continue;
-      const overlap = sim.position > other.position && sim.position - sim.train.length < other.position + 60;
-      if (!overlap) continue;
+      // The stretch where the two trains are side by side
+      const [from, to] = [Math.max(sim.position - sim.train.length, other.position), Math.min(sim.position, other.position + LONGEST_TRAIN)];
+      if (from >= to) continue;
       met = true;
-      assert.ok(other.position > loop!.from - 5 && other.position + 60 < loop!.to + 5, `met at ${other.position}`);
+      assert.ok(from > loop!.from + LOOP_TAPER && to < loop!.to - LOOP_TAPER, `side by side from ${from} to ${to}`);
     }
     assert.ok(met, `seed ${seed}: trains never met`);
   }
@@ -326,10 +329,27 @@ test("there are eight trains, each fitting the platforms and starting and ending
   assert.equal(new Set(trains.map((id) => FLEET[id].kanji)).size, 8);
   for (const id of trains) {
     const { length, doors, stops } = FLEET[id];
-    assert.ok(doors.every((d) => d > 0 && d < Math.min(length, 80)), id);
+    assert.ok(length <= LONGEST_TRAIN && doors.every((d) => d > 0 && d < length), id);
     for (const route of routes) {
       assert.equal(stops[route][0], 0);
       assert.equal(stops[route].at(-1), ROUTES[route].data.stations.length - 1);
+    }
+  }
+});
+
+test("doors slide into the wall without crossing a window or each other", () => {
+  const paint = { body: "#fff", stripes: [], label: "", mask: "#000" } as const;
+  for (const windows of ["wide", "band", "small", "ports", "berths", "round"] as const) {
+    for (const centres of [[2.5, 7.5, 12.5, 17.5], [3.5, 10, 16.5], [4, 16], [2.5, 17.5], [2, 18]]) {
+      const label = `${windows} ${centres}`;
+      const { windows: panes, doors } = sideOpenings({ ...paint, stripes: [], windows, doors: centres });
+      assert.equal(doors.length, centres.length);
+      assert.ok(panes.length > 0, label);
+      const moved = doors.flatMap((d) => d.leaves.map((l) => [Math.min(l.from, l.from + l.slide), Math.max(l.to, l.to + l.slide)]));
+      for (const [from, to] of moved) {
+        assert.ok(from > -10 && to < 2058, `${label}: a door slides past the end of the car`);
+        assert.ok(panes.every((p) => p.x >= to || p.x + p.w <= from), `${label}: a door slides over a window`);
+      }
     }
   }
 });
@@ -346,7 +366,7 @@ test("every station has scenery of its own, shared only where lines meet", () =>
       const place = ROUTES[id].placeAt(stop);
       assert.ok(place, `${name} has no scenery of its own`);
       // The whole platform is inside it
-      assert.ok(ROUTES[id].placeAt(stop - 72) === place && ROUTES[id].placeAt(stop + 14) === place, name);
+      assert.ok(ROUTES[id].placeAt(stop - PLATFORM_BACK) === place && ROUTES[id].placeAt(stop + PLATFORM_FRONT) === place, name);
       assert.equal(seen.get(place) ?? name, name, `${name} looks like ${seen.get(place)}`);
       seen.set(place, name);
     }
@@ -367,17 +387,20 @@ test("routes are laid out sensibly", () => {
       for (let s = from; s <= to; s += 5) assert.equal(route.curvature(s), 0, `${id} ${what} is curved at ${s}`);
     };
     for (const st of stations) {
-      straight(st.stop - 72, st.stop + 14, st.name);
-      for (let s = st.stop - 80; s <= st.stop + 14; s++) assert.equal(route.gradeAt(s), 0, `${st.name} is on a slope`);
+      const [from, to] = [st.stop - PLATFORM_BACK, st.stop + PLATFORM_FRONT];
+      assert.ok(from > 0 && to < length && PLATFORM_BACK > LONGEST_TRAIN + 5, `${st.name} has no room for the longest train`);
+      straight(from, to, st.name);
+      for (let s = from; s <= to; s++) assert.equal(route.gradeAt(s), 0, `${st.name} is on a slope`);
+      assert.ok(signals.every((s) => s < from || s > to), `a signal stands on the platform at ${st.name}`);
       if (st !== stations[0]) assert.ok(signals.some((s) => s > st.stop + 14 && s < st.stop + 60), `${st.name} has no departure signal`);
-      assert.ok(!route.inTunnel(st.stop, 90) && !route.onBridge(st.stop, 30), st.name);
+      assert.ok(!route.inTunnel(from) && !route.onBridge(from) && !route.inTunnel(st.stop, 90) && !route.onBridge(st.stop, 30), st.name);
     }
     for (const z of [...tunnels, ...bridges]) straight(z.from - 10, z.to + 10, "tunnel or bridge");
     for (const c of crossings) {
       assert.ok(!route.inTunnel(c, 40) && !route.onBridge(c, 40));
       // Masts for the overhead line stand every 40 m from 20 m along
       assert.ok(Math.abs(((c + 20) % 40) - 20) <= 14, `a mast stands in the road at ${id} ${c}`);
-      assert.ok(stations.every((st) => c < st.stop - 80 || c > st.stop + 25), `crossing ${c}`);
+      assert.ok(stations.every((st) => c < st.stop - PLATFORM_BACK - 8 || c > st.stop + 25), `crossing ${c}`);
     }
     assert.deepEqual(signals, [...signals].sort((a, b) => a - b));
   }

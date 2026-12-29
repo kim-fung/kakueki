@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { size } from "./layout.ts";
 import { block, lightFog, merge, paint, tube } from "./models.ts";
-import { Crowd, YUKATA, cyclistGeometry, stride } from "./people.ts";
+import { Crowd, YUKATA, cyclistGeometry } from "./people.ts";
 import { STREET_Y, type Site } from "./site.ts";
 import { smooth } from "./terrain.ts";
 import { canvasTexture } from "./textures.ts";
@@ -42,7 +42,7 @@ export function buildPavements(site: Site) {
       w.s = wrap(w.s + step * w.direction);
       const quiet = site.route.sceneryAt(w.s) !== "city";
       if (!open(w.side, w.s, 3) || (quiet && i % 3) || site.nearCrossing(w.s, 5)) crowd.hide(i);
-      else crowd.place(i, w.s, site.out(w.side, w.lateral), -0.34 + stride(w.walked), w.direction > 0 ? 0 : Math.PI, w.height);
+      else crowd.place(i, w.s, site.out(w.side, w.lateral), -0.34, w.direction > 0 ? 0 : Math.PI, w.height, w.walked);
     });
     crowd.commit();
     riders.forEach((r, i) => {
@@ -172,7 +172,7 @@ export function buildFestival(site: Site, span: Span) {
   // Festival-goers strolling between the stalls
   const count = 90;
   const middle = (span.from + span.to) / 2;
-  const crowds = [0, 1].map((half) => new Crowd(site, count / 2, { s: middle + (half ? 60 : -60), coats: YUKATA, umbrellas: true }));
+  const crowds = [0, 1].map((half) => new Crowd(site, count / 2, { s: middle + (half ? 60 : -60), coats: YUKATA, umbrellas: true, role: "robe" }));
   const people = Array.from({ length: count }, (_, i) => ({
     s: site.between(...(i % 2 ? [middle, span.to - 4] : [span.from + 4, middle]) as [number, number]),
     side: random() < 0.6 ? -1 : 1, lateral: site.between(12.9, 14), direction: random() < 0.5 ? 1 : -1,
@@ -184,7 +184,7 @@ export function buildFestival(site: Site, span: Span) {
       p.s += p.speed * p.direction * dt;
       if (p.s > span.to - 3 || p.s < span.from + 3) p.direction *= -1;
       const turn = p.speed ? (p.direction > 0 ? 0 : Math.PI) : p.side * (p.walked % 2 > 1 ? -1.2 : -1.9);
-      crowds[i % 2].place((i - (i % 2)) / 2, p.s, site.out(p.side, p.lateral), -0.34 + stride(p.walked), turn, p.height);
+      crowds[i % 2].place((i - (i % 2)) / 2, p.s, site.out(p.side, p.lateral), -0.34, turn, p.height, p.speed && p.walked);
     });
     for (const crowd of crowds) crowd.commit();
   };

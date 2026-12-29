@@ -1,5 +1,17 @@
 # Changelog 更新履歴
 
+## 3.5.0
+
+- Longer trains. Local, Express, Bullet, Commuter, Metro and the Night train now have six cars, Steam pulls four coaches behind its engine, and the Country railcar has two cars. Every platform is longer to match.
+- Trains look more real up close:
+  - You can see inside, with lamps, seats, straps, hanging advertisements and passengers. Rooms differ too: benches on city trains, rows of seats on fast ones, and wood in the coaches behind the steam engine.
+  - Doors slide open into the walls, instead of changing colour.
+  - Brushed steel, panel seams, window frames, lit destination displays, folding gangways between cars, couplers, and more equipment on the roof and under the floor.
+- Platform screen doors (ホームドア) at seven city stations: Hoshimachi, Tsukimidai, Subarudai, Mikazukibashi, Shin-Hoshimi, Akariza and Karakuricho. They line up with the doors of your train and open with them.
+- People look like people: different hair, clothes and bags, some looking at a phone, and arms and legs that move as they walk. They queue at each door on marks painted on the floor, and let others off first.
+- City platforms have kiosks, posters, recycling bins and people sitting on the benches. At country stations the roof covers only the middle of the platform, with lamps along the rest.
+- Autopilot no longer spins the wheels of the Bullet in rain and snow.
+
 ## 3.4.0
 
 - Two new modern trains take the place of the Sightseeing and Vintage trains, which looked too much like the others:
