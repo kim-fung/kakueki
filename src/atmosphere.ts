@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import type { Conditions } from "./kit.ts";
 import type { Time, Weather } from "./service.ts";
+import { FinishPass, SoftShading } from "./shading.ts";
 import { keepShadows } from "./shadows.ts";
 import type { Route } from "./track.ts";
 
@@ -308,15 +308,19 @@ export class Atmosphere {
       this.sky.mesh, this.rain.object, this.snow.object,
     );
 
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    const target = new THREE.WebGLRenderTarget(1, 1, {
+      type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
+    });
     this.composer = new EffectComposer(renderer, target);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.2, 0.5, 1.1);
     // Sun glinting on water is bright enough to white out the picture unless it is capped
     const filter = this.bloom.materialHighPassFilter;
     filter.fragmentShader = filter.fragmentShader.replace("texture2D( tDiffuse, vUv )", "min( texture2D( tDiffuse, vUv ), vec4( 4.0 ) )");
+    const shading = new SoftShading(camera);
     this.composer.addPass(new RenderPass(scene, camera));
+    this.composer.addPass(shading);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    this.composer.addPass(new FinishPass(camera, shading, this.fog));
   }
 
   setQuality(quality: Quality) {

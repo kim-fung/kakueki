@@ -1,5 +1,9 @@
 # Changelog 更新履歴
 
+## 2.7.0
+
+- Soft shading on High: places where things meet, such as under trains, platforms and eaves and around the cab controls, are now gently darker.
+
 ## 2.6.0
 
 - The graphics take about a quarter less work to draw, for the same picture. This leaves room for more detail later.
