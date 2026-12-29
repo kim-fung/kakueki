@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { FullScreenQuad, Pass } from "three/addons/postprocessing/Pass.js";
 
@@ -254,28 +255,54 @@ export class Reflections extends HalfPass {
   }
 }
 
+/** The glow around bright lights, left for the last pass to add. Adding it to the full picture here would mean smoothing all its edges twice. */
+export class Glow extends UnrealBloomPass {
+  private picture: THREE.IUniform<THREE.Texture | null> = { value: null };
+  private nothing = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+
+  constructor(strength: number, radius: number, threshold: number) {
+    super(new THREE.Vector2(1, 1), strength, radius, threshold);
+    const filter = this.materialHighPassFilter;
+    filter.uniforms.tPicture = this.picture;
+    // Sun glinting on water is bright enough to white out the picture unless it is capped
+    filter.fragmentShader = `uniform sampler2D tPicture;\n${filter.fragmentShader.replace("texture2D( tDiffuse, vUv )", "min( texture2D( tPicture, vUv ), vec4( 4.0 ) )")}`;
+    this.blendMaterial.visible = false;
+  }
+
+  get result() {
+    return this.renderTargetsHorizontal[0].texture;
+  }
+
+  render(...[renderer, target, picture, dt, masked]: Parameters<UnrealBloomPass["render"]>) {
+    this.picture.value = picture.texture;
+    super.render(renderer, target, this.nothing, dt, masked);
+  }
+}
+
 /** Puts the finished picture on the screen, with the soft shading and reflections laid over it. */
 export class FinishPass extends OutputPass {
   private camera: THREE.PerspectiveCamera;
   private shading: SoftShading;
   private reflections: Reflections;
+  private glow: Glow;
   private fog: THREE.Fog;
 
-  constructor(camera: THREE.PerspectiveCamera, shading: SoftShading, reflections: Reflections, fog: THREE.Fog) {
+  constructor(camera: THREE.PerspectiveCamera, shading: SoftShading, reflections: Reflections, glow: Glow, fog: THREE.Fog) {
     super();
     this.camera = camera;
     this.shading = shading;
     this.reflections = reflections;
+    this.glow = glow;
     this.fog = fog;
     this.needsSwap = false;
     Object.assign(this.uniforms, {
-      tDepth: { value: null }, tShade: { value: null }, tMirror: { value: null }, mirrored: { value: 0 }, range: { value: new THREE.Vector2() },
+      tDepth: { value: null }, tShade: { value: null }, tMirror: { value: null }, tGlow: { value: null }, mirrored: { value: 0 }, range: { value: new THREE.Vector2() },
       shadeSize: { value: new THREE.Vector2() }, fogRange: { value: new THREE.Vector2() },
     });
     this.material.fragmentShader = this.material.fragmentShader
       .replace("void main() {", `
         ${distanceCode("texture2D(tDepth, uv)")}
-        uniform sampler2D tShade, tMirror;
+        uniform sampler2D tShade, tMirror, tGlow;
         uniform vec2 shadeSize, fogRange;
         uniform float mirrored;
         /** Blends the nearest half-size results, preferring those from the same surface. */
@@ -298,7 +325,7 @@ export class FinishPass extends OutputPass {
           return sum / total;
         }
         void main() {`)
-      .replace("gl_FragColor = texture2D( tDiffuse, vUv );", `gl_FragColor = vec4(texture2D(tDiffuse, vUv).rgb, 1.0);
+      .replace("gl_FragColor = texture2D( tDiffuse, vUv );", `gl_FragColor = vec4(texture2D(tDiffuse, vUv).rgb + texture2D(tGlow, vUv).rgb, 1.0);
         float z = distanceAt(vUv);
         if (z < ${REACH}.0) {
           vec4 mirror;
@@ -314,10 +341,11 @@ export class FinishPass extends OutputPass {
   }
 
   render(...args: Parameters<OutputPass["render"]>) {
-    const { camera, fog, shading, reflections, uniforms } = this;
+    const { camera, fog, shading, reflections, glow, uniforms } = this;
     uniforms.tDepth.value = args[2].depthTexture;
     uniforms.tShade.value = shading.result.texture;
     uniforms.tMirror.value = reflections.result.texture;
+    uniforms.tGlow.value = glow.result;
     uniforms.mirrored.value = reflections.enabled ? 1 : 0;
     uniforms.range.value.set(camera.near, camera.far);
     uniforms.shadeSize.value.set(shading.result.width, shading.result.height);

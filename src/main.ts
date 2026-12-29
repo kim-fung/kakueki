@@ -1167,7 +1167,7 @@ const slowFrames = {
     if (this.total < 3 || this.count < 4) return;
     const average = this.total / this.count;
     this.reset();
-    if (average < 1 / 38) return;
+    if (average < 1 / 38 || atmosphere.soften()) return;
     quality = QUALITIES[QUALITIES.indexOf(quality) - 1];
     atmosphere.setQuality(quality);
     say(`Graphics set to ${quality} to keep the game smooth.`);
@@ -1177,7 +1177,11 @@ const slowFrames = {
 let previousTime = 0;
 let accumulator = 0;
 
+/** Milliseconds between pictures while the game is paused, when nothing moves. */
+const RESTING = 100;
+
 function frame(time: number) {
+  if (mode === "paused" && time - previousTime < RESTING) return;
   const elapsed = (time - previousTime) / 1000;
   const dt = Math.min(elapsed, 0.1);
   previousTime = time;
@@ -1215,9 +1219,9 @@ function frame(time: number) {
   const bangs = world.update(mode === "playing" || mode === "menu" ? dt : 0, clock, sim.position, atmosphere.reach);
   if (bangs && mode === "playing") audio.firework();
 
-  train.update(route, sim.position);
-  train.breathe(dt, sim.velocity, Math.max(sim.notch, 0) / 4, atmosphere.conditions.night, route.inTunnel(sim.position, 12));
   const moving = mode === "paused" ? 0 : dt;
+  train.update(route, sim.position);
+  train.breathe(moving, sim.velocity, Math.max(sim.notch, 0) / 4, atmosphere.conditions.night, route.inTunnel(sim.position, 12));
   train.setDoors(sim.doorsOpen, moving);
   world.setGates(sim.doorsOpen ? sim.current : undefined, moving);
   leader.root.visible = false;
@@ -1228,12 +1232,12 @@ function frame(time: number) {
   }
   oncoming.root.visible = !sim.opposing?.gone;
   oncoming.update(route, oncomingPosition, (s) => route.secondTrackAt(s), -1);
-  oncoming.breathe(dt, 12, 0.5, atmosphere.conditions.night, route.inTunnel(oncomingPosition, 12));
+  oncoming.breathe(moving, 12, 0.5, atmosphere.conditions.night, route.inTunnel(oncomingPosition, 12));
   oncoming.setDoors(sim.opposing?.waiting === true, moving);
   world.setSignals((signal) => sim.aspect(signal));
   world.setCrossingLights(sim.clock, sim.position);
-  updateCamera(mode === "paused" ? 0 : dt);
-  updateConditions(mode === "paused" ? 0 : dt);
+  updateCamera(moving);
+  updateConditions(moving);
   atmosphere.update(clock, dt, route, sim.position, sim.velocity);
   atmosphere.render();
 }

@@ -114,6 +114,12 @@ function lookOf(site: Site, place: Place) {
   return stationLooks.get(place)!;
 }
 
+/** Shapes that are thin but worth seeing from far away. */
+function farSeen(geometry: THREE.BufferGeometry) {
+  geometry.userData.reach = Infinity;
+  return geometry;
+}
+
 function createStationKit(site: Site) {
   const { glowing, bright, wettable, concreteMap } = site.kit;
   const platform = cityMaterial({
@@ -144,6 +150,7 @@ function createStationKit(site: Site) {
   return {
     platform, wall, tactile,
     tubeLight: bright(new THREE.MeshBasicMaterial(), 0.9, 2),
+    sign: farSeen(new THREE.PlaneGeometry(2.8, 1.05)), board: farSeen(new THREE.PlaneGeometry(2.4, 0.75)), hanging: farSeen(new THREE.PlaneGeometry(2.2, 0.83)),
     marker: bright(new THREE.MeshBasicMaterial({ map: stopMarker(3) }), 0.95, 1),
     vending: bright(new THREE.MeshBasicMaterial({ map: vendingMachine() }), 0.7, 0.95),
     vendingGeometry: new THREE.PlaneGeometry(1.05, 1.85),
@@ -251,9 +258,7 @@ export function buildStations(site: Site, destination?: string): Passengers {
       const facing = side < 0 ? Math.PI / 2 : -Math.PI / 2;
       const wall = (s: number) => s > from + shared + 2 && s < to - shared - 2;
       for (const s of [stop - 112, stop - 86, stop - 58, stop - 28, stop + 2]) {
-        const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.05), signMaterial);
-        sign.applyMatrix4(layout.place(s, at(7), 2.15, facing));
-        layout.addMesh(sign, s);
+        layout.add(parts.sign, signMaterial, s, layout.place(s, at(7), 2.15, facing));
       }
       if (busy) for (const s of [stop - 104, stop - 76, stop - 66, stop - 41, stop - 20]) if (wall(s)) {
         const poster = Math.floor(chance() * kit.boards.length);
@@ -283,12 +288,8 @@ export function buildStations(site: Site, destination?: string): Passengers {
     }
     for (const s of [stop - 104, stop - 50]) {
       if (s < roofFrom) continue;
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.75), boardMaterial);
-      board.applyMatrix4(layout.place(s, -4.1, 3.95));
-      const hanging = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.83), signMaterial);
-      hanging.applyMatrix4(layout.place(s + 24, -4.1, 3.95));
-      layout.addMesh(board, s);
-      layout.addMesh(hanging, s + 24);
+      layout.add(parts.board, boardMaterial, s, layout.place(s, -4.1, 3.95));
+      layout.add(parts.hanging, signMaterial, s + 24, layout.place(s + 24, -4.1, 3.95));
     }
 
     const marker = new THREE.Mesh(kit.plate, parts.marker);

@@ -99,10 +99,10 @@ export function peopleMaterial() {
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>
         attribute vec3 part;
-        attribute vec2 pose;`)
+        attribute vec3 pose; // How far through a step, what they are dressed as, and which member of the crowd this is`)
       .replace("#include <color_vertex>", `#include <color_vertex>
         // A few numbers that stay the same for each person
-        float who = fract(sin(float(gl_InstanceID) * 12.9898 + dot(instanceColor.rgb, vec3(41.3, 17.7, 93.1))) * 43758.5453);
+        float who = fract(sin(pose.z * 12.9898 + dot(instanceColor.rgb, vec3(41.3, 17.7, 93.1))) * 43758.5453);
         #define CHANCE(n) fract(who * n)
         vec3 dye = color.rgb;
         float pick = part.x;

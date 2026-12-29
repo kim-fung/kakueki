@@ -1,5 +1,19 @@
 # Changelog 更新履歴
 
+## 3.6.0
+
+- The heads of the Bullet and the Express are rebuilt to grow out of the train behind them. Stripes, roof and shine now run straight from the body into the nose, where they used to jump at the joint. Both have a proper windscreen with a wiper, and slanted lamps.
+- The Bullet has smooth panels over its wheels and low covers on its roof. No window is cut in half behind its nose any more, and the driver has a side window.
+- Every train looks better up close:
+  - Local, Commuter and Country railcar: framed windscreens, lamps in housings, and a plate below the front. The railcar has a door in its front and an exhaust pipe on its roof.
+  - Metro: red edges on its roof, and a lit sign that says each station (各駅停車).
+  - Night train: softer light in the lounge, with the sky reflected in its windows.
+  - Steam: rods that push the wheels, a smokebox door with hinges and handles, and a brass number plate.
+  - All: each kind has its own number, with glass in its doors, stickers and lamps beside them, rain marks below the windows, and more detail on the roof and under the floor.
+- Faster, with the same picture. On High, a typical view takes about a fifth fewer drawing steps, and over a third less work for shadows.
+- If your device can't keep up, the automatic setting first makes the picture slightly less sharp, before it turns any effects off.
+- The game uses much less power while paused, and smoke stops moving.
+
 ## 3.5.1
 
 - The metro map is redrawn with its stations spaced evenly. Those on the Yukimi Line used to be squeezed together, though they are the furthest apart in the game.

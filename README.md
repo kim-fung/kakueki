@@ -207,7 +207,7 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite.
 - `src/site.ts`, `src/layout.ts` and `src/kit.ts`: placing objects beside the track, and shared materials
 - `src/models.ts` and `src/textures.ts`: shapes and surfaces
 - `src/atmosphere.ts`, `src/shadows.ts` and `src/shading.ts`: sky, sunlight, shadows, weather and graphics quality
-- `src/train.ts`, `src/carside.ts` and `src/cabin.ts`: how the trains look, from the paint on their sides to the seats inside
+- `src/train.ts`, `src/nose.ts`, `src/carside.ts` and `src/cabin.ts`: how the trains look, from their noses and the paint on their sides to the seats inside
 - `src/figures.ts` and `src/people.ts`: what people look like, and the crowds they make up
 - `src/cab.ts`: the driver's cab with its instruments
 - `src/map.ts`: the metro map and the line strip

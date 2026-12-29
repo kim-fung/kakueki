@@ -90,7 +90,11 @@ export function leafGeometry(shape: Openings, span: Span, way: number) {
     }
     return stand(g, PLATFORM, SKIN - (back ? 0.065 : 0.04));
   })));
-  return { geometry, slide: (leaves[0].leaf.slide / SIDE.width) * half * 2 };
+  const panes = merge(leaves.flatMap(({ panes: list }) => list.map(({ x, y, w, h }) => {
+    const [x0, x1, y0, y1] = [across(x, half), across(x + w, half), height(y + h), height(y)];
+    return stand(new THREE.PlaneGeometry(x1 - x0, y1 - y0).translate((x0 + x1) / 2, (y0 + y1) / 2, 0), PLATFORM, SKIN - 0.05);
+  })));
+  return { geometry, panes, slide: (leaves[0].leaf.slide / SIDE.width) * half * 2 };
 }
 
 interface Fittings {
@@ -107,12 +111,14 @@ interface Fittings {
 export function cabinGeometry(shape: Openings, span: Span, { seats, rows, seed, cab, vintage }: Fittings) {
   const random = seeded(seed * 97);
   const { half, ahead, behind } = span;
-  const [front, back] = [-ahead + (cab ? Math.max(1.65 - (half - ahead), 0.15) : 0.12), behind - 0.12];
+  const [front, back] = [-ahead + (cab ? Math.max(1.65 - (half - ahead), 0.05) : 0.12), behind - 0.12];
   const [middle, long] = [(front + back) / 2, back - front];
   const wood = vintage ? 0x7a4e2e : 0xe4dfd3;
+  // The walls at the ends are panelled in wood on trains for longer trips
+  const end = rows ? (vintage ? 0x7a4e2e : 0xa98a66) : wood;
   const parts: THREE.BufferGeometry[] = [
     block(LINING * 2, 0.02, long, 0, FLOOR - 0.01, middle, vintage ? 0x5a3f2a : 0x807a72), block(LINING * 2, 0.02, long, 0, 3.24, middle, vintage ? 0xd9ccb0 : 0xf2f1ec),
-    block(LINING * 2, 2.2, 0.04, 0, 2.14, front, wood), ...(cab ? [block(LINING * 2, 2.2, 0.02, 0, 2.14, front - 0.04, 0x3c444a)] : []), block(LINING * 2, 2.2, 0.04, 0, 2.14, back, wood),
+    block(LINING * 2, 2.2, 0.04, 0, 2.14, front, end), ...(cab ? [block(LINING * 2, 2.2, 0.02, 0, 2.14, front - 0.04, 0x3c444a)] : []), block(LINING * 2, 2.2, 0.04, 0, 2.14, back, end),
     ...[front + 0.03, back - 0.03].map((z) => block(0.8, 1.9, 0.02, 0, 2, z, vintage ? 0x5f3a20 : 0xaab2b6)),
   ];
   const rim = (p: Pane, side: number, color: number) => {

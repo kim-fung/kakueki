@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { size } from "./layout.ts";
 import { ROLES, peopleMaterial, personGeometry, type Role } from "./figures.ts";
-import { block, merge, paint, tube } from "./models.ts";
+import { block, merge, paint, tube, weld } from "./models.ts";
 import type { Site } from "./site.ts";
 
 const colors = (list: number[]) => list.map((c) => new THREE.Color(c));
@@ -20,79 +20,127 @@ const FAR = 90;
 /** Half-turns of the legs for each metre walked. */
 const STEPS = 4.2;
 
-/** A group of people drawn together, each of whom can be moved or hidden. */
+/** What is known about each member of a crowd. */
+interface Member {
+  coat: THREE.Color;
+  umbrella: THREE.Color;
+  matrix: THREE.Matrix4;
+  s: number;
+  /** How far through a step they are, which swings their arms and legs. */
+  step: number;
+  about: boolean;
+}
+
+/** Copies of one shape for the members of a crowd who are about. Nobody else is sent to be drawn. */
+class Copies {
+  readonly mesh: THREE.InstancedMesh;
+  /** Who is in each place, so that colours are only written when that changes. */
+  private order: number[] = [];
+
+  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, count: number) {
+    this.mesh = new THREE.InstancedMesh(geometry, material, count);
+    for (let i = 0; i < count; i++) this.mesh.setColorAt(i, COATS[0]);
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.count = 0;
+  }
+
+  show(members: Member[], who: number[], color: "coat" | "umbrella", role = 0) {
+    const { mesh, order } = this;
+    const pose = mesh.geometry.attributes.pose as THREE.InstancedBufferAttribute | undefined;
+    who.forEach((id, place) => {
+      const member = members[id];
+      mesh.setMatrixAt(place, member.matrix);
+      pose?.setXYZ(place, member.step, role, id);
+      if (order[place] === id) return;
+      order[place] = id;
+      mesh.setColorAt(place, member[color]);
+      mesh.instanceColor!.needsUpdate = true;
+    });
+    mesh.count = who.length;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (pose) pose.needsUpdate = true;
+  }
+}
+
+/** A group of people drawn together. Those in a crowd with `s` stay near that spot, and others move along the line. */
 export class Crowd {
-  private people: THREE.InstancedMesh;
-  private umbrellas?: THREE.InstancedMesh;
-  /** How far through a step each person is, and what they are dressed as. */
-  private pose: THREE.InstancedBufferAttribute;
   private site: Site;
+  private role: number;
+  private members: Member[];
+  private near: Copies;
+  /** Those far enough away to draw more simply, in a crowd that moves along the line. */
+  private far?: Copies;
+  private umbrellas?: Copies;
 
   constructor(site: Site, count: number, options: { s?: number; umbrellas?: boolean; coats?: THREE.Color[]; role?: Role } = {}) {
     this.site = site;
-    shapes ??= { near: personGeometry(), far: personGeometry(true), umbrella: umbrellaGeometry() };
-    const make = (geometry: THREE.BufferGeometry, material: THREE.Material, palette: THREE.Color[]) => {
-      const mesh = new THREE.InstancedMesh(geometry, material, count);
-      for (let i = 0; i < count; i++) mesh.setColorAt(i, site.pick(palette));
-      mesh.castShadow = mesh.receiveShadow = true;
-      if (options.s === undefined) {
-        // People who move along the line are never all out of sight at once
-        mesh.frustumCulled = false;
-        site.layout.root.add(mesh);
-      } else site.layout.addMesh(mesh, options.s);
-      return mesh;
-    };
-    this.pose = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2);
-    for (let i = 0; i < count; i++) this.pose.setY(i, ROLES[options.role ?? "passenger"]);
-    // The shapes are shared, but every crowd moves in its own way
-    const [near, far] = [shapes.near, shapes.far].map((shape) => {
-      const own = new THREE.BufferGeometry();
-      for (const [name, attribute] of Object.entries(shape.attributes)) own.setAttribute(name, attribute);
-      return own.setAttribute("pose", this.pose);
-    });
-    this.people = make(near, peopleMaterial(), options.coats ?? COATS);
+    this.role = ROLES[options.role ?? "passenger"];
+    shapes ??= { near: weld(personGeometry()), far: weld(personGeometry(true)), umbrella: umbrellaGeometry() };
+    const coats = Array.from({ length: count }, () => site.pick(options.coats ?? COATS));
+    this.members = coats.map((coat) => ({ coat, umbrella: options.umbrellas ? site.pick(UMBRELLAS) : coat, matrix: new THREE.Matrix4(), s: 0, step: 0, about: false }));
     const { s } = options;
-    if (s !== undefined) site.updates.push((_, __, position) => { this.people.geometry = Math.abs(position - s) > FAR + 60 ? far : near; });
+    const add = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
+      const copies = new Copies(geometry, material, count);
+      if (s === undefined) {
+        // People who move along the line are never all out of sight at once
+        copies.mesh.frustumCulled = false;
+        site.layout.root.add(copies.mesh);
+      } else site.layout.addMesh(copies.mesh, s);
+      return copies;
+    };
+    // The shapes are shared, but every crowd moves in its own way
+    const own = (shape: THREE.BufferGeometry, pose: THREE.InstancedBufferAttribute) => {
+      const geometry = new THREE.BufferGeometry();
+      for (const [name, attribute] of Object.entries(shape.attributes)) geometry.setAttribute(name, attribute);
+      return geometry.setIndex(shape.index).setAttribute("pose", pose);
+    };
+    const pose = () => new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+    const shared = pose();
+    const [near, far] = [own(shapes.near, shared), own(shapes.far, s === undefined ? pose() : shared)];
+    this.near = add(near, peopleMaterial());
+    if (s === undefined) this.far = add(far, peopleMaterial());
+    else site.updates.push((_, __, position) => { this.near.mesh.geometry = Math.abs(position - s) > FAR + 60 ? far : near; });
     if (options.umbrellas) {
-      this.umbrellas = make(shapes.umbrella, site.kit.props, UMBRELLAS);
-      site.kit.changes.push((c) => { this.umbrellas!.visible = c.wet > 0.6 || c.snow > 0; });
+      const { mesh } = (this.umbrellas = add(shapes.umbrella, site.kit.props));
+      site.kit.changes.push((c) => { mesh.visible = c.wet > 0.6 || c.snow > 0; });
     }
-    for (let i = 0; i < count; i++) this.hide(i);
   }
 
-  private set(i: number, matrix: THREE.Matrix4) {
-    this.people.setMatrixAt(i, matrix);
-    this.umbrellas?.setMatrixAt(i, matrix);
-  }
-
-  /** `walked` is how far someone on the move has come, which swings their arms and legs. */
+  /** `walked` is how far someone on the move has come. */
   place(i: number, s: number, lateral: number, y: number, turn: number, scale = 1, walked = 0) {
-    this.pose.setX(i, walked && walked * STEPS);
-    this.set(i, this.site.layout.place(s, lateral, y + Math.abs(Math.sin(walked * STEPS)) * 0.03, turn, size(scale, scale, scale)));
+    const matrix = this.site.layout.place(s, lateral, y + Math.abs(Math.sin(walked * STEPS)) * 0.03, turn, size(scale, scale, scale));
+    Object.assign(this.members[i], { s, matrix, step: walked && walked * STEPS, about: true });
   }
 
   /** Skips drawing the whole crowd while nobody is about. */
   get visible() {
-    return this.people.visible;
+    return this.near.mesh.visible;
   }
 
   set visible(shown: boolean) {
-    this.people.visible = shown;
+    this.near.mesh.visible = shown;
+    if (this.far) this.far.mesh.visible = shown;
   }
 
   hide(i: number) {
-    this.set(i, new THREE.Matrix4().makeScale(0, 0, 0));
+    this.members[i].about = false;
   }
 
-  commit() {
-    this.people.instanceMatrix.needsUpdate = this.pose.needsUpdate = true;
-    if (this.umbrellas) this.umbrellas.instanceMatrix.needsUpdate = true;
+  /** Shows everyone where they have been placed. People far from `position`, if given, are drawn more simply. */
+  commit(position?: number) {
+    const { members, role } = this;
+    const about = members.flatMap((m, i) => (m.about ? [i] : []));
+    const distant = (i: number) => this.far !== undefined && position !== undefined && Math.abs(members[i].s - position) > FAR;
+    this.near.show(members, about.filter((i) => !distant(i)), "coat", role);
+    this.far?.show(members, about.filter(distant), "coat", role);
+    this.umbrellas?.show(members, about, "umbrella");
   }
 
   /** Lets a crowd that stays in one place be skipped when it is out of view. */
   settle() {
     this.commit();
-    this.people.computeBoundingSphere();
+    this.near.mesh.computeBoundingSphere();
+    this.umbrellas?.mesh.computeBoundingSphere();
   }
 }
 

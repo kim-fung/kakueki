@@ -1,10 +1,9 @@
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import type { Conditions } from "./kit.ts";
 import type { Time, Weather } from "./service.ts";
-import { FinishPass, Reflections, SoftShading } from "./shading.ts";
+import { FinishPass, Glow, Reflections, SoftShading } from "./shading.ts";
 import { keepShadows } from "./shadows.ts";
 import type { Route } from "./track.ts";
 
@@ -16,6 +15,9 @@ const SETTINGS: Record<Quality, { pixelRatio: number; shadows: number; bloom: bo
   medium: { pixelRatio: 1.25, shadows: 1024, bloom: false, drops: 4000, distance: 1000 },
   high: { pixelRatio: 1.5, shadows: 3072, bloom: true, drops: 7000, distance: 1200 },
 };
+
+/** Each step down in sharpness that is tried before turning off any effects. */
+const SOFTER = 0.125;
 
 /** How high the sun is at the start and end of a journey, in degrees, and its compass bearing. */
 const SUN_PATH: Record<Time, { from: number; to: number; bearing: number }> = {
@@ -286,9 +288,11 @@ export class Atmosphere {
   private environment?: THREE.WebGLRenderTarget;
   private shadows: ReturnType<typeof keepShadows>;
   private composer: EffectComposer;
-  private bloom: UnrealBloomPass;
+  private bloom: Glow;
   private reflections: Reflections;
   private quality: Quality = "high";
+  /** How far the picture has been softened on a screen with very fine pixels. */
+  private softened = 0;
   private time: Time = "sunset";
   private weather: Weather = "clear";
   /** The weather as it looks now, what it is changing from, and how far the change has got from 0 to 1. */
@@ -330,21 +334,19 @@ export class Atmosphere {
       type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
     });
     this.composer = new EffectComposer(renderer, target);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.2, 0.5, 1.1);
-    // Sun glinting on water is bright enough to white out the picture unless it is capped
-    const filter = this.bloom.materialHighPassFilter;
-    filter.fragmentShader = filter.fragmentShader.replace("texture2D( tDiffuse, vUv )", "min( texture2D( tDiffuse, vUv ), vec4( 4.0 ) )");
+    this.bloom = new Glow(0.2, 0.5, 1.1);
     const shading = new SoftShading(camera);
     this.reflections = new Reflections(camera, shading);
     this.composer.addPass(new RenderPass(scene, camera));
     this.composer.addPass(shading);
     this.composer.addPass(this.reflections);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new FinishPass(camera, shading, this.reflections, this.fog));
+    this.composer.addPass(new FinishPass(camera, shading, this.reflections, this.bloom, this.fog));
   }
 
   setQuality(quality: Quality) {
     this.quality = quality;
+    this.softened = 0;
     const { shadows } = SETTINGS[quality];
     const { light } = this;
     this.renderer.shadowMap.enabled = shadows > 0;
@@ -486,8 +488,20 @@ export class Atmosphere {
     this.snow.material.uniforms.light.value.setScalar(mix(0.95, 0.42, dark));
   }
 
+  private get sharpest() {
+    return Math.min(devicePixelRatio, SETTINGS[this.quality].pixelRatio);
+  }
+
+  /** Draws slightly fewer pixels, which saves a lot of work and is hard to notice. Returns whether there was room to. */
+  soften(): boolean {
+    if (this.sharpest - this.softened - SOFTER < 1.2) return false;
+    this.softened += SOFTER;
+    this.resize();
+    return true;
+  }
+
   resize() {
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, SETTINGS[this.quality].pixelRatio));
+    this.renderer.setPixelRatio(this.sharpest - this.softened);
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(innerWidth, innerHeight);

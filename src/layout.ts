@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { STILL } from "./shadows.ts";
 import type { Route } from "./track.ts";
 
@@ -43,6 +44,7 @@ export class Layout {
   readonly route: Route;
   private groups = new Map<string, Stretch>();
   private batches = new Map<string, Batch>();
+  private surfaces = new Map<string, { s: number; material: THREE.Material; shapes: THREE.BufferGeometry[] }>();
   private ids = new Map<object, number>();
 
   /** Added to every height. Street level is below the rails of a line on a viaduct. */
@@ -138,7 +140,7 @@ export class Layout {
       }
       across += width;
     }
-    this.addSurface(grid, material, from);
+    this.addSurface(grid, material, from, to);
   }
 
   /** A height field across the given lateral positions, which run from left to right. */
@@ -156,7 +158,7 @@ export class Layout {
           return [p.x, height(s, lateral) + rise, p.z, lateral / metres, s / metres];
         }));
       }
-      this.addSurface(grid, material, start);
+      this.addSurface(grid, material, start, end);
       start = end;
     }
   }
@@ -174,7 +176,7 @@ export class Layout {
           return [p.x, height(s) + this.heightAt(s), p.z, lateral / metres, s / metres];
         }));
       }
-      this.addSurface(grid, material, start);
+      this.addSurface(grid, material, start, end);
       start = end;
     }
   }
@@ -190,18 +192,29 @@ export class Layout {
       const rise = this.heightAt(s);
       grid.row([[p.x, y + rise, p.z, s / metres, 0], [p.x, bottom + rise, p.z, s / metres, (y - bottom) / metres]]);
     }
-    this.addSurface(grid, material, from);
+    this.addSurface(grid, material, from, to);
   }
 
-  private addSurface(grid: Grid, material: THREE.Material, s: number) {
-    const mesh = new THREE.Mesh(grid.build(), material);
-    mesh.receiveShadow = material instanceof THREE.MeshStandardMaterial;
-    mesh.castShadow = material.userData.castShadow === true;
-    this.stretch(s, LONG).group.add(mesh);
+  /** Surfaces of the same kind are drawn together, but short ones only with their neighbours, so those out of view can still be skipped. */
+  private addSurface(grid: Grid, material: THREE.Material, from: number, to: number) {
+    const near = to - from > SHORT ? "long" : Math.floor(from / SHORT);
+    // The order matters for see-through ones, so they stay apart
+    const key = material.transparent ? `${this.surfaces.size}` : `${this.id(material)}:${Math.floor(from / LONG)}:${near}`;
+    const group = this.surfaces.get(key);
+    if (group) group.shapes.push(grid.build());
+    else this.surfaces.set(key, { s: from, material, shapes: [grid.build()] });
   }
 
   /** Turns the repeated objects into as few meshes as possible. Call once everything is placed. */
   build() {
+    for (const { s, material, shapes } of this.surfaces.values()) {
+      const mesh = new THREE.Mesh(shapes.length > 1 ? mergeGeometries(shapes) : shapes[0], material);
+      mesh.receiveShadow = material instanceof THREE.MeshStandardMaterial;
+      mesh.castShadow = material.userData.castShadow === true;
+      if (mesh.castShadow) mesh.layers.set(STILL);
+      this.stretch(s, LONG).group.add(mesh);
+    }
+    this.surfaces.clear();
     const joined = new Map<string, Batch[]>();
     const add = (mesh: THREE.Mesh, { s, material, geometry }: Batch, reach: number, far?: THREE.BufferGeometry) => {
       const solid = material instanceof THREE.MeshStandardMaterial;

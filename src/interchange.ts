@@ -96,7 +96,7 @@ export function buildInterchange(site: Site, transfer: Transfer) {
   const begin = () => trains.forEach((t, i) => Object.assign(t, setting === "hills"
     ? { s: stop, speed: 0, wait: 75, called: true } : { s: t.start, speed: 0, wait: i * 24, called: false }));
   let near = false;
-  site.updates.push((dt, _, position) => {
+  site.updates.push((dt, time, position) => {
     const gap = Math.abs(position - main.stop);
     root.visible = gap < 1300;
     // The other trains set off as this one approaches, so they meet at the platforms
@@ -105,6 +105,7 @@ export function buildInterchange(site: Site, transfer: Transfer) {
       if (near) begin();
     }
     if (!root.visible) return;
+    for (const update of beside.updates) update(dt, time, stop + gap);
     for (const t of trains) {
       if (near) {
         const left = ((t.direction > 0 ? stop : stop - LONGEST_TRAIN) - t.s) * t.direction;

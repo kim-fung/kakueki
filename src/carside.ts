@@ -9,6 +9,8 @@ export interface Livery {
   doors: number[];
   windows: "wide" | "band" | "small" | "ports" | "berths" | "lounge" | "round";
   label: string;
+  /** Number painted near each end of the car. */
+  code?: string;
   mask: string;
   front?: string;
   /** Colour of the dots that thicken towards the bottom of the doors and front. */
@@ -144,6 +146,21 @@ export function carSide(livery: Livery, glow = false) {
       ctx.restore();
     };
 
+    if (!glow) {
+      // Shadow under the gutter, and marks where rain runs off the windows
+      const shade = ctx.createLinearGradient(0, 0, 0, 16);
+      shade.addColorStop(0, "rgba(10,14,20,0.42)");
+      shade.addColorStop(1, "rgba(10,14,20,0)");
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, width, 16);
+      for (const { x, y, w, h } of windows) for (const at of [x + 3, x + w - 5]) {
+        const run = ctx.createLinearGradient(0, y + h + 5, 0, y + h + 46);
+        run.addColorStop(0, "rgba(50,46,40,0.2)");
+        run.addColorStop(1, "rgba(50,46,40,0)");
+        ctx.fillStyle = run;
+        ctx.fillRect(at, y + h + 5, 2.4, 41);
+      }
+    }
     windows.forEach(pane);
     if (livery.windows === "lounge") paintLounge(ctx, livery, glow);
     for (const { x, half, leaves, panes } of doors) {
@@ -166,6 +183,15 @@ export function carSide(livery: Livery, glow = false) {
       ctx.fillRect(x - half - 3, doorTop - 4, half * 2 + 6, 4);
       ctx.fillStyle = "#c9b23e";
       ctx.fillRect(x - half, doorBottom - 3, half * 2, 3);
+      // Lamp that lights while the doors are open, and stickers beside them
+      ctx.fillStyle = "#7d2a1c";
+      ctx.fillRect(x + half + 7, doorTop + 2, 5, 9);
+      if (livery.vintage) continue;
+      const first = x === doors[0].x;
+      ctx.fillStyle = first ? "#2f6fb4" : "#e9edf0";
+      ctx.fillRect(x + half + 5, 140, 10, 10);
+      ctx.fillStyle = first ? "#fff" : "#39424b";
+      ctx.fillRect(x + half + 8.5, 142.5, 3, 5);
     }
     if (livery.label && doors.length) paintDisplay(ctx, livery, windows, glow);
   });
@@ -251,14 +277,14 @@ function paintDisplay(ctx: CanvasRenderingContext2D, livery: Livery, windows: Pa
   const light = parseInt(livery.body.slice(1, 3), 16) > 128;
   ctx.fillStyle = light ? "rgba(30,36,44,0.75)" : "rgba(240,240,235,0.8)";
   ctx.font = "bold 12px sans-serif";
-  for (const at of [70, 1978]) ctx.fillText("KK-1026", at, 222);
+  for (const at of [70, 1978]) ctx.fillText(livery.code ?? "", at, 222);
 }
 
 /** Tall windows onto sofas and lamps, along the lounge of the night train. */
 function paintLounge(ctx: CanvasRenderingContext2D, livery: Livery, glow: boolean) {
   const glass = (x: number, w: number, y: number, h: number, warm: boolean) => {
     const g = ctx.createLinearGradient(0, y, 0, y + h);
-    const [top, bottom] = glow ? (warm ? ["#fff3d6", "#a88d66"] : ["#5a4630", "#2c2118"]) : ["#75848f", "#1e262d"];
+    const [top, bottom] = glow ? (warm ? ["#b89f78", "#6b5238"] : ["#5a4630", "#2c2118"]) : ["#75848f", "#1e262d"];
     g.addColorStop(0, top);
     g.addColorStop(1, bottom);
     ctx.fillStyle = g;
@@ -270,15 +296,26 @@ function paintLounge(ctx: CanvasRenderingContext2D, livery: Livery, glow: boolea
   };
   for (const x of [56, 1888]) glass(x, 104, 40, 84, false);
   const [count, width, gap] = [5, 306, 14];
+  const random = seeded(8);
   for (let i = 0; i < count; i++) {
     const x = 1024 - (count * (width + gap) - gap) / 2 + i * (width + gap);
     glass(x, width, 30, 142, true);
+    if (!glow) {
+      // The sky, reflected in the top of the glass
+      const sky = ctx.createLinearGradient(x, 30, x + width * 0.7, 120);
+      sky.addColorStop(0, "rgba(196,216,232,0.5)");
+      sky.addColorStop(0.55, "rgba(150,176,200,0.12)");
+      sky.addColorStop(1, "rgba(150,176,200,0)");
+      ctx.fillStyle = sky;
+      ctx.fillRect(x + 2, 32, width - 4, 138);
+    }
     // Sofas along the bottom of the glass, with a lamp on every other table
     ctx.fillStyle = glow ? "#5a2a1c" : "#4d2a26";
     ctx.beginPath();
     ctx.roundRect(x + 16, 134, width - 32, 38, 12);
     ctx.fill();
-    const lamp = x + width / 2;
+    const lamp = x + width * [0.5, 0.32, 0.66, 0.42, 0.58][i];
+    const drawn = 14 + random() * 20;
     const g = ctx.createRadialGradient(lamp, 106, 2, lamp, 106, 60);
     g.addColorStop(0, glow ? "rgba(255,226,160,1)" : "rgba(255,214,140,0.75)");
     g.addColorStop(1, "rgba(255,200,120,0)");
@@ -298,7 +335,7 @@ function paintLounge(ctx: CanvasRenderingContext2D, livery: Livery, glow: boolea
       const edge = side < 0 ? x + 4 : x + width - 4;
       ctx.beginPath();
       ctx.moveTo(edge, 34);
-      ctx.quadraticCurveTo(edge - side * 40, 70, edge - side * 12, 128);
+      ctx.quadraticCurveTo(edge - side * drawn, 70, edge - side * 12, 128);
       ctx.lineTo(edge, 168);
       ctx.fill();
     }

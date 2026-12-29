@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { size } from "./layout.ts";
-import { block, lightFog, merge, paint, tube } from "./models.ts";
+import { block, lightFog, merge, paint, tube, weld } from "./models.ts";
 import { Crowd, YUKATA, cyclistGeometry } from "./people.ts";
 import { STREET_Y, type Site } from "./site.ts";
 import { smooth } from "./terrain.ts";
@@ -22,7 +22,7 @@ export function buildPavements(site: Site) {
     s: site.random() * WINDOW, side: site.pick(sides), direction: site.random() < 0.5 ? 1 : -1,
     lateral: site.between(13.35, 14.2), speed: site.between(0.95, 1.55), height: site.between(0.9, 1.06), walked: site.random() * 9,
   }));
-  const bikes = new THREE.InstancedMesh(cyclistGeometry(), site.kit.props, CYCLISTS);
+  const bikes = new THREE.InstancedMesh(weld(cyclistGeometry()), site.kit.props, CYCLISTS);
   bikes.frustumCulled = false;
   bikes.castShadow = true;
   site.layout.root.add(bikes);
@@ -44,7 +44,7 @@ export function buildPavements(site: Site) {
       if (!open(w.side, w.s, 3) || (quiet && i % 3) || site.nearCrossing(w.s, 5)) crowd.hide(i);
       else crowd.place(i, w.s, site.out(w.side, w.lateral), -0.34, w.direction > 0 ? 0 : Math.PI, w.height, w.walked);
     });
-    crowd.commit();
+    crowd.commit(position);
     riders.forEach((r, i) => {
       r.s = wrap(r.s + r.speed * r.direction * dt);
       const matrix = open(r.side, r.s, 4)

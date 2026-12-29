@@ -611,15 +611,22 @@ export function carFront(livery: Livery, glow = false) {
         ctx.roundRect(14, 34, 484, 400, 44);
         ctx.fill();
         windscreen(46, 132, 420, 164);
+        // Light catches the lower edge of the glass
+        ctx.strokeStyle = "rgba(190,205,218,0.5)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(52, 296);
+        ctx.quadraticCurveTo(256, 304, 460, 296);
+        ctx.stroke();
         halftone(ctx, livery.dots, 0, 300, 512, 212, 21);
       } else if (livery.wave) {
         // The band round the sides meets under a windscreen with rounded corners
         ctx.fillStyle = livery.stripes[1][2];
-        ctx.fillRect(0, 336, 512, 58);
+        ctx.fillRect(0, 339.2, 512, 54.4);
         ctx.strokeStyle = livery.wave;
         ctx.lineWidth = 8;
         ctx.beginPath();
-        for (let x = 0; x <= 512; x += 4) ctx.lineTo(x, 365 + Math.sin((x / 512) * Math.PI * 4) * 17);
+        for (let x = 0; x <= 512; x += 4) ctx.lineTo(x, 366.4 + Math.sin((x / 512) * Math.PI * 4) * 17);
         ctx.stroke();
         ctx.save();
         ctx.beginPath();
@@ -630,14 +637,45 @@ export function carFront(livery: Livery, glow = false) {
       } else {
         for (const [y, height, color] of livery.stripes) {
           ctx.fillStyle = color;
-          ctx.fillRect(0, (y / 256) * 440 + 70, 512, height * 2.4);
+          // At the same height as along the sides
+          ctx.fillRect(0, 102.4 + y * 1.6, 512, height * 1.6);
         }
+        const steel = livery.ribs === true;
+        ctx.fillStyle = steel ? "#e3e7ea" : "rgba(20,24,30,0.35)";
+        ctx.beginPath();
+        ctx.roundRect(19, 51, 474, 256, 16);
+        ctx.fill();
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(28, 60, 456, 238, 10);
+        ctx.clip();
         windscreen(28, 60, 456, 238);
+        ctx.restore();
         ctx.fillStyle = "#3a4148";
         ctx.fillRect(330, 60, 8, 238);
-        ctx.fillStyle = "#3c4349";
-        ctx.fillRect(40, 392, 96, 50);
-        ctx.fillRect(376, 392, 96, 50);
+        if (!steel) {
+          // A door in the middle leads through to the next train
+          ctx.fillStyle = "rgba(0,0,0,0.16)";
+          ctx.fillRect(182, 300, 148, 196);
+          ctx.strokeStyle = "rgba(20,22,26,0.75)";
+          ctx.lineWidth = 5;
+          ctx.strokeRect(182, 56, 148, 442);
+          ctx.fillStyle = "#c9cdd0";
+          ctx.fillRect(196, 388, 8, 30);
+        }
+        // Lamps in a dark housing with a bright rim, red ones towards the middle
+        for (const x of [40, 376]) {
+          ctx.fillStyle = "#aab0b5";
+          ctx.beginPath();
+          ctx.roundRect(x - 4, 388, 104, 58, 8);
+          ctx.fill();
+          ctx.fillStyle = "#23282d";
+          ctx.beginPath();
+          ctx.roundRect(x, 392, 96, 50, 6);
+          ctx.fill();
+          ctx.fillStyle = "#7a1712";
+          ctx.fillRect(x < 256 ? x + 74 : x + 6, 400, 16, 34);
+        }
       }
       ctx.strokeStyle = "#0d1013";
       ctx.lineWidth = 6;
@@ -672,7 +710,7 @@ export function carFront(livery: Livery, glow = false) {
     }
     ctx.fillStyle = livery.vintage ? (glow ? "#6a5a40" : "#22252a") : "#ffa62b";
     ctx.font = `bold 40px ${JP_FONT}`;
-    ctx.fillText(livery.label, livery.vintage || livery.dots ? 256 : 180, livery.dots ? 112 : 108);
+    ctx.fillText(livery.label, livery.vintage || livery.dots || livery.wave ? 256 : 180, livery.dots || livery.wave ? 112 : 108);
   });
 }
 

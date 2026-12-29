@@ -213,6 +213,37 @@ export function tube(radius: number, height: number, x: number, y: number, z: nu
   return paint(new THREE.CylinderGeometry(radius, radius, height, segments).translate(x, y, z), color);
 }
 
+/** Shares corners that are exactly alike, so that a detailed shape has far fewer of them to work out. */
+export function weld(geometry: THREE.BufferGeometry) {
+  if (geometry.index) return geometry;
+  const list = Object.entries(geometry.attributes).map(([name, a]) => ({ name, size: a.itemSize, bits: new Int32Array((a.array as Float32Array).slice().buffer), array: a.array as Float32Array }));
+  const { count } = geometry.attributes.position;
+  const slots = 2 ** Math.ceil(Math.log2(count * 2));
+  const table = new Int32Array(slots).fill(-1);
+  const kept: number[] = [];
+  const index = new Uint32Array(count);
+  const same = (a: number, b: number) => list.every(({ size, bits }) => {
+    for (let k = 0; k < size; k++) if (bits[a * size + k] !== bits[b * size + k]) return false;
+    return true;
+  });
+  for (let i = 0; i < count; i++) {
+    let hash = 17;
+    for (const { size, bits } of list) for (let k = 0; k < size; k++) hash = Math.imul(hash ^ bits[i * size + k], 0x01000193) ^ (hash >>> 15);
+    let at = (hash >>> 0) & (slots - 1);
+    while (table[at] >= 0 && !same(kept[table[at]], i)) at = (at + 1) & (slots - 1);
+    if (table[at] < 0) table[at] = kept.push(i) - 1;
+    index[i] = table[at];
+  }
+  const g = new THREE.BufferGeometry();
+  for (const { name, size, array } of list) {
+    const packed = new Float32Array(kept.length * size);
+    kept.forEach((from, to) => { for (let k = 0; k < size; k++) packed[to * size + k] = array[from * size + k]; });
+    g.setAttribute(name, new THREE.BufferAttribute(packed, size));
+  }
+  g.setIndex(new THREE.BufferAttribute(kept.length < 65536 ? new Uint16Array(index) : index, 1));
+  return g;
+}
+
 export function merge(parts: THREE.BufferGeometry[]) {
   return mergeGeometries(parts);
 }
