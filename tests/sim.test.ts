@@ -3,17 +3,20 @@ import { test } from "node:test";
 import * as THREE from "three";
 import { Autopilot } from "../src/autopilot.ts";
 import { FLEET, LONGEST_TRAIN, type TrainId } from "../src/fleet.ts";
-import { SKIES, WEATHERS, createPlan, dailyChallenge, dayKey, type Service } from "../src/service.ts";
+import { SKIES, WEATHERS, createPlan, dailyChallenge, dayKey, seeded, type Service } from "../src/service.ts";
 import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
 import { LOOP_TAPER, ROUTES, otherEnd, type RouteId } from "../src/track.ts";
 import { VIEWS } from "../src/camera.ts";
 
 import { createAnnouncements } from "../src/announcer.ts";
 import { sideOpenings } from "../src/carside.ts";
-import { Collection, REWARDS, STAMP_STATIONS, type Saved } from "../src/collection.ts";
+import { Collection, MISSION_REWARDS, REWARDS, STAMP_STATIONS, type Saved } from "../src/collection.ts";
 import { Layout } from "../src/layout.ts";
 import { mapPoint } from "../src/map.ts";
-import { changesOn, connectionAt } from "../src/network.ts";
+import { MISSIONS, missionPlan, missionTrip, tripOf, type Mission } from "../src/missions.ts";
+import { changesOn, connectionAt, type Leg } from "../src/network.ts";
+import { MOST, Passengers, type Motion, type Place, type Room } from "../src/passengers.ts";
+import { figureGeometry } from "../src/figures.ts";
 import { PLATFORM_BACK, PLATFORM_FRONT } from "../src/site.ts";
 import { hasScene, stampPicture } from "../src/stamps.ts";
 
@@ -544,6 +547,60 @@ test("every station has its own stamp, shared where lines meet", () => {
   assert.equal(new Set(pictures).size, 22);
 });
 
+/** A small car with benches down both sides and three doorways. */
+function smallCar(rows = false): Room {
+  const places: Place[] = [-6.5, -1.5, 3.5].flatMap((from) => [0, 0.5, 1, 1.5, 2, 2.5].flatMap((d) => [-1.08, 1.08].map((x) => ({ x, z: from + d, turn: Math.sign(x) * (Math.PI / 2), sitting: true }))));
+  return { places: [...places, { x: 0.42, z: -3, turn: 0, sitting: false }], doors: [-7.5, -2.5, 2.5, 7.5], floor: 1, focus: 0, rows, straps: [] };
+}
+const still: Motion = { open: false, soon: false, last: false, aside: 0, back: 0, speed: 0 };
+
+test("people on board get ready, get off and get on within the time the doors are open", () => {
+  for (const rows of [false, true]) for (let seed = 1; seed <= 25; seed++) {
+    const car = new Passengers(smallCar(rows), [], seed);
+    car.reset(0.8, seed);
+    const pass = (seconds: number, motion: Partial<Motion>) => { for (let t = 0; t < seconds; t += 1 / 30) car.update(1 / 30, { ...still, ...motion }); };
+    const before = car.people.filter((p) => p.stage === "settled");
+    assert.ok(before.length > 15 && car.people.length <= MOST);
+    pass(20, { speed: 12 });
+    assert.ok(car.people.every((p) => p.stage === "settled" || p.stage === "away"), "someone got up between stations");
+    pass(22, { speed: 9, soon: true });
+    const leaving = car.people.filter((p) => p.stage === "waiting");
+    pass(BOARDING_TIME, { open: true });
+    assert.ok(leaving.every((p) => p.stage !== "waiting"), `seed ${seed}: someone never got off`);
+    pass(8, { speed: 5 });
+    for (const p of car.people) {
+      assert.ok(p.stage === "settled" || p.stage === "away", `seed ${seed}: ${p.stage}`);
+      if (p.stage === "settled") assert.ok(Math.hypot(p.x - p.place!.x, p.z - p.place!.z) < 0.05 && p.x > -1.3);
+      else assert.equal(p.place, undefined);
+    }
+    const taken = car.people.flatMap((p) => p.place ?? []);
+    assert.equal(new Set(taken).size, taken.length, "two people share a seat");
+    // Everyone gets off at the end of the line
+    pass(10, { soon: true });
+    pass(12, { open: true, last: true });
+    assert.equal(car.aboard, 0);
+  }
+});
+
+test("braking throws people forwards, and they settle again", () => {
+  const car = new Passengers(smallCar());
+  for (let t = 0; t < 1; t += 1 / 60) car.update(1 / 60, { ...still, back: -1 });
+  assert.ok(car.sway.z < -0.03, String(car.sway.z));
+  for (let t = 0; t < 8; t += 1 / 60) car.update(1 / 60, still);
+  assert.ok(Math.abs(car.sway.z) < 0.002 && Math.abs(car.sway.x) < 0.002);
+  // Slow pictures don't shake anyone to pieces
+  for (let t = 0; t < 20; t += 0.1) car.update(0.1, { ...still, back: 1, aside: 1 });
+  assert.ok(Math.abs(car.sway.z - 0.045) < 0.01);
+});
+
+test("a figure is built from the same parts sitting and standing", () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const [sat, stood] = [true, false].map((sitting) => figureGeometry(seeded(seed), sitting, true).attributes);
+    assert.equal(sat.position.count, stood.position.count);
+    assert.deepEqual(sat.color.array, stood.color.array);
+  }
+});
+
 test("stamps are kept once each and can gain a gold star", () => {
   let saved: Saved | undefined;
   const book = new Collection({}, (data) => { saved = structuredClone(data); });
@@ -555,6 +612,83 @@ test("stamps are kept once each and can gain a gold star", () => {
   assert.equal(new Collection({ stamps: { Nowhere: { day: "", perfect: true } }, earned: ["bogus"] } as unknown as Saved).count, 0);
 });
 
+/** Drives a mission, changing lines if it asks for that, and says how each goal turned out. */
+function attempt(mission: Mission, step: (sim: Sim, pilot: Autopilot) => void) {
+  const legs: Leg[] = [];
+  let service = mission.service;
+  for (;;) {
+    const sim = new Sim(undefined, service, missionPlan(mission, service));
+    const pilot = new Autopilot();
+    const change = () => {
+      const to = !legs.length && sim.doorsOpen && sim.results.length ? connectionAt(service.route, sim.current) : undefined;
+      return to?.route === mission.change ? to : undefined;
+    };
+    for (let t = 0; t < 2400 && !sim.finished && !change(); t += DT) {
+      step(sim, pilot);
+      sim.step(DT);
+    }
+    const to = change();
+    if (!to) {
+      assert.equal(sim.finished, true, `${mission.id} never finished`);
+      return mission.goals.map((goal) => goal.judge(tripOf(sim, legs)));
+    }
+    legs.push({ route: service.route, results: sim.results });
+    service = { ...service, ...to, short: false };
+  }
+}
+
+test("a careful driver can complete every mission", () => {
+  assert.equal(new Set(MISSIONS.map((m) => m.id)).size, MISSIONS.length);
+  for (const mission of MISSIONS) {
+    const goals = attempt(mission, (sim, pilot) => pilot.step(sim, DT));
+    assert.ok(goals.every((state) => state === "done"), `${mission.id}: ${goals}`);
+    const { minutes } = missionTrip(mission);
+    assert.ok(minutes >= 5 && minutes <= 16, `${mission.id} takes ${minutes} minutes`);
+    for (const i of mission.incidents ?? []) if (i.kind === "crowd") assert.ok(new Sim(undefined, mission.service).stops.slice(1, -1).includes(i.station), mission.id);
+  }
+});
+
+test("driving straight through everything completes no mission", () => {
+  for (const mission of MISSIONS) {
+    const goals = attempt(mission, (sim) => {
+      if (sim.doorsOpen && sim.boarded) sim.toggleDoors();
+      if (!sim.doorsOpen && !sim.tripped) sim.setNotch(4);
+    });
+    assert.ok(goals.includes("failed"), `${mission.id}: ${goals}`);
+  }
+});
+
+test("a goal is lost as soon as it can't be met, and perfect stops must follow each other", () => {
+  const mission = (id: string) => MISSIONS.find((m) => m.id === id)!;
+  const stop = { station: "", missed: false, error: 0, lateBy: 0, accuracy: 50, punctuality: 30, smoothness: 20, total: 100, passedRed: false, overspeed: 0, slipped: 0, jolted: false, emergency: false, notes: [] };
+  const trip = (errors: number[], left: number) => ({ ...tripOf(new Sim()), results: errors.map((error) => ({ ...stop, error })), left });
+  const [row] = mission("mark").goals;
+  assert.equal(row.judge(trip([0.1, 0.2], 5)), "open");
+  assert.equal(row.judge(trip([0.1, 0.2, 0.9, 0.1], 3)), "open");
+  assert.equal(row.count!(trip([0.1, 0.2, 0.9, 0.1], 3)), "1 of 3");
+  assert.equal(row.judge(trip([0.1, 0.2, 0.9, 0.1], 1)), "failed");
+  assert.equal(row.judge(trip([0.1, -0.2, 0.2], 4)), "done");
+  const [limit] = mission("gorge").goals;
+  assert.equal(limit.judge(trip([], 2)), "open");
+  assert.equal(limit.judge({ ...trip([], 2), leg: { overspeed: 1, slipped: 0, emergency: false, passedRed: false } }), "failed");
+  const [change] = mission("festival").goals;
+  const at = (...stations: string[]) => ({ ...trip([], 5), results: stations.map((station) => ({ ...stop, station })) });
+  assert.equal(change.judge(at("Kawabata", "Tsukimidai")), "open");
+  assert.equal(change.judge(at("Kawabata", "Tsukimidai", "Hotarugaoka")), "failed");
+});
+
+test("missions are remembered, and completing more of them earns rewards", () => {
+  let saved: Saved | undefined;
+  const book = new Collection({}, (data) => { saved = structuredClone(data); });
+  const earned = MISSIONS.map(({ id }) => book.complete(id).map((r) => r.id));
+  assert.deepEqual(earned.flatMap((ids, i) => ids.map((id) => [i + 1, id])), MISSION_REWARDS);
+  assert.equal(MISSION_REWARDS.at(-1)![0], MISSIONS.length);
+  assert.deepEqual(book.complete("first"), []);
+  assert.equal(new Collection(saved).completed("last"), true);
+  // Saves from before there were missions still work
+  assert.equal(new Collection({ stamps: {}, earned: ["starlight"], using: [] }).completed("first"), false);
+});
+
 test("every reward can be earned, once, and switched off", () => {
   const book = new Collection();
   assert.deepEqual(book.finish("hoshimi", 0.79, ["hoshimi"]), []);
@@ -562,10 +696,13 @@ test("every reward can be earned, once, and switched off", () => {
     ...book.finish("hoshimi", 0.8, []), ...book.finish("shiokaze", 1, []), ...book.finish("yukimi", 0.9, []), ...book.finish("tenku", 0.9, []),
     ...book.finish("hoshimi", 1, ["shiokaze", "yukimi", "hoshimi", "tenku"]),
     ...STAMP_STATIONS.flatMap(({ name }, i) => book.visit(name, "2027-01-05", i < 5).rewards),
+    ...MISSIONS.flatMap(({ id }) => book.complete(id)),
   ].map((r) => r.id);
   assert.deepEqual([...earned].sort(), REWARDS.map((r) => r.id).sort());
-  assert.deepEqual((["local", "express", "commuter", "bullet", "sleeper"] as const).map((train) => book.paintFor(train)), ["starlight", "breeze", "snowfall", "bluesky", "meteor"]);
+  assert.deepEqual(trains.map((train) => book.paintFor(train)), ["starlight", "breeze", "bluesky", "snowfall", "midnight", "leaf", "meteor", "evergreen"]);
   // Only one horn at a time
+  assert.equal(book.horn, "bell");
+  book.use("melody", true);
   assert.equal(book.horn, "melody");
   book.use("whistle", true);
   assert.equal(book.horn, "whistle");

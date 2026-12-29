@@ -1,4 +1,5 @@
 import { FLEET, type TrainId } from "./fleet.ts";
+import { MISSIONS } from "./missions.ts";
 import type { Sky, Time } from "./service.ts";
 import { ROUTES } from "./track.ts";
 
@@ -37,6 +38,8 @@ interface Card {
   japanese: string;
   detail?: string;
   picture?: string;
+  /** Marked with a tick, for something already completed. */
+  done?: boolean;
 }
 
 const face = ({ name, japanese, detail, picture }: Card) =>
@@ -51,9 +54,9 @@ export function picks(name: string, legend: string, cards: Card[], selected: str
 }
 
 /** Picture buttons that act straight away. */
-export function pictureButtons(cards: Card[]) {
-  return `<div class="picks" style="--columns:2">${cards.map((card) =>
-    `<button class="face" id="${card.value}" type="button">${face(card)}</button>`).join("")}</div>`;
+export function pictureButtons(cards: Card[], kind: string) {
+  return `<div class="picks ${kind}">${cards.map((card) =>
+    `<button class="face${card.done ? " done" : ""}" id="${card.value}" type="button">${face(card)}${card.done ? '<span class="hidden">, complete</span>' : ""}</button>`).join("")}</div>`;
 }
 
 /** Links to every step, showing which one this is. */
@@ -79,6 +82,11 @@ const skyCards = (names: Record<string, [string, string]>, route: string): Card[
 }));
 export const timeCards = (route: string) => skyCards(TIME_NAMES, route);
 export const weatherCards = (route: string) => skyCards(WEATHER_NAMES, route);
+
+export const missionCards = (done: (id: string) => boolean): Card[] => MISSIONS.map(({ id, name, japanese, service }, i) => ({
+  value: `mission-${id}`, name: `${i + 1}. ${name}`, japanese, done: done(id), picture: `mission-${id}`,
+  detail: `${FLEET[service.train].name}, ${ROUTES[service.route].data.name}`,
+}));
 
 /** Fetches a page's pictures early, so they are there when the page opens. */
 export function preload(step: Step | undefined, route: string, painted: (train: TrainId) => string | undefined) {

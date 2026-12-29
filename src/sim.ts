@@ -40,6 +40,12 @@ export interface StationResult {
   smoothness: number;
   total: number;
   passedRed: boolean;
+  /** Seconds spent over the limit, and with the wheels slipping. */
+  overspeed: number;
+  slipped: number;
+  /** Whether the train jerked to a stop, or needed the emergency brake. */
+  jolted: boolean;
+  emergency: boolean;
   /** Plain-language reasons for lost points. */
   notes: string[];
 }
@@ -206,10 +212,10 @@ export function runningTime(route: Route, train: TrainSpec, from: number, to: nu
   return time;
 }
 
-/** Rough length of a whole trip in seconds, for the menu. */
-export function tripTime(service: Pick<Service, "route" | "train" | "short" | "weather" | "from">): number {
+/** Rough length of a trip in seconds, for the menu. It can end early, at the station `until`. */
+export function tripTime(service: Pick<Service, "route" | "train" | "short" | "weather" | "from">, until = Infinity): number {
   const route = ROUTES[service.route];
-  const stops = servedStations(service);
+  const stops = servedStations(service).filter((station) => station <= until);
   return stops.slice(1).reduce((total, station, i) => {
     const from = route.data.stations[stops[i]].stop;
     return total + BOARDING_TIME + 12 + runningTime(route, FLEET[service.train], from, route.data.stations[station].stop, isSlippery(service.weather));
@@ -303,6 +309,11 @@ export class Sim {
   /** Next station to stop at, or undefined after the last one. */
   get target(): number | undefined {
     return this.stops[this.next];
+  }
+
+  /** What has gone wrong since the last station. */
+  get leg(): Pick<StationResult, "overspeed" | "slipped" | "emergency" | "passedRed"> {
+    return { overspeed: this.overspeedTime, slipped: this.slipTime, emergency: this.usedEmergency, passedRed: this.passedRed };
   }
 
   get maxOvershoot(): number {
@@ -713,7 +724,8 @@ export class Sim {
       smoothness -= 10;
       notes.push("Used the emergency brake");
     }
-    if (this.stopJolt > 0.7) {
+    const jolted = this.stopJolt > 0.7;
+    if (jolted) {
       smoothness -= 6;
       notes.push("Jolted to a stop: ease the brake at the end");
     }
@@ -726,7 +738,7 @@ export class Sim {
     const total = Math.max(accuracy + punctuality + smoothness - (this.passedRed ? RED_PENALTY : 0), 0);
     const result: StationResult = {
       station: this.route.data.stations[target].name, missed: false, error, lateBy, notes,
-      accuracy, punctuality, smoothness, total, passedRed: this.passedRed,
+      accuracy, punctuality, smoothness, total, jolted, ...this.leg,
     };
     this.results.push(result);
     this.current = target;
@@ -744,7 +756,7 @@ export class Sim {
     this.results.push({
       station: this.route.data.stations[station].name, missed: true, error: -this.distanceToStop,
       lateBy: this.clock - this.dueAt, accuracy: 0, punctuality: 0, smoothness: 0, total: 0,
-      passedRed: this.passedRed, notes: ["Passed without stopping"],
+      jolted: false, ...this.leg, notes: ["Passed without stopping"],
     });
     this.next++;
     this.resetLeg();

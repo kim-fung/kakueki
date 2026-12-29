@@ -4,6 +4,7 @@ import { SIDE, type Door, type Pane } from "./carside.ts";
 import { figureGeometry } from "./figures.ts";
 import { getKit } from "./kit.ts";
 import { block, merge, paint } from "./models.ts";
+import type { Place, Room } from "./passengers.ts";
 import { seeded } from "./service.ts";
 
 /** Half the length of a car, and how far its straight sides reach towards each end. */
@@ -113,14 +114,15 @@ interface Fittings {
   /** The driver's compartment is behind a wall at the front. */
   cab: boolean;
   vintage: boolean;
-  /** Keeps a seat free to look out from, with everything around it drawn in more detail. */
+  /** Keeps a seat free to look out from, with everything around it drawn in more detail. The people here are left out, as they move. */
   rider?: Rider;
 }
 
-/** Things with pictures on them, in the car that can be ridden in. */
-export interface Pictures {
+/** Things with pictures on them, and room for people, in the car that can be ridden in. */
+export interface Extras {
   posters: THREE.BufferGeometry[];
   screens: THREE.BufferGeometry[];
+  room?: Room;
 }
 
 /** Metres between rows of seats, and how far ahead of a passenger the best window is. */
@@ -161,7 +163,7 @@ function cushion(w: number, h: number, d: number, x: number, y: number, z: numbe
 }
 
 /** Everything seen through the windows and doors: floor, seats, lamps and passengers. */
-export function cabinGeometry(shape: Openings, span: Span, { seats, rows, seed, cab, vintage, rider }: Fittings, pictures?: Pictures) {
+export function cabinGeometry(shape: Openings, span: Span, { seats, rows, seed, cab, vintage, rider }: Fittings, extras?: Extras) {
   const random = seeded(seed * 97);
   const { half } = span;
   const { front, back, doorways, bays } = plan(shape, span, cab);
@@ -169,9 +171,9 @@ export function cabinGeometry(shape: Openings, span: Span, { seats, rows, seed, 
   /** One of the city's advertisements, twice as wide as it is high. */
   const poster = (high: number, turn: number, x: number, y: number, z: number) => {
     const { boards } = getKit();
-    pictures?.posters.push(boards[Math.floor(random() * boards.length)].clone().scale(high / 4.5, high / 4.5, 1).rotateY(turn).translate(x, y, z));
+    extras?.posters.push(boards[Math.floor(random() * boards.length)].clone().scale(high / 4.5, high / 4.5, 1).rotateY(turn).translate(x, y, z));
   };
-  const screen = (turn: number, x: number, y: number, z: number) => pictures?.screens.push(new THREE.PlaneGeometry(0.6, 0.225).rotateY(turn).translate(x, y, z));
+  const screen = (turn: number, x: number, y: number, z: number) => extras?.screens.push(new THREE.PlaneGeometry(0.6, 0.225).rotateY(turn).translate(x, y, z));
   const wood = vintage ? 0x7a4e2e : 0xe4dfd3;
   // The walls at the ends are panelled in wood on trains for longer trips
   const end = rows ? (vintage ? 0x7a4e2e : 0xa98a66) : wood;
@@ -209,11 +211,16 @@ export function cabinGeometry(shape: Openings, span: Span, { seats, rows, seed, 
     parts.push(...[-1, 1].map((x) => (rider ? block(0.05, 0.255, 0.64, x * (LINING - 0.02), 3.035, z, 0x23272b) : block(0.03, 0.2, 0.5, x * (LINING - 0.02), 3.05, z, 0x7fc4e8))));
     for (const x of [-1, 1]) screen(-x * (Math.PI / 2), x * (LINING - 0.05), 3.035, z);
   }
-  const passenger = (sitting: boolean, x: number, z: number, turn: number) => {
-    const figure = figureGeometry(random, sitting, rider !== undefined);
+  const places: Place[] = [];
+  const straps: Room["straps"] = [];
+  /** Someone sits or stands here, if `chance` allows. Where people move about, it is only a place they could be. */
+  const passenger = (chance: number, sitting: boolean, x: number, z: number, turn: number) => {
+    if (!rider) {
+      if (random() < chance) parts.push(figureGeometry(random, sitting).rotateY(turn).translate(x, FLOOR, z));
+      return;
+    }
     // Nobody sits in the free seat or stands right in front of it
-    if (rider && Math.hypot(x - rider.eye.x, z - rider.eye.z) < (!sitting ? 2.4 : rows ? 0.6 : 1.3)) return;
-    parts.push(figure.rotateY(turn).translate(x, FLOOR, z));
+    if (Math.hypot(x - rider.eye.x, z - rider.eye.z) >= (!sitting ? 2.4 : rows ? 0.6 : 1.3)) places.push({ x, z, turn, sitting });
   };
   const cloth = new THREE.Color(seats);
   for (const [from, to] of bays) {
@@ -236,7 +243,7 @@ export function cabinGeometry(shape: Openings, span: Span, { seats, rows, seed, 
           }
           for (const d of [-0.46, 0, 0.46]) parts.push(block(0.045, 0.045, 0.42, x + d, FLOOR + 0.63, z + 0.04, vintage ? 0x6b452a : 0x3a3e42), block(0.035, 0.2, 0.05, x + d, FLOOR + 0.52, z + 0.16, 0x4b4f54));
         }
-        for (const d of [-0.22, 0.22]) if (random() < 0.42) passenger(true, x + d, z + 0.08, 0);
+        for (const d of [-0.22, 0.22]) passenger(0.42, true, x + d, z + 0.08, 0);
       }
       // Racks along both sides, with a few bags on them
       if (rider) for (const side of [-1, 1]) {
@@ -257,11 +264,11 @@ export function cabinGeometry(shape: Openings, span: Span, { seats, rows, seed, 
       );
       for (const end of [from, to]) parts.push(block(0.5, 0.8, 0.03, side * 1.05, FLOOR + 0.75, end, 0xc9d3d8));
       const places = Math.floor(length / 0.47);
-      for (let i = 0; i < places; i++) if (random() < 0.5) passenger(true, side * 1.08, from + ((i + 0.5) * length) / places, side * (Math.PI / 2));
+      for (let i = 0; i < places; i++) passenger(0.5, true, side * 1.08, from + ((i + 0.5) * length) / places, side * (Math.PI / 2));
       // Straps to hold, and advertisements above the windows
       for (let d = 0.25; d < length; d += 0.42) {
-        parts.push(block(0.012, 0.2, 0.025, side * 0.86, FLOOR + 1.87, from + d, 0xb7bcc0));
-        parts.push(rider ? paint(new THREE.TorusGeometry(0.05, 0.009, 6, 16).rotateY(Math.PI / 2).translate(side * 0.86, FLOOR + 1.72, from + d), 0xf5f3ea) : block(0.015, 0.1, 0.09, side * 0.86, FLOOR + 1.72, from + d, 0xf5f3ea));
+        if (rider) straps.push([side * 0.86, FLOOR + 1.97, from + d]);
+        else parts.push(block(0.012, 0.2, 0.025, side * 0.86, FLOOR + 1.87, from + d, 0xb7bcc0), block(0.015, 0.1, 0.09, side * 0.86, FLOOR + 1.72, from + d, 0xf5f3ea));
       }
       // Seams between the places on the bench
       if (rider) for (let i = 1; i < places; i++) parts.push(block(0.5, 0.006, 0.012, side * 1.05, FLOOR + 0.466, from + (i * length) / places, cloth.clone().multiplyScalar(0.5).getHex()), block(0.006, 0.48, 0.012, side * 1.189, FLOOR + 0.72, from + (i * length) / places, cloth.clone().multiplyScalar(0.45).getHex()));
@@ -270,9 +277,13 @@ export function cabinGeometry(shape: Openings, span: Span, { seats, rows, seed, 
     }
   }
   if (!rows) {
-    for (const { z, reach } of doorways) for (const x of [-0.55, 0.5]) if (random() < 0.6) passenger(false, x, z + (random() - 0.5) * reach * 1.6, random() < 0.7 ? Math.PI / 2 : random() * 6);
+    for (const { z, reach } of doorways) for (const x of [-0.55, 0.5]) {
+      // Beside the doorway next to the platform, so there is room to get in and out
+      const along = rider && x < 0 ? (random() < 0.5 ? -1 : 1) * reach * 0.95 : (random() - 0.5) * reach * 1.6;
+      passenger(0.6, false, x, z + along, random() < 0.7 ? Math.PI / 2 : random() * 6);
+    }
     for (let z = front + 1.6; z < back - 1; z += 2.5) {
-      if (random() < 0.4) passenger(false, random() < 0.5 ? -0.42 : 0.42, z, random() < 0.5 ? Math.PI / 2 : -Math.PI / 2);
+      passenger(0.4, false, random() < 0.5 ? -0.42 : 0.42, z, random() < 0.5 ? Math.PI / 2 : -Math.PI / 2);
       if (rider) {
         parts.push(block(1.3, 0.33, 0.008, 0, 2.98, z + 0.6, 0xf2efe4), block(1.32, 0.02, 0.03, 0, 3.15, z + 0.6, 0xaab0b4), ...[-0.5, 0.5].map((x) => block(0.012, 0.08, 0.012, x, 3.19, z + 0.6, 0xaab0b4)));
         for (const x of [-0.32, 0.32]) for (const face of [0, 1]) poster(0.31, face * Math.PI, x, 2.98, z + 0.6 + (face ? -0.006 : 0.006));
@@ -289,6 +300,8 @@ export function cabinGeometry(shape: Openings, span: Span, { seats, rows, seed, 
       screen(turn, 0, 3.07, z + (turn ? -0.012 : 0.012));
     }
   }
+
+  if (extras) extras.room = { places, doors: doorways.map(({ z }) => z), floor: FLOOR, rows, straps, focus: rider ? rider.eye.z - 2.4 : middle };
 
   // Darker towards the floor and under the seats, which stands in for shadows
   const all = merge(parts);

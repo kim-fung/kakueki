@@ -85,6 +85,20 @@ nav svg { display: none; width: 22px; height: 22px; fill: none; stroke: currentC
 .automatic #auto { display: block; }
 .automatic .controls { display: none; }
 
+/* A mission's goals: an empty ring to begin with, then a tick or a cross */
+.goals li { display: flex; align-items: baseline; gap: 8px; }
+.goals i { flex: none; align-self: center; width: 18px; height: 18px; display: grid; place-items: center; font-size: 0.72rem; font-style: normal; font-weight: 800; border: 2px solid var(--muted); border-radius: 50%; }
+.goals .done i { color: #0f2a1b; background: #3ddc91; border-color: #3ddc91; }
+.goals .done i::before { content: "✓"; }
+.goals .failed i { color: #2c0b06; background: #ff8a78; border-color: #ff8a78; }
+.goals .failed i::before { content: "✕"; }
+.card .goals { margin: 0 0 14px; padding: 0; list-style: none; }
+.card .goals li { padding: 3px 0; }
+#goals { align-self: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; margin: 8px 0 0; padding: 7px 14px; list-style: none; font-size: 0.88rem; background: var(--panel); border-radius: 8px; }
+#goals .failed { color: #ffb3a6; }
+#goals .fresh { animation: missed 0.5s 3; }
+@keyframes missed { 50% { opacity: 0.25; } }
+
 #message {
   align-self: center;
   margin: 16px 0 0;
@@ -228,7 +242,17 @@ footer { justify-content: space-between; margin-top: auto; }
 .card .picks input:checked + .face { border-color: var(--accent); background: #4a2f35; box-shadow: 0 0 0 1px var(--accent); }
 /* A tick as well as a colour, so the choice is clear to everyone */
 .picks input:checked + .face::after { content: "✓"; position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; display: grid; place-items: center; font-size: 0.85rem; font-weight: 800; color: #23130e; background: var(--accent); border-radius: 50%; }
-.setup .card > .picks img { aspect-ratio: 14 / 5; }
+.setup .card > .picks img { aspect-ratio: 2; }
+.ways { --columns: 6; }
+.ways > * { grid-column: span 2; }
+.ways > :nth-child(-n + 2) { grid-column: span 3; }
+.missions { --columns: 3; }
+.picks .done::after { content: "✓"; position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; display: grid; place-items: center; font-size: 0.85rem; font-weight: 800; color: #0f2a1b; background: #3ddc91; border-radius: 50%; }
+.briefing .scene { display: block; width: 100%; height: auto; margin: 0 0 14px; aspect-ratio: 5 / 2; object-fit: cover; background: #263049; border-radius: 10px; }
+.card dl { margin: 0 0 14px; line-height: 1.45; }
+.card dl div { display: flex; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.card dt { flex: none; width: 86px; color: var(--muted); }
+.card dd { margin: 0; }
 .line .picks { --columns: 2 !important; }
 .line .picks img { aspect-ratio: 2; }
 .line .picks small { margin-top: 4px; }
@@ -344,6 +368,12 @@ footer { justify-content: space-between; margin-top: auto; }
   .actions { margin: 0 -20px -20px; padding: 12px 20px 20px; }
   #panel.setup { padding: 0; place-items: start stretch; }
   .setup .card { min-height: 100dvh; padding: 16px; border-radius: 0; }
+  #goals { gap: 2px 12px; padding: 5px 10px; font-size: 0.78rem; }
+  #goals i { width: 14px; height: 14px; font-size: 0.58rem; }
+  .ways, .missions { --columns: 2; }
+  .ways > *, .ways > :nth-child(2) { grid-column: span 1; }
+  .ways > :first-child { grid-column: span 2; }
+  .ways > :first-child img { aspect-ratio: 3 !important; }
   .line .picks { --columns: 1 !important; }
   .line .picks .face { flex-direction: row; align-items: center; }
   .line .picks img { width: 44%; aspect-ratio: 16 / 9; }
@@ -362,6 +392,9 @@ footer { justify-content: space-between; margin-top: auto; }
   .chosen .text b { font-size: 0.85rem; }
   .card .stamps { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
   .card .rewards { grid-template-columns: minmax(0, 1fr); }
+  /* The quickest way to set off stays in sight above the choices */
+  .setup .card:has(.again) > :is(h1, p) { order: -2; }
+  .setup .again { order: -1; }
   .again { flex-direction: column; align-items: stretch; gap: 8px; }
 }
 
@@ -381,6 +414,7 @@ footer { justify-content: space-between; margin-top: auto; }
 
 @media (prefers-reduced-motion: reduce) {
   .relaxing header, .relaxing #line, #fade, .rewards em::before { transition: none; }
+  #goals .fresh { animation: none; }
   #stamp.pressed { animation-name: stamp-still; }
   @keyframes stamp-still { 0%, 82% { opacity: 1; } 100% { opacity: 0; } }
 }
@@ -395,6 +429,8 @@ footer { justify-content: space-between; margin-top: auto; }
   #line { margin-top: 5px; padding: 7px 44px; }
   #line .stop b { display: none; }
   #message { margin-top: 6px; padding: 6px 12px; }
+  #goals { margin-top: 5px; padding: 3px 12px; font-size: 0.78rem; }
+  .missions { --columns: 4; }
   #caption { margin-top: 5px; padding: 4px 12px; font-size: 0.85rem; }
   .speed div b { font-size: 2rem; }
   #ladder { flex-direction: row; position: static; background: none; padding: 0; }

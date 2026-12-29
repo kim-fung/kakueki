@@ -139,7 +139,10 @@ const CLOTHES = [0x2e3a52, 0x7d3636, 0x4f6b5c, 0xcdbfa8, 0x34363c, 0xb07a45, 0x8
 const TROUSER_COLORS = [0x23283a, 0x2f3134, 0x8a7a62, 0x3a4c66];
 const HAIR_COLORS = [0x1b1716, 0x1b1716, 0x3b2519, 0x8d8a86];
 
-/** One simple passenger in plain colours, for the seats of trains and platforms. Sitting ones have their back at z = 0.1. `close` ones are rounder and have a face. */
+/**
+ * One simple passenger in plain colours, for the seats of trains and platforms. Sitting ones have their back at z = 0.1.
+ * `close` ones are rounder and have a face. They are made of the same parts whether they sit or stand, so one can turn into the other.
+ */
 export function figureGeometry(random: () => number, sitting: boolean, close = false) {
   const pick = (list: number[]) => list[Math.floor(random() * list.length)];
   const [coat, legs, top, skin] = [pick(CLOTHES), pick(TROUSER_COLORS), pick(HAIR_COLORS), pick([0xdcae8c, 0xe6bd9c, 0xcf9f7c])];
@@ -169,7 +172,9 @@ export function figureGeometry(random: () => number, sitting: boolean, close = f
   ].map((g) => g.translate(0, -drop, 0));
   const lower = [-1, 1].flatMap((x) => (sitting
     ? [paint(limb([x * 0.09, 0.47, 0], [x * 0.1, 0.48, -0.42], 0.085, 0.07, 6), legs), paint(limb([x * 0.1, 0.48, -0.42], [x * 0.1, 0.06, -0.4], 0.065, 0.05, 6), legs), block(0.09, 0.08, 0.24, x * 0.1, 0.04, -0.46, 0x17181a)]
-    : [paint(limb([x * 0.088, 0.88, 0], [x * 0.088, 0.06, 0], 0.085, 0.055, 6), legs), block(0.09, 0.08, 0.24, x * 0.088, 0.04, -0.05, 0x17181a)]));
+    : [...(close
+      ? [paint(limb([x * 0.088, 0.88, 0], [x * 0.088, 0.47, -0.01], 0.085, 0.07, 6), legs), paint(limb([x * 0.088, 0.47, -0.01], [x * 0.088, 0.06, 0], 0.07, 0.055, 6), legs)]
+      : [paint(limb([x * 0.088, 0.88, 0], [x * 0.088, 0.06, 0], 0.085, 0.055, 6), legs)]), block(0.09, 0.08, 0.24, x * 0.088, 0.04, -0.05, 0x17181a)]));
   return merge([...upper, ...lower]);
 }
 

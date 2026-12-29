@@ -6,8 +6,8 @@ export const PERFECT = 0.3;
 const GOOD_SHARE = 0.8;
 const PERFECT_STOPS = 5;
 
-export type PaintId = "starlight" | "breeze" | "snowfall" | "meteor" | "bluesky";
-export type HornId = "melody" | "whistle";
+export type PaintId = "starlight" | "breeze" | "snowfall" | "meteor" | "bluesky" | "leaf" | "midnight" | "evergreen";
+export type HornId = "melody" | "whistle" | "bell";
 export type RewardId = PaintId | HornId;
 
 export interface Reward {
@@ -29,7 +29,13 @@ export const REWARDS: Reward[] = [
   { id: "meteor", train: "sleeper", name: "Meteor", japanese: "流星塗装", detail: "Livery for the Night train", goal: "Collect every stamp" },
   { id: "melody", name: "Melody horn", japanese: "ミュージックホーン", detail: "Horn for every train", goal: `Get a gold star on ${PERFECT_STOPS} stamps` },
   { id: "whistle", name: "Steam whistle", japanese: "汽笛", detail: "Horn for every train", goal: "Drive all four lines in one trip" },
+  { id: "leaf", train: "railcar", name: "New leaf", japanese: "若葉塗装", detail: "Livery for the Country railcar", goal: "Complete 3 missions" },
+  { id: "midnight", train: "metro", name: "Midnight", japanese: "真夜中塗装", detail: "Livery for the Metro", goal: "Complete 6 missions" },
+  { id: "evergreen", train: "steam", name: "Evergreen", japanese: "常磐塗装", detail: "Livery for the Steam train", goal: "Complete 9 missions" },
+  { id: "bell", name: "Temple bell", japanese: "梵鐘", detail: "Horn for every train", goal: "Complete every mission" },
 ];
+/** How many missions earn each reward. */
+export const MISSION_REWARDS: [count: number, id: RewardId][] = [[3, "leaf"], [6, "midnight"], [9, "evergreen"], [12, "bell"]];
 const LINE_REWARDS: Record<RouteId, RewardId> = { hoshimi: "starlight", shiokaze: "breeze", yukimi: "snowfall", tenku: "bluesky" };
 
 /** The stations that have a stamp, once each, under the first line that calls there. */
@@ -45,6 +51,8 @@ export interface Stamp {
 
 export interface Saved {
   stamps: Record<string, Stamp>;
+  /** Missions completed. */
+  missions: string[];
   earned: RewardId[];
   using: RewardId[];
 }
@@ -58,7 +66,8 @@ export class Collection {
     const known = (ids: unknown) => REWARDS.map((r) => r.id).filter((id) => Array.isArray(ids) && ids.includes(id));
     const stamps = Object.entries(saved.stamps ?? {}).filter(([name, stamp]) => stamp && STAMP_STATIONS.some((s) => s.name === name));
     const earned = known(saved.earned);
-    this.data = { stamps: Object.fromEntries(stamps), earned, using: known(saved.using).filter((id) => earned.includes(id)) };
+    const missions = Array.isArray(saved.missions) ? [...new Set(saved.missions.filter((id) => typeof id === "string"))] : [];
+    this.data = { stamps: Object.fromEntries(stamps), missions, earned, using: known(saved.using).filter((id) => earned.includes(id)) };
     this.save = save;
   }
 
@@ -68,6 +77,19 @@ export class Collection {
 
   get perfect(): number {
     return Object.values(this.data.stamps).filter((s) => s.perfect).length;
+  }
+
+  completed(mission: string): boolean {
+    return this.data.missions.includes(mission);
+  }
+
+  /** Marks a mission as done, and returns any rewards that brings. */
+  complete(mission: string): Reward[] {
+    if (this.completed(mission)) return [];
+    this.data.missions.push(mission);
+    const rewards = MISSION_REWARDS.flatMap(([count, id]) => (this.data.missions.length >= count ? this.earn(id) : []));
+    this.save(this.data);
+    return rewards;
   }
 
   stamp(station: string): Stamp | undefined {

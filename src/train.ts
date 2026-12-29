@@ -1,8 +1,9 @@
 import * as THREE from "three";
-import { cabinGeometry, glassGeometry, leafGeometry, riderIn, wallGeometry, type Pictures, type Rider } from "./cabin.ts";
+import { cabinGeometry, glassGeometry, leafGeometry, riderIn, wallGeometry, type Extras, type Rider } from "./cabin.ts";
 import { carSide, sideOpenings, type Livery } from "./carside.ts";
 import type { PaintId } from "./collection.ts";
 import { FLEET, type TrainId } from "./fleet.ts";
+import { PassengerMaterial, Passengers, passengersGeometry, readersIn, type Motion } from "./passengers.ts";
 import { getKit } from "./kit.ts";
 import { lampGeometry, noseGeometry, noseSkin, type Nose } from "./nose.ts";
 import { JP_FONT, canvasTexture, carFront } from "./textures.ts";
@@ -37,6 +38,8 @@ interface Look {
   headlamps?: [x: number, y: number, r: number][];
   /** Colour of the seats inside. */
   seats: number;
+  /** Paint on the boiler of a steam engine. */
+  boiler?: number;
   /** A diesel engine breathes out through a pipe on the roof. */
   exhaust?: boolean;
 }
@@ -139,6 +142,15 @@ const PAINTS: Record<PaintId, { livery: Partial<Livery>; lounge?: Partial<Livery
   meteor: {
     livery: { body: "#15171c", stripes: [[20, 6, "#dcae45"], [150, 6, "#dcae45"], [236, 6, "#dcae45"]], flecks: "#ffe2a0" },
     lounge: { body: "#15171c", stripes: [[8, 6, "#dcae45"], [236, 6, "#dcae45"]], front: "#dcae45" }, look: { roof: 0x2e3138 },
+  },
+  leaf: {
+    livery: { body: "#f4efd8", stripes: [[0, 22, "#5f9a3c"], [142, 114, "#5f9a3c"], [136, 5, "#f2c230"]] }, look: { roof: 0x7d8a78 },
+  },
+  midnight: {
+    livery: { body: "#17254f", stripes: [[0, 12, "#0e1838"], [148, 34, "#5fd3e6"]], wave: "#17254f", flecks: "#a8e6f0" }, look: { shoulders: 0x17254f, roof: 0x8f98ab },
+  },
+  evergreen: {
+    livery: { body: "#1f4d3a", stripes: [[0, 10, "#12301f"], [244, 12, "#12301f"], [142, 4, "#e3c46a"], [236, 4, "#e3c46a"]] }, look: { boiler: 0x1e4f3b },
   },
 };
 
@@ -243,8 +255,8 @@ function domeGeometry(depth: number) {
 }
 
 /** The locomotive and its tender, facing -z. The first part is what the driver sees ahead from the cab. */
-function engineGeometry() {
-  const [black, dark, brass, red, steel] = [0x1b1d1f, 0x2b2e31, 0xc79a45, 0xa92c22, 0x8b9094];
+function engineGeometry(boiler = 0x1b1d1f) {
+  const [black, dark, brass, red, steel] = [boiler, 0x2b2e31, 0xc79a45, 0xa92c22, 0x8b9094];
   const along = (r: number, from: number, to: number, y: number, color: number, r2 = r, segments = 28) =>
     paint(new THREE.CylinderGeometry(r2, r, to - from, segments).rotateX(Math.PI / 2).translate(0, y, (from + to) / 2), color);
   const ahead = merge([
@@ -561,7 +573,9 @@ function createCar(look: Look, i: number) {
   const lounge = plan.side === "lounge";
   const rows = shape.doors.length < 3 && look.livery.windows !== "wide";
   const rider = i === ridden(look) ? riderIn(shape, span, rows) : undefined;
-  const pictures: Pictures = { posters: [], screens: [] };
+  const extras: Extras = { posters: [], screens: [] };
+  const cabin = weld(cabinGeometry(shape, span, { seats: look.seats, rows, seed: i + 1, cab: first, vintage: look.livery.vintage === true, rider }, rider && extras));
+  const { posters, screens, room } = extras;
   return {
     half, ahead, behind, sides, rider,
     roof: roofGeometry((ahead + behind) / 2, look.roof, look.shoulders).translate(0, 0, (behind - ahead) / 2),
@@ -569,8 +583,8 @@ function createCar(look: Look, i: number) {
     skirts: look.sleek ? skirtGeometry(-ahead, behind) : undefined,
     near: lounge ? undefined : {
       wall: wallGeometry(shape, span), glass: glassGeometry(shape, span),
-      cabin: weld(cabinGeometry(shape, span, { seats: look.seats, rows, seed: i + 1, cab: first, vintage: look.livery.vintage === true, rider }, rider && pictures)),
-      posters: pictures.posters.length ? merge(pictures.posters) : undefined, screens: pictures.screens.length ? merge(pictures.screens) : undefined,
+      cabin, posters: posters.length ? merge(posters) : undefined, screens: screens.length ? merge(screens) : undefined,
+      crowd: room && { room, shape: passengersGeometry(room), readers: readersIn(room) },
       leaves: [-1, 1].flatMap((way) => leafGeometry(shape, span, way) ?? []),
     },
   };
@@ -600,6 +614,8 @@ export class Train {
   private leaves: { mesh: THREE.Mesh; slide: number }[] = [];
   /** The car with a free seat to watch from, and where that seat is in it. */
   ride!: { car: THREE.Object3D; seat: Rider };
+  /** Those who share that car. */
+  private crowd?: { people: Passengers; material: PassengerMaterial };
   /** How far open the doors are, from 0 to 1. */
   private ajar = 0;
 
@@ -623,7 +639,7 @@ export class Train {
       offset += plan.length;
       this.root.add(group);
       if (plan.side === "engine") {
-        const { ahead, behind } = engineGeometry();
+        const { ahead, behind } = engineGeometry(look.boiler);
         add(ahead, equipment);
         add(behind, equipment);
         this.cabin = group.children[1];
@@ -659,6 +675,13 @@ export class Train {
         put(detail.glass, glass, false);
         if (detail.posters) put(detail.posters, getKit().board, false);
         if (detail.screens) put(detail.screens, nextStop.material, false);
+        if (detail.crowd) {
+          const { room, shape, readers } = detail.crowd;
+          this.crowd = { people: new Passengers(room, readers, i + 7), material: new PassengerMaterial(inside.color, room.floor) };
+          this.crowd.material.show(this.crowd.people);
+          // People step outside it, and the whole car is hidden far away in any case
+          put(shape, this.crowd.material.material, false).frustumCulled = false;
+        }
         for (const { geometry, panes, slide } of detail.leaves) {
           this.leaves.push({ mesh: put(geometry, painting), slide }, { mesh: put(panes, glass, false), slide });
         }
@@ -740,6 +763,19 @@ export class Train {
     this.ajar = THREE.MathUtils.clamp(this.ajar + ((open ? 1 : -1) * dt) / DOOR_TIME, 0, 1);
     const eased = THREE.MathUtils.smoothstep(this.ajar, 0, 1);
     for (const { mesh, slide } of this.leaves) mesh.position.z = slide * eased;
+  }
+
+  /** Fills the car for a new trip, to a share of how busy it can get. */
+  board(busy: number, seed: number) {
+    this.crowd?.people.reset(busy, seed);
+    this.crowd?.material.show(this.crowd.people);
+  }
+
+  /** Lets the people on board move with the train, and get on and off. */
+  carry(dt: number, motion: Omit<Motion, "open">) {
+    if (!this.crowd) return;
+    this.crowd.people.update(dt, { ...motion, open: this.ajar > 0.7 });
+    this.crowd.material.show(this.crowd.people);
   }
 
   setLeadingCarVisible(visible: boolean) {

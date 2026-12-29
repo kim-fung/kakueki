@@ -32,6 +32,8 @@ const VOICES: Record<TrainId, Voice> = {
 const HORNS: Record<HornId, { notes: Voice["horn"]; type: OscillatorType }> = {
   melody: { type: "triangle", notes: [[659, 0, 0.24], [784, 0.17, 0.24], [988, 0.34, 0.24], [1319, 0.51, 0.3], [1175, 0.72, 0.24], [988, 0.89, 0.24], [1319, 1.06, 0.9], [988, 1.06, 0.9]] },
   whistle: { type: "sine", notes: [[523, 0, 0.35], [659, 0, 0.35], [784, 0.02, 0.35], [523, 0.5, 1.7], [659, 0.5, 1.7], [784, 0.52, 1.7], [932, 0.54, 1.6]] },
+  // A deep note with the uneven overtones of bronze, each fading at its own pace
+  bell: { type: "sine", notes: [[131, 0, 4.2], [262, 0, 3], [313, 0.01, 2.4], [393, 0.01, 1.5], [529, 0, 0.9], [703, 0, 0.4]] },
 };
 /** The express motors climb a short scale as they pull away. */
 const SCALE = [175, 196, 220, 233, 262, 294, 330, 349];
