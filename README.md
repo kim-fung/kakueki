@@ -7,7 +7,7 @@
 
 [Controls](#how-to-play-遊び方) · [Gallery](#gallery-ギャラリー) · [The name](#where-the-name-comes-from-名前の由来) · [Development](#run-it-yourself-開発) · [Changelog](CHANGELOG.md)
 
-![Four scenes from the game: a green commuter train passing a pagoda at sunset, driving along a rainy neon street at night, the cockpit with its uniformed driver beside sunflowers and the sea, and a steam train among red maples](public/collage.jpg)
+![Four scenes from the game: a green commuter train passing a pagoda at sunset, driving along a rainy neon street at night, the cockpit with its uniformed driver beside sunflowers and the sea, and the white and blue Express arriving among red maples](public/collage.jpg)
 
 kakueki is a short train simulator. Close the doors, follow the signals, and bring the train to rest exactly at the platform marker. A trip along one line takes about five to fourteen minutes. Or choose relax mode, and just watch the view.
 
