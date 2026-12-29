@@ -232,11 +232,15 @@ function createPrecipitation(snow: boolean) {
     uniforms: {
       time: { value: 0 }, motion: { value: new THREE.Vector3() },
       light: { value: new THREE.Color() }, pixels: { value: 1 },
+      shelter: { value: new THREE.Matrix4() }, room: { value: 0 },
     },
     vertexShader: `
       attribute float end;
       uniform float time, pixels;
       uniform vec3 motion;
+      // The room the camera is in, if any, and half its length
+      uniform mat4 shelter;
+      uniform float room;
       varying float vAlpha;
       void main() {
         vec3 size = vec3(36.0, 20.0, 36.0);
@@ -247,6 +251,8 @@ function createPrecipitation(snow: boolean) {
         float near = length(p);
         ${snow ? "" : "p += (motion - fall) * 0.022 * end;"}
         vAlpha = ${snow ? "0.85" : "0.3"} * smoothstep(2.2, 5.0, near) * (1.0 - smoothstep(10.0, 18.0, near)) * (1.0 - end * 0.7);
+        vec3 inside = (shelter * vec4(p + cameraPosition, 1.0)).xyz;
+        if (room > 0.0 && abs(inside.x) < 1.45 && abs(inside.z) < room && inside.y > 0.9 && inside.y < 3.8) vAlpha = 0.0;
         gl_Position = projectionMatrix * viewMatrix * vec4(p + cameraPosition, 1.0);
         gl_PointSize = pixels * (0.03 + position.x * 0.035) / gl_Position.w;
       }`,
@@ -486,6 +492,15 @@ export class Atmosphere {
     const drops = mix(0.75, 0.62, dark);
     this.rain.material.uniforms.light.value.setRGB(drops * 0.95, drops, drops * 1.15);
     this.snow.material.uniforms.light.value.setScalar(mix(0.95, 0.42, dark));
+  }
+
+  /** Keeps rain and snow out of a room of a train, or lets it fall everywhere again. */
+  shelter(room?: THREE.Object3D, length = 0) {
+    if (room) room.updateWorldMatrix(true, false);
+    for (const { material: { uniforms } } of [this.rain, this.snow]) {
+      uniforms.room.value = room ? length / 2 : 0;
+      if (room) uniforms.shelter.value.copy(room.matrixWorld).invert();
+    }
   }
 
   private get sharpest() {

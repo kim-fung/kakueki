@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import type { TrainId } from "./fleet.ts";
+import { driverGeometry, limb } from "./figures.ts";
+import { FLEET, type TrainId } from "./fleet.ts";
 import { block, cityMaterial, merge, paint, tube } from "./models.ts";
 import { MAX_NOTCH, MIN_NOTCH, notchLabel, type Sim } from "./sim.ts";
 import { JP_FONT, canvasTexture } from "./textures.ts";
@@ -134,6 +135,55 @@ function readings(sim: Sim) {
   };
 }
 
+/** Lengths of the driver's upper arms and forearms, and where the shoulders are above the bottom of the chair. */
+const ARM = { upper: 0.33, fore: 0.33, out: 0.19, y: 0.955 };
+const UPWARDS = new THREE.Vector3(0, 1, 0);
+
+/** Someone in uniform at the controls, seen from behind. */
+class Driver {
+  readonly root = new THREE.Group();
+  private arms: { side: number; upper: THREE.Mesh; fore: THREE.Mesh }[];
+
+  constructor(material: THREE.Material) {
+    const add = (geometry: THREE.BufferGeometry) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.renderOrder = -1;
+      this.root.add(mesh);
+      return mesh;
+    };
+    add(driverGeometry());
+    this.arms = [-1, 1].map((side) => ({
+      side,
+      upper: add(merge([paint(limb([0, 0, 0], [0, ARM.upper, 0], 0.058, 0.05, 12), 0x1d2947), paint(new THREE.SphereGeometry(0.05, 12, 8).translate(0, ARM.upper, 0), 0x1d2947)])),
+      // Sleeve with gold rings, and a white glove
+      fore: add(merge([
+        paint(limb([0, 0, 0], [0, ARM.fore - 0.03, 0], 0.05, 0.042, 12), 0x1d2947), ...[0.05, 0.07].map((d) => paint(new THREE.CylinderGeometry(0.0445, 0.0455, 0.008, 14).translate(0, ARM.fore - d, 0), 0xd8b04a)),
+        paint(new THREE.SphereGeometry(0.043, 12, 8).scale(0.95, 1.35, 0.8).translate(0, ARM.fore + 0.012, 0), 0xf3f4f4),
+      ])),
+    }));
+  }
+
+  /** Puts the left and right hands at two places in the cab. */
+  reach(hands: THREE.Vector3[]) {
+    this.arms.forEach(({ side, upper, fore }, i) => {
+      const shoulder = new THREE.Vector3(side * ARM.out, ARM.y, 0);
+      const way = hands[i].clone().sub(this.root.position).sub(shoulder);
+      const far = Math.min(way.length(), (ARM.upper + ARM.fore) * 0.985);
+      way.normalize();
+      // The elbow hangs down and a little outwards
+      const along = (ARM.upper ** 2 - ARM.fore ** 2 + far ** 2) / (2 * far);
+      const bend = new THREE.Vector3(side * 0.5, -1, 0.1);
+      bend.addScaledVector(way, -bend.dot(way)).normalize();
+      const elbow = shoulder.clone().addScaledVector(way, along).addScaledVector(bend, Math.sqrt(Math.max(ARM.upper ** 2 - along ** 2, 0)));
+      const hand = shoulder.clone().addScaledVector(way, far);
+      upper.position.copy(shoulder);
+      upper.quaternion.setFromUnitVectors(UPWARDS, elbow.clone().sub(shoulder).normalize());
+      fore.position.copy(elbow);
+      fore.quaternion.setFromUnitVectors(UPWARDS, hand.sub(elbow).normalize());
+    });
+  }
+}
+
 /** Joins the fixed parts that share a material, so the cab stays quick to draw. */
 function flatten(group: THREE.Object3D) {
   const shared = new Map<THREE.Material, THREE.Mesh[]>();
@@ -175,6 +225,7 @@ export class Cab {
   private main = new Panel(960, 512, 0.5, 0.267);
   private info = new Panel(768, 512, 0.4, 0.267);
   private theme = THEMES.local;
+  private driver: Driver;
   private sinceMain = 1;
   private sinceOther = 1;
 
@@ -292,6 +343,8 @@ export class Cab {
     part(this.wiper, rubber, 0, 0.4, 0, 0.018, 0.84, 0.018);
     this.wiper.rotation.z = -this.angle;
     root.add(this.wiper);
+    this.driver = new Driver(fittings);
+    root.add(this.driver.root);
     // Nothing solid is ever in front of the cab, and it hides a lot of the view
     root.traverse((o) => { if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) o.renderOrder = -1; });
     for (const group of [root, panel, this.fan, this.blades, this.single, ...this.double.children]) flatten(group);
@@ -459,6 +512,24 @@ export class Cab {
     this.double.visible = theme.dials;
     this.fan.visible = id === "railcar";
     this.sinceMain = this.sinceOther = 1;
+    // Engine drivers sit further over, to see past the boiler
+    const { lateral, height } = FLEET[id].seat ?? { lateral: 0, height: 0 };
+    this.driver.root.position.set(-0.35 + lateral * 0.7, 1.38 + height * 0.5, -0.42);
+  }
+
+  /** Shows the driver when looking on from behind, rather than through their eyes. */
+  set manned(shown: boolean) {
+    this.driver.root.visible = shown;
+  }
+
+  /** Where something fixed to one of the handles is in the cab. */
+  private held(handle: THREE.Object3D, x: number, y: number, z: number) {
+    const point = new THREE.Vector3(x, y, z);
+    for (let o: THREE.Object3D = handle; o !== this.root; o = o.parent!) {
+      o.updateMatrix();
+      point.applyMatrix4(o.matrix);
+    }
+    return point;
   }
 
   /** Moves the handles and redraws the instruments. */
@@ -469,6 +540,11 @@ export class Cab {
     towards(this.controller, "y", 1.1 - Math.max(sim.notch, 0) * 0.42);
     towards(this.brake, "y", 1.0 + Math.min(sim.notch, 0) * 0.34);
     this.blades.rotation.z += dt * 21;
+    if (this.driver.root.visible) {
+      this.driver.reach(this.theme.dials
+        ? [this.held(this.controller, 0, 0.09, -0.1), this.driver.root.position.x < -0.5 ? new THREE.Vector3(-0.42, 2.02, -0.92) : this.held(this.brake, 0, 0.09, -0.12)]
+        : [this.held(this.lever, 0, 0.18, 0.01), new THREE.Vector3(0.02, 2.02, -0.88)]);
+    }
     this.doorLamp.color.setHex(sim.doorsOpen ? 0x2a1c08 : 0xffa928);
 
     this.sinceMain += dt;

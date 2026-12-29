@@ -39,6 +39,10 @@ kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュ�
 
 ![Twenty-one pictures, one for each station: neon streets, a canal, golden trees, cherry blossom, an observatory, a red-brick terminus, a fairground, glass towers, hillside houses, a beach resort, a fishing port, sea pines, flower fields, thatched farmhouses, scarlet maples, a hot spring town, a bamboo grove, a scramble crossing, a castle, a pagoda and a giant robot](public/places.jpg)
 
+| Cockpit 運転室 | Passenger seat 客席 |
+|---|---|
+| ![The whole cab from behind the uniformed driver, with the sea outside](public/cockpit.jpg) | ![Sitting inside a commuter train among other passengers, with golden trees outside the windows](public/passenger-seat.jpg) |
+
 ### Eight trains 八つの車両
 
 ![The eight trains: local, express, purple bullet train, silver and green commuter train, round red metro train, red and cream diesel railcar, blue night train and black steam engine](public/fleet.jpg)
@@ -117,7 +121,7 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 - **Four lines 路線:** the Hoshimi Line (星見線) crosses the city, with eight stations, two river bridges, a tunnel and a quiet suburb. The Shiokaze Line (潮風線) starts in the city and comes out of a tunnel beside the sea, where its single track passes a fishing harbour, a shrine gate in the water and two more tunnels on the way to a lighthouse. The Yukimi Line (雪見線) climbs from the lighthouse past rice terraces and over a gorge to a snowy hot spring town, then drops through a bamboo grove back to the city. The Tenku Line (天空線) runs on a viaduct ten metres above the streets, straight through the city centre and through the middle of an office tower.
 - **21 stations, 21 places 駅ごとの景色:** each station has its own district and a platform roof to match. Hoshimachi (星町) glows with neon, Kawabata (川端) has a canal under carp streamers, a full moon hangs over Tsukimidai (月見台), and you pull into Gingakoen (銀河公園) beside a turning Ferris wheel and a roller coaster. From the Tenku Line you look down on the crowds of a scramble crossing at Akariza (灯座), a castle and its moat at Shiromi (城見), pagodas at Teramachi (寺町) and a giant robot that waves at Karakuricho (からくり町).
 - **Busy platforms ホーム:** people queue on the floor marks, step back for those getting off, then board through doors that really slide. City stations have platform screen doors (ホームドア) that open with the train's, and there are kiosks, posters and vending machines. Country platforms are quieter, with lamps where the roof ends.
-- **Seven views 視点:** sit in the driver's seat or by a passenger window, follow behind, watch from the trackside, a platform or above, or move the camera freely.
+- **Nine views 視点:** sit in the driver's seat, stand behind the driver in the cockpit, ride among the passengers or look out of their window, follow behind, watch from the trackside, a platform or above, or move the camera freely.
 - **Hills 坂道:** the Yukimi Line rises and falls by about 85 metres. Hold the brake before you set off uphill or the train rolls back, and brake early on the way down. The display shows how steep the track is.
 - **Interchanges 乗換駅:** the lines meet at Mikazukibashi (三日月橋), Todaimae (灯台前) and Tsukimidai (月見台), where you can see the other line's trains beside yours. The Tenku Line crosses over the Hoshimi Line at Subarudai (昴台) and over the Shiokaze Line at Kazamizaka (風見坂).
 - **Change trains のりかえ:** carry on along another line in the same trip. Press T when you stop where two lines meet, or choose to carry on when your line ends at another one. Your score, the clock and the sky all carry over, so one trip can take in all four lines.
@@ -162,7 +166,7 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 | X | Emergency brake |
 | D | Doors |
 | C / Shift + C | Next or previous camera |
-| 1 to 7 | Driver's seat, passenger window, behind, trackside, platform, above, free camera |
+| 1 to 9 | Driver's seat, cockpit, passenger seat, passenger window, behind, trackside, platform, above, free camera |
 | Drag / Q, E | Look around |
 | Scroll | Zoom in or out |
 | R / double-click | Look straight ahead again |

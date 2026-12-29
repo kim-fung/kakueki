@@ -2,8 +2,10 @@ import type { CameraRig, View } from "./camera.ts";
 import type { Sim } from "./sim.ts";
 
 /** Views listed twice come up more often. */
-const MOVING: View[] = ["window", "window", "trackside", "trackside", "chase", "aerial", "cab", "orbit", "platform"];
-const STOPPED: View[] = ["chase", "aerial", "orbit", "platform"];
+const MOVING: View[] = ["window", "window", "seat", "seat", "trackside", "trackside", "chase", "aerial", "cab", "cockpit", "orbit", "platform"];
+const STOPPED: View[] = ["chase", "aerial", "orbit", "platform", "seat"];
+/** Views from inside the train, which work in tunnels too. */
+const INDOORS: View[] = ["cab", "cockpit", "seat"];
 
 /** Picks the camera angles while the train drives itself. */
 export class Director {
@@ -25,10 +27,10 @@ export class Director {
     this.left -= dt;
     if (this.view === "orbit") rig.turn(dt * 0.05, 0);
     const { route, position } = sim;
-    // Ride in the cab through tunnels, where there is nothing to see from outside
+    // Stay indoors through tunnels, where there is nothing to see from outside
     const tunnel = route.inTunnel(position + 25, 25);
     if (tunnel) {
-      if (this.view !== "cab") {
+      if (!INDOORS.includes(this.view)) {
         this.cut("cab");
         rig.recentre(true);
       }

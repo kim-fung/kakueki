@@ -20,7 +20,7 @@ import {
 import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, strongestBrake, tripTime, type SimEvent } from "./sim.ts";
 import { INK, stampPicture } from "./stamps.ts";
 import { ROUTES, type RouteId } from "./track.ts";
-import { Train } from "./train.ts";
+import { Train, showNextStop } from "./train.ts";
 import { setStopMarkers } from "./stations.ts";
 import { createWorld, setConditions, type World } from "./world.ts";
 
@@ -1133,17 +1133,27 @@ document.addEventListener("visibilitychange", () => document.hidden && pause());
 function updateCamera(dt: number) {
   const { route, position: front } = sim;
   const shown = mode === "menu" ? menuView : relaxing ? director.view : view;
-  const inside = shown === "cab";
+  const inside = shown === "cab" || shown === "cockpit";
   train.setLeadingCarVisible(!inside);
   cab.root.visible = inside;
   if (inside) {
+    cab.manned = shown === "cockpit";
     cab.update(sim, dt, atmosphere.conditions.night, selfDriving());
     const s = front - 1 - (sim.train.seat?.back ?? 0);
     const p = route.trackAt(s);
     cab.root.position.set(p.x, route.heightAt(s), p.z);
     cab.root.rotation.set(Math.atan(route.gradeAt(s)), -p.heading, 0, "YXZ");
   }
-  rig.update(shown, sim, reducedMotion.matches ? 0 : Math.min(sim.velocity / 14, 1) * 0.008, dt);
+  rig.update(shown, sim, reducedMotion.matches ? 0 : Math.min(sim.velocity / 14, 1) * 0.008, dt, train.ride);
+  if (inside) atmosphere.shelter(cab.root, 3.1);
+  else if (shown === "seat") {
+    atmosphere.shelter(train.ride.car, 20);
+    const { stations, id } = route.data;
+    const stop = sim.doorsOpen ? sim.current : sim.target ?? sim.current;
+    const { kanji, name } = stations[stop];
+    showNextStop({ when: sim.doorsOpen ? "here" : sim.distanceToStop < 350 ? "soon" : "next", kanji, name, last: stop === sim.stops[sim.stops.length - 1], color: LINE_COLORS[id] });
+  }
+  else atmosphere.shelter();
 }
 
 /** Watches frame times and lowers the graphics if the device can't keep up. */

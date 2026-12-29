@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { cabinGeometry, glassGeometry, leafGeometry, wallGeometry } from "./cabin.ts";
+import { cabinGeometry, glassGeometry, leafGeometry, riderIn, wallGeometry, type Pictures, type Rider } from "./cabin.ts";
 import { carSide, sideOpenings, type Livery } from "./carside.ts";
 import type { PaintId } from "./collection.ts";
 import { FLEET, type TrainId } from "./fleet.ts";
 import { getKit } from "./kit.ts";
 import { lampGeometry, noseGeometry, noseSkin, type Nose } from "./nose.ts";
-import { canvasTexture, carFront } from "./textures.ts";
+import { JP_FONT, canvasTexture, carFront } from "./textures.ts";
 import type { Route } from "./track.ts";
 import { block, cityMaterial, merge, paint, tube, weld } from "./models.ts";
 
@@ -399,7 +399,7 @@ function underframe(length: number, pantographs: number[], look: Look, [ahead, b
       ...[0.05, 0.13, 0.21].map((d) => block(1.24, 2.1, 0.05, 0, 2.12, Number(end) * ((end === 1 ? behind : ahead) + d), 0x24272b)),
       block(1.1, 1.98, 0.26, 0, 2.12, Number(end) * ((end === 1 ? behind : ahead) + 0.12), 0x141618), block(0.3, 0.26, 0.5, 0, 0.78, Number(end) * ((end === 1 ? behind : ahead) + 0.05), 0x2a2d31),
     ])),
-    block(2.7, 0.12, ahead + behind - 0.1, 0, 1, (behind - ahead) / 2, 0x4b5055),
+    block(2.7, 0.1, ahead + behind - 0.1, 0, 0.98, (behind - ahead) / 2, 0x4b5055),
     ...(vintage
       // Rows of round ventilators instead of air conditioning
       ? Array.from({ length: 6 }, (_, i) => [-0.45, 0.45].map((x) => tube(0.17, 0.22, x, 3.82, -length / 2 + 3 + i * 2.8, 0x6b7173, 10))).flat()
@@ -484,8 +484,61 @@ const createCommon = () => ({
   glass: cityMaterial({ color: 0x8fa3b0, roughness: 0.06, metalness: 0.9, transparent: true, opacity: 0.3, depthWrite: false }, 0.1, 0),
   headlamp: new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4.6, 3.8) }),
   tail: new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.2, 0.1) }),
-  coupler: couplerGeometry(), apron: apronGeometry(),
+  coupler: couplerGeometry(), apron: apronGeometry(), nextStop: createNextStop(),
 });
+
+/** What the screens inside show: the station, whether it is next, close or here, and the colour of the line. */
+export interface StopNotice {
+  when: "next" | "soon" | "here";
+  kanji: string;
+  name: string;
+  last: boolean;
+  color: string;
+}
+
+/** The picture on the screens over the doors, shared by all of them. */
+function createNextStop() {
+  const [width, height] = [640, 240];
+  let shown = "";
+  const canvas = document.createElement("canvas");
+  Object.assign(canvas, { width, height });
+  const ctx = canvas.getContext("2d")!;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return {
+    material: new THREE.MeshBasicMaterial({ map: texture, color: 0xd8d8d8 }),
+    show({ when, kanji, name, last, color }: StopNotice) {
+      const key = [when, kanji, last, color].join();
+      if (key === shown) return;
+      shown = key;
+      ctx.fillStyle = "#f7f8f8";
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = "#1a2230";
+      ctx.fillRect(0, 0, width, 66);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 66, width, 9);
+      const write = (words: string, x: number, y: number, size: number, ink: string, align: CanvasTextAlign) => {
+        ctx.font = `bold ${size}px ${JP_FONT}`;
+        ctx.fillStyle = ink;
+        ctx.textAlign = align;
+        ctx.fillText(words, x, y, width - 40);
+      };
+      const [japanese, english] = { next: ["次は", "Next"], soon: ["まもなく", "Arriving at"], here: ["ただいま", "Now at"] }[when];
+      write(japanese, 22, 48, 40, "#fff", "left");
+      write(last ? `${english} · 終点 Terminus` : english, width - 22, 46, 28, "#d5dbe2", "right");
+      write(kanji, width / 2, 168, 86, "#12161c", "center");
+      write(name, width / 2, 220, 38, "#3a424c", "center");
+      texture.needsUpdate = true;
+    },
+  };
+}
+
+/** Changes the screens over the doors. */
+export const showNextStop = (notice: StopNotice) => common?.nextStop.show(notice);
+
+/** Which car someone watching from a seat rides in. */
+const ridden = ({ cars }: Look) => Math.min(2, cars.length - 1);
 
 /** Every shape in one car, made once and used by each train that has such a car. */
 function createCar(look: Look, i: number) {
@@ -506,14 +559,18 @@ function createCar(look: Look, i: number) {
   }));
   const shape = sideOpenings(look.livery);
   const lounge = plan.side === "lounge";
+  const rows = shape.doors.length < 3 && look.livery.windows !== "wide";
+  const rider = i === ridden(look) ? riderIn(shape, span, rows) : undefined;
+  const pictures: Pictures = { posters: [], screens: [] };
   return {
-    half, ahead, behind, sides,
+    half, ahead, behind, sides, rider,
     roof: roofGeometry((ahead + behind) / 2, look.roof, look.shoulders).translate(0, 0, (behind - ahead) / 2),
     underframe: weld(underframe(plan.length, plan.pantographs ?? [], look, [ahead, behind], [first, last])),
     skirts: look.sleek ? skirtGeometry(-ahead, behind) : undefined,
     near: lounge ? undefined : {
       wall: wallGeometry(shape, span), glass: glassGeometry(shape, span),
-      cabin: weld(cabinGeometry(shape, span, { seats: look.seats, rows: shape.doors.length < 3 && look.livery.windows !== "wide", seed: i + 1, cab: first, vintage: look.livery.vintage === true })),
+      cabin: weld(cabinGeometry(shape, span, { seats: look.seats, rows, seed: i + 1, cab: first, vintage: look.livery.vintage === true, rider }, rider && pictures)),
+      posters: pictures.posters.length ? merge(pictures.posters) : undefined, screens: pictures.screens.length ? merge(pictures.screens) : undefined,
       leaves: [-1, 1].flatMap((way) => leafGeometry(shape, span, way) ?? []),
     },
   };
@@ -541,6 +598,8 @@ export class Train {
   private cars: { group: THREE.Group; length: number; offset: number }[] = [];
   /** Leaves of the doors and the glass in them, and how far each set slides. */
   private leaves: { mesh: THREE.Mesh; slide: number }[] = [];
+  /** The car with a free seat to watch from, and where that seat is in it. */
+  ride!: { car: THREE.Object3D; seat: Rider };
   /** How far open the doors are, from 0 to 1. */
   private ajar = 0;
 
@@ -548,7 +607,7 @@ export class Train {
     const { parts, materials, cars } = getParts(id, paint);
     const { look, nose } = parts;
     const { painting, roof, shell, front, back, skylight } = materials;
-    const { equipment, inside, glass, headlamp, tail, coupler, apron } = (common ??= createCommon());
+    const { equipment, inside, glass, headlamp, tail, coupler, apron, nextStop } = (common ??= createCommon());
 
     let offset = 0;
     look.cars.forEach((plan, i) => {
@@ -585,7 +644,8 @@ export class Train {
       }
       const [first, last] = [i === 0, i === look.cars.length - 1];
       if (!cars.has(i)) cars.set(i, createCar(look, i));
-      const { half, ahead, behind, sides, near: detail, underframe: below, roof: top, skirts } = cars.get(i)!;
+      const { half, ahead, behind, sides, near: detail, underframe: below, roof: top, skirts, rider } = cars.get(i)!;
+      if (rider) this.ride = { car: group, seat: rider };
       if (detail) {
         const near = new THREE.Group();
         const put = (geometry: THREE.BufferGeometry, material: THREE.Material, solid = true) => {
@@ -597,6 +657,8 @@ export class Train {
         put(detail.wall, painting);
         put(detail.cabin, inside, false);
         put(detail.glass, glass, false);
+        if (detail.posters) put(detail.posters, getKit().board, false);
+        if (detail.screens) put(detail.screens, nextStop.material, false);
         for (const { geometry, panes, slide } of detail.leaves) {
           this.leaves.push({ mesh: put(geometry, painting), slide }, { mesh: put(panes, glass, false), slide });
         }

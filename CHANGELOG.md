@@ -1,5 +1,15 @@
 # Changelog 更新履歴
 
+## 3.7.0
+
+- Two new camera views, for every train. Press C to step through them, or their number:
+  - Cockpit (2): the whole cab from behind the driver, who wears a uniform and moves the controls as you do.
+  - Passenger seat (3): sit inside the train among the other passengers. Drag to look around the carriage and watch the doors open at each stop. Screens over the doors on modern trains show the next station.
+- The carriage you ride in has advertisements, luggage racks, hand straps, folding tables, and passengers with faces.
+- Relax mode uses both views too.
+- The other views have moved along: passenger window is now 4, behind the train 5, trackside 6, platform 7, from above 8 and free camera 9.
+- Rain and snow no longer fall inside the train.
+
 ## 3.6.0
 
 - The heads of the Bullet and the Express are rebuilt to grow out of the train behind them. Stripes, roof and shine now run straight from the body into the nose, where they used to jump at the joint. Both have a proper windscreen with a wiper, and slanted lamps.

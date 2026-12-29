@@ -1,10 +1,11 @@
 import * as THREE from "three";
+import type { Rider } from "./cabin.ts";
 import type { Sim } from "./sim.ts";
 import type { Route, Span } from "./track.ts";
 
 /** Every view, in the order the camera button steps through them. */
 export const VIEW_NAMES = {
-  cab: "Driver's seat", window: "Passenger window", chase: "Behind the train", trackside: "Trackside",
+  cab: "Driver's seat", cockpit: "Cockpit", seat: "Passenger seat", window: "Passenger window", chase: "Behind the train", trackside: "Trackside",
   platform: "Platform", aerial: "From above", orbit: "Free camera",
 };
 export type View = keyof typeof VIEW_NAMES;
@@ -119,7 +120,8 @@ export class CameraRig {
     camera.rotateX(look.pitch);
   }
 
-  update(view: Shot, sim: Sim, sway: number, dt: number) {
+  /** `ride` is the car and place in it that a passenger watches from. */
+  update(view: Shot, sim: Sim, sway: number, dt: number, ride: { car: THREE.Object3D; seat: Rider }) {
     const { route, position: front } = sim;
     const { length } = sim.train;
     const { camera, frame } = this;
@@ -139,6 +141,16 @@ export class CameraRig {
       const { back, lateral, height } = sim.train.seat ?? { back: 0, lateral: 0, height: 0 };
       set(eye, front - 1 - back, -0.35 + lateral + Math.sin(front * 0.21) * sway, 2.6 + height + Math.sin(front * 0.5) * sway);
       set(target, front + 29 - back, -0.35 + lateral, 0.75 + height);
+    } else if (view === "cockpit") {
+      const { back } = sim.train.seat ?? { back: 0 };
+      set(eye, front - 1.82 - back, 0.5 + Math.sin(front * 0.21) * sway, 2.95 + Math.sin(front * 0.5) * sway);
+      set(target, front + 4 - back, -0.55, 1.75);
+    } else if (view === "seat") {
+      const { car, seat } = ride;
+      car.updateWorldMatrix(true, false);
+      car.localToWorld(eye.copy(seat.eye));
+      car.localToWorld(target.copy(seat.target));
+      eye.y += Math.sin(front * 0.5) * sway * 0.7;
     } else if (view === "chase") {
       const back = front - length - 22;
       const low = near(back);

@@ -12,7 +12,7 @@ export type Role = "passenger" | "uniform" | "robe";
 export const ROLES: Record<Role, number> = { passenger: 0, uniform: 1, robe: 2 };
 
 /** A tapering tube between two points. */
-function limb(from: [number, number, number], to: [number, number, number], r0: number, r1: number, sides: number) {
+export function limb(from: [number, number, number], to: [number, number, number], r0: number, r1: number, sides: number) {
   const [a, b] = [new THREE.Vector3(...from), new THREE.Vector3(...to)];
   const way = b.clone().sub(a);
   return new THREE.CylinderGeometry(r1, r0, way.length(), sides, 1, true).translate(0, way.length() / 2, 0)
@@ -139,23 +139,31 @@ const CLOTHES = [0x2e3a52, 0x7d3636, 0x4f6b5c, 0xcdbfa8, 0x34363c, 0xb07a45, 0x8
 const TROUSER_COLORS = [0x23283a, 0x2f3134, 0x8a7a62, 0x3a4c66];
 const HAIR_COLORS = [0x1b1716, 0x1b1716, 0x3b2519, 0x8d8a86];
 
-/** One simple passenger in plain colours, for the seats of trains and platforms. Sitting ones have their back at z = 0.1. */
-export function figureGeometry(random: () => number, sitting: boolean) {
+/** One simple passenger in plain colours, for the seats of trains and platforms. Sitting ones have their back at z = 0.1. `close` ones are rounder and have a face. */
+export function figureGeometry(random: () => number, sitting: boolean, close = false) {
   const pick = (list: number[]) => list[Math.floor(random() * list.length)];
   const [coat, legs, top, skin] = [pick(CLOTHES), pick(TROUSER_COLORS), pick(HAIR_COLORS), pick([0xdcae8c, 0xe6bd9c, 0xcf9f7c])];
   const long = random() < 0.4;
   const reading = random() < 0.5;
   // Everything above the hips is the same whether sitting or standing
   const drop = sitting ? 0.4 : 0;
+  const [round, arm] = close ? [14, 9] : [7, 5];
   const upper = [
-    paint(turned([[0, 0.8], [0.155, 0.82], [0.145, 1.05], [0.17, 1.3], [0.12, 1.41], [0, 1.45]], 7), coat),
-    paint(limb([0, 1.4, 0], [0, 1.53, 0], 0.05, 0.046, 5), skin),
-    paint(ball(0.1, 0, 1.6, -0.008, 7, 5, 0.88, 1.17, 0.98), skin),
-    paint(hair(7, 4, 1.8, 0.121), top),
+    paint(turned([[0, 0.8], [0.155, 0.82], [0.145, 1.05], [0.17, 1.3], [0.12, 1.41], [0, 1.45]], round), coat),
+    paint(limb([0, 1.4, 0], [0, 1.53, 0], 0.05, 0.046, arm), skin),
+    paint(ball(0.1, 0, 1.6, -0.008, round, close ? 10 : 5, 0.88, 1.17, 0.98), skin),
+    paint(close ? hair(round, 8, 1.86, 0.114) : hair(7, 4, 1.8, 0.121), top),
+    ...(close ? [
+      // Hair down to the ears and the nape of the neck
+      paint(new THREE.SphereGeometry(0.111, 12, 8, -0.2, Math.PI + 0.4, 0, 1.95).scale(0.93, 1.13, 1.06).translate(0, 1.606, 0.006), top),
+      paint(ball(0.016, 0, 1.585, -0.108, 6, 4, 0.8, 1.1, 1), skin), block(0.03, 0.004, 0.004, 0, 1.548, -0.1, 0x9a5b4c),
+      ...[-1, 1].flatMap((x) => [paint(ball(0.022, x * 0.09, 1.595, 0.004, 6, 4, 0.5, 1.2, 0.9), skin), paint(ball(0.009, x * 0.034, 1.612, -0.099, 6, 4, 1, 1.15, 0.6), 0x1a1614), block(0.026, 0.004, 0.006, x * 0.034, 1.635, -0.1, top)]),
+    ] : []),
     ...(long ? [paint(new THREE.CylinderGeometry(0.1, 0.125, 0.28, 6, 1, true, -1.75, 3.5).scale(1, 1, 0.8).translate(0, 1.48, 0.026), top)] : []),
     ...[-1, 1].flatMap((x) => [
-      paint(ball(0.06, x * 0.19, 1.355, 0, 5, 3), coat), paint(limb([x * 0.195, 1.37, 0], [x * 0.235, 1.1, 0], 0.056, 0.047, 5), coat),
-      paint(sitting || (reading && x > 0) ? limb([x * 0.235, 1.12, 0], [x * 0.08, reading ? 1.16 : 0.98, -0.25], 0.047, 0.04, 5) : limb([x * 0.235, 1.12, 0], [x * 0.228, 0.82, -0.03], 0.047, 0.037, 5), coat),
+      paint(ball(0.06, x * 0.19, 1.355, 0, arm, close ? 6 : 3), coat), paint(limb([x * 0.195, 1.37, 0], [x * 0.235, 1.1, 0], 0.056, 0.047, arm), coat),
+      paint(sitting || (reading && x > 0) ? limb([x * 0.235, 1.12, 0], [x * 0.08, reading ? 1.16 : 0.98, -0.25], 0.047, 0.04, arm) : limb([x * 0.235, 1.12, 0], [x * 0.228, 0.82, -0.03], 0.047, 0.037, arm), coat),
+      ...(close ? [paint(sitting || (reading && x > 0) ? ball(0.04, x * 0.07, reading ? 1.17 : 0.98, -0.27, 8, 6) : ball(0.04, x * 0.228, 0.79, -0.035, 8, 6, 0.75, 1.2, 1), skin)] : []),
     ]),
     ...(reading ? [block(0.08, 0.14, 0.012, 0.03, 1.2, -0.29, 0x9fb7cc)] : []),
   ].map((g) => g.translate(0, -drop, 0));
@@ -163,4 +171,23 @@ export function figureGeometry(random: () => number, sitting: boolean) {
     ? [paint(limb([x * 0.09, 0.47, 0], [x * 0.1, 0.48, -0.42], 0.085, 0.07, 6), legs), paint(limb([x * 0.1, 0.48, -0.42], [x * 0.1, 0.06, -0.4], 0.065, 0.05, 6), legs), block(0.09, 0.08, 0.24, x * 0.1, 0.04, -0.46, 0x17181a)]
     : [paint(limb([x * 0.088, 0.88, 0], [x * 0.088, 0.06, 0], 0.085, 0.055, 6), legs), block(0.09, 0.08, 0.24, x * 0.088, 0.04, -0.05, 0x17181a)]));
   return merge([...upper, ...lower]);
+}
+
+/** The driver, sitting with their back at z = 0.1, on a tall chair. Their arms move, so they are added separately. */
+export function driverGeometry() {
+  const [navy, gold, skin, hairs] = [0x1d2947, 0xd8b04a, 0xdcae8c, 0x1b1716];
+  const body = [
+    paint(turned([[0, 0.8], [0.16, 0.82], [0.15, 1.05], [0.175, 1.3], [0.125, 1.41], [0.06, 1.445], [0, 1.45]], 18), navy),
+    ...[-1, 1].flatMap((x) => [paint(ball(0.063, x * 0.19, 1.355, 0, 12, 8), navy), block(0.09, 0.012, 0.055, x * 0.165, 1.413, 0, gold), paint(ball(0.022, x * 0.09, 1.595, 0.004, 8, 6, 0.5, 1.2, 0.9), skin)]),
+    paint(new THREE.CylinderGeometry(0.056, 0.064, 0.05, 16).translate(0, 1.45, 0), 0xf1f2f2), paint(limb([0, 1.4, 0], [0, 1.53, 0], 0.05, 0.046, 12), skin),
+    paint(ball(0.1, 0, 1.6, -0.008, 18, 12, 0.88, 1.17, 0.98), skin), paint(hair(18, 10, 1.86, 0.112), hairs),
+    // Peaked cap with a gold band
+    paint(new THREE.CylinderGeometry(0.112, 0.106, 0.05, 24).translate(0, 1.675, 0), 0x131a30), paint(new THREE.CylinderGeometry(0.1135, 0.1125, 0.014, 24).translate(0, 1.668, 0), gold),
+    paint(new THREE.CylinderGeometry(0.128, 0.112, 0.045, 24).translate(0, 1.72, 0), navy), paint(new THREE.CylinderGeometry(0.1, 0.1, 0.01, 18, 1, false, Math.PI / 2, Math.PI).scale(0.95, 1, 1.5).translate(0, 1.655, -0.045), 0x101114),
+  ].map((g) => g.translate(0, -0.4, 0));
+  return merge([
+    ...body,
+    ...[-1, 1].flatMap((x) => [paint(limb([x * 0.09, 0.47, 0], [x * 0.1, 0.48, -0.36], 0.088, 0.072, 10), 0x1a2136), paint(limb([x * 0.1, 0.48, -0.36], [x * 0.1, 0.06, -0.33], 0.066, 0.05, 10), 0x1a2136)]),
+    block(0.5, 0.1, 0.46, 0, 0.35, -0.04, 0x2a2f35), block(0.46, 0.62, 0.09, 0, 0.7, 0.2, 0x2a2f35), block(0.4, 0.5, 0.012, 0, 0.7, 0.25, 0x3c434a), paint(new THREE.CylinderGeometry(0.05, 0.07, 0.6, 12).translate(0, 0, 0), 0x555b61),
+  ]);
 }

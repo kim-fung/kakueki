@@ -354,8 +354,8 @@ test("doors slide into the wall without crossing a window or each other", () => 
   }
 });
 
-test("there are seven camera views, each on its own number key", () => {
-  assert.deepEqual(VIEWS, ["cab", "window", "chase", "trackside", "platform", "aerial", "orbit"]);
+test("there are nine camera views, each on its own number key", () => {
+  assert.deepEqual(VIEWS, ["cab", "cockpit", "seat", "window", "chase", "trackside", "platform", "aerial", "orbit"]);
 });
 
 test("every station has scenery of its own, shared only where lines meet", () => {
