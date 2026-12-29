@@ -1,5 +1,9 @@
 # Changelog 更新履歴
 
+## 3.9.3
+
+- A new picture for Relax on the start screen: the view from a window seat beside the sea.
+
 ## 3.9.2
 
 - **A loading screen 読み込み画面:** a station sign with a passing train now covers the wait while the game opens and while a journey is made ready. Before a journey it shows the station you start from, the next stop and the colour of the line.
