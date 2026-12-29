@@ -406,20 +406,24 @@ test("routes are laid out sensibly", () => {
   }
 });
 
-test("the map marker moves steadily from one end of each line to the other", () => {
+test("stations are spaced evenly on the map, and the marker moves steadily between them", () => {
+  const legs: number[] = [];
   for (const id of routes) {
     const { stations } = ROUTES[id].data;
-    const [first, last] = [stations[0].stop, stations[stations.length - 1].stop];
-    const direction = Math.sign(mapPoint(id, last)[0] - mapPoint(id, first)[0]);
-    assert.ok(direction);
-    let [x, y] = mapPoint(id, 0);
-    for (let s = 0; s <= ROUTES[id].data.length; s += 10) {
-      const [nx, ny] = mapPoint(id, s);
-      assert.ok((nx - x) * direction >= 0, `${id} goes backwards at ${s}`);
-      assert.ok(Math.hypot(nx - x, ny - y) < 4, `${id} jumps at ${s}`);
-      [x, y] = [nx, ny];
+    for (const [i, { stop, name }] of stations.slice(1).entries()) {
+      let length = 0;
+      let [x, y] = mapPoint(id, stations[i].stop);
+      for (let s = stations[i].stop + 10; s <= stop; s += 10) {
+        const [nx, ny] = mapPoint(id, s);
+        const step = Math.hypot(nx - x, ny - y);
+        assert.ok(step > 0 && step < 2, `${id} jumps or stalls before ${name}`);
+        length += step;
+        [x, y] = [nx, ny];
+      }
+      legs.push(length);
     }
   }
+  assert.ok(Math.max(...legs) < Math.min(...legs) * 1.5, `from ${Math.min(...legs)} to ${Math.max(...legs)}`);
 });
 
 test("lines that meet agree on where, in the world and on the map", () => {
@@ -439,7 +443,7 @@ test("lines that meet agree on where, in the world and on the map", () => {
         assert.ok(transfer.at! > 30 || transfer.at! < -90);
         for (const c of ROUTES[id].data.curves) assert.ok(at < c.from || at > c.to, `${id} bends at ${at}`);
       }
-      assert.deepEqual(mapPoint(id, here.stop), mapPoint(line, there.stop));
+      assert.deepEqual(mapPoint(id, here.stop).map(Math.round), mapPoint(line, there.stop).map(Math.round));
     }
   }
 });

@@ -1,86 +1,87 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -76 900 516" role="img" aria-label="Map of the Hoshimi, Shiokaze, Yukimi and Tenku lines, which meet at Tsukimidai, Subarudai, Mikazukibashi, Kazamizaka and Todaimae" font-family="system-ui, 'Yu Gothic UI', 'Hiragino Sans', sans-serif">
-    <rect y="-76" width="900" height="516" rx="12" fill="#141a27"/>
-    <path d="M0 402 Q60 388 130 398 T300 396 T480 398 T660 396 T800 380 T900 350 V428 Q900 440 888 440 H12 Q0 440 0 428Z" fill="#1d4a66"/>
-    <path d="M320 -40 H880 M320 30 H880 M320 120 H880 M320 210 H880 M320 270 H880 M340 -60 V326 M430 -60 V326 M520 -60 V326 M600 -60 V326 M680 -60 V290 M770 -60 V290 M860 -60 V290 M10 40 H215 M10 140 H215 M40 10 V170 M120 10 V170 M190 10 V170" fill="none" stroke="#1d2536" stroke-width="3"/>
-    <path d="M238 -76 Q226 -10 236 60 T232 210 T226 425" fill="none" stroke="#1d4a66" stroke-width="13"/>
-    <path d="M556 -76 Q548 -20 558 50 T550 190 T558 300 T554 425" fill="none" stroke="#1d4a66" stroke-width="20"/>
-    <path d="M0 330 L34 262 L58 296 L96 196 L128 250 L150 214 L186 282 L206 256 L232 330Z" fill="#222c46"/>
-    <path d="M96 196 L82 233 L92 228 L99 238 L108 217Z M34 262 L24 282 L33 279 L42 273Z" fill="#46527a"/>
-    <text x="450" y="424" text-anchor="middle" font-size="13" fill="#9cc6da" letter-spacing="3">Shiokaze Bay 潮風湾</text>
-    <path d="M94 392 l4 -26 h8 l4 26z M96 364 h12 v-7 h-12z" fill="#f8f4ec"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -96 1070 616" role="img" aria-label="Map of the Hoshimi, Shiokaze, Yukimi and Tenku lines, which meet at Tsukimidai, Subarudai, Mikazukibashi, Kazamizaka and Todaimae" font-family="system-ui, 'Yu Gothic UI', 'Hiragino Sans', sans-serif">
+    <rect y="-96" width="1070" height="616" rx="12" fill="#141a27"/>
+    <path d="M0 486 Q70 472 150 480 T330 478 T500 474 C620 474 660 456 710 410 S800 336 890 316 S1000 294 1070 292 V508 Q1070 520 1058 520 H12 Q0 520 0 508Z" fill="#1d4a66"/>
+    <path d="M430 -40 H1060 M430 40 H1060 M430 130 H1060 M430 230 H1060 M430 300 H790 M430 370 H700 M450 -84 V410 M560 -84 V410 M690 -84 V370 M790 -84 V290 M890 -84 V277.5 M990 -84 V265 M100 60 H330 M100 140 H330 M150 40 V160 M236 40 V160" fill="none" stroke="#1d2536" stroke-width="3"/>
+    <path d="M22 408 L52 356 L78 392 L118 262 L146 318 L186 190 L222 262 L246 226 L290 330 L312 306 L352 408Z" fill="#222c46"/>
+    <path d="M186 190 L171 238 L182 231 L190 243 L206 230Z M118 262 L106 301 L116 294 L128 282Z M52 356 L40 382 L50 378 L62 370Z" fill="#46527a"/>
+    <path d="M212 196 Q262 150 318 152 T372 60 T384 -96" fill="none" stroke="#1d4a66" stroke-width="11" stroke-linecap="round"/>
+    <path d="M60 330 Q100 306 146 318 T260 338 T436 376" fill="none" stroke="#1d4a66" stroke-width="11" stroke-linecap="round"/>
+    <path d="M664 -96 Q640 -40 668 10 T692 180 Q690 300 560 336 T408 430 V480" fill="none" stroke="#1d4a66" stroke-width="20"/>
+    <text x="800" y="452" text-anchor="middle" font-size="14" fill="#9cc6da" letter-spacing="3">Shiokaze Bay 潮風湾</text>
+    <path d="M290 480 l4 -26 h8 l4 26z M292 452 h12 v-7 h-12z" fill="#f8f4ec"/>
     <g>
-      <path d="M70 100 L149 100 Q165 100 181 100 L189 100 Q205 100 216.3 111.3 L273.7 168.7 Q285 180 301 180 L369 180 Q385 180 401 180 L464 180 Q480 180 496 180 L609 180 Q625 180 640 180 L640 180 Q655 180 666.3 191.3 L693.7 218.7 Q705 230 721 230 L724 230 Q740 230 756 230 L835 230" fill="none" stroke="#141a27" stroke-width="15" stroke-linecap="round"/>
-      <path d="M70 100 L149 100 Q165 100 181 100 L189 100 Q205 100 216.3 111.3 L273.7 168.7 Q285 180 301 180 L369 180 Q385 180 401 180 L464 180 Q480 180 496 180 L609 180 Q625 180 640 180 L640 180 Q655 180 666.3 191.3 L693.7 218.7 Q705 230 721 230 L724 230 Q740 230 756 230 L835 230" fill="none" stroke="#ff7a5c" stroke-width="9" stroke-linecap="round"/>
-      <circle cx="70" cy="100" r="9" fill="#fff" stroke="#ff7a5c" stroke-width="5"/>
-        <text x="70" y="64" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Hoshimachi</text>
-        <text x="70" y="80" text-anchor="middle" font-size="13" fill="#c3c8d2">星町 H01</text><circle cx="165" cy="100" r="9" fill="#fff" stroke="#ff7a5c" stroke-width="5"/>
-        <text x="165" y="64" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Kawabata</text>
-        <text x="165" y="80" text-anchor="middle" font-size="13" fill="#c3c8d2">川端 H02</text><circle cx="385" cy="180" r="9" fill="#fff" stroke="#ff7a5c" stroke-width="5"/>
-        <text x="385" y="144" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Hotarugaoka</text>
-        <text x="385" y="160" text-anchor="middle" font-size="13" fill="#c3c8d2">蛍ヶ丘 H04</text><circle cx="740" cy="230" r="9" fill="#fff" stroke="#ff7a5c" stroke-width="5"/>
-        <text x="740" y="194" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Gingakoen</text>
-        <text x="740" y="210" text-anchor="middle" font-size="13" fill="#c3c8d2">銀河公園 H07</text><circle cx="835" cy="230" r="9" fill="#fff" stroke="#ff7a5c" stroke-width="5"/>
-        <text x="835" y="194" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Shin-Hoshimi</text>
-        <text x="835" y="210" text-anchor="middle" font-size="13" fill="#c3c8d2">新星見 H08</text>
-      <rect x="660" y="310" width="26" height="26" rx="6" fill="#ff7a5c"/>
-      <text x="673" y="329" text-anchor="middle" font-size="16" font-weight="800" fill="#141a27">H</text>
-      <text x="694" y="329" font-size="15" font-weight="700" fill="#ff7a5c">Hoshimi Line</text>
-      <text x="804" y="329" font-size="13" fill="#c3c8d2">星見線</text></g><g>
-      <path d="M715 50 L636.3 128.7 Q625 140 625 156 L625 164 Q625 180 625 196 L625 300 Q625 316 613.7 327.3 L596.3 344.7 Q585 356 569 356 L541 356 Q525 356 509 356 L431 356 Q415 356 399 356 L316 356 Q300 356 284 356 L140 356" fill="none" stroke="#141a27" stroke-width="15" stroke-linecap="round"/>
-      <path d="M715 50 L636.3 128.7 Q625 140 625 156 L625 164 Q625 180 625 196 L625 300 Q625 316 613.7 327.3 L596.3 344.7 Q585 356 569 356 L541 356 Q525 356 509 356 L431 356 Q415 356 399 356 L316 356 Q300 356 284 356 L140 356" fill="none" stroke="#3fc1d1" stroke-width="9" stroke-linecap="round"/>
-      <circle cx="525" cy="356" r="9" fill="#fff" stroke="#3fc1d1" stroke-width="5"/>
-        <text x="525" y="320" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Shiomi</text>
-        <text x="525" y="336" text-anchor="middle" font-size="13" fill="#c3c8d2">汐見 S03</text><circle cx="415" cy="356" r="9" fill="#fff" stroke="#3fc1d1" stroke-width="5"/>
-        <text x="415" y="320" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Kamomegaura</text>
-        <text x="415" y="336" text-anchor="middle" font-size="13" fill="#c3c8d2">鴎ヶ浦 S04</text><circle cx="300" cy="356" r="9" fill="#fff" stroke="#3fc1d1" stroke-width="5"/>
-        <text x="300" y="320" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Isonoki</text>
-        <text x="300" y="336" text-anchor="middle" font-size="13" fill="#c3c8d2">磯ノ木 S05</text>
-      <rect x="660" y="340" width="26" height="26" rx="6" fill="#3fc1d1"/>
-      <text x="673" y="359" text-anchor="middle" font-size="16" font-weight="800" fill="#141a27">S</text>
-      <text x="694" y="359" font-size="15" font-weight="700" fill="#3fc1d1">Shiokaze Line</text>
-      <text x="804" y="359" font-size="13" fill="#c3c8d2">潮風線</text></g><g>
-      <path d="M140 356 L140 336 Q140 320 140 304 L140 300 Q140 284 140 268 L140 264 Q140 248 151.3 236.7 L156.7 231.3 Q168 220 184 220 L189 220 Q205 220 221 220 L229 220 Q245 220 256.3 208.7 L285 180" fill="none" stroke="#141a27" stroke-width="15" stroke-linecap="round"/>
-      <path d="M140 356 L140 336 Q140 320 140 304 L140 300 Q140 284 140 268 L140 264 Q140 248 151.3 236.7 L156.7 231.3 Q168 220 184 220 L189 220 Q205 220 221 220 L229 220 Q245 220 256.3 208.7 L285 180" fill="none" stroke="#b9a5ff" stroke-width="9" stroke-linecap="round"/>
-      <circle cx="140" cy="320" r="9" fill="#fff" stroke="#b9a5ff" stroke-width="5"/>
-        <text x="120" y="318" text-anchor="end" font-size="14" font-weight="700" fill="#f8f4ec">Kasumidani</text>
-        <text x="120" y="334" text-anchor="end" font-size="13" fill="#c3c8d2">霞谷 Y02</text><circle cx="140" cy="284" r="9" fill="#fff" stroke="#b9a5ff" stroke-width="5"/>
-        <text x="120" y="282" text-anchor="end" font-size="14" font-weight="700" fill="#f8f4ec">Takinoue</text>
-        <text x="120" y="298" text-anchor="end" font-size="13" fill="#c3c8d2">滝ノ上 Y03</text><circle cx="140" cy="248" r="9" fill="#fff" stroke="#b9a5ff" stroke-width="5"/>
-        <text x="120" y="246" text-anchor="end" font-size="14" font-weight="700" fill="#f8f4ec">Yukimi-Onsen</text>
-        <text x="120" y="262" text-anchor="end" font-size="13" fill="#c3c8d2">雪見温泉 Y04</text><circle cx="205" cy="220" r="9" fill="#fff" stroke="#b9a5ff" stroke-width="5"/>
-        <text x="205" y="248" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Sasamori</text>
-        <text x="205" y="264" text-anchor="middle" font-size="13" fill="#c3c8d2">笹森 Y05</text>
-      <rect x="660" y="370" width="26" height="26" rx="6" fill="#b9a5ff"/>
-      <text x="673" y="389" text-anchor="middle" font-size="16" font-weight="800" fill="#141a27">Y</text>
-      <text x="694" y="389" font-size="15" font-weight="700" fill="#b9a5ff">Yukimi Line</text>
-      <text x="804" y="389" font-size="13" fill="#c3c8d2">雪見線</text></g><g>
-      <path d="M352 300 L414 300 Q430 300 441.3 288.7 L468.7 261.3 Q480 250 480 234 L480 196 Q480 180 480 164 L480 106 Q480 90 480 74 L480 66 Q480 50 491.3 38.7 L528.7 1.3 Q540 -10 556 -10 L574 -10 Q590 -10 606 -10 L639 -10 Q655 -10 666.3 1.3 L703.7 38.7 Q715 50 726.3 61.3 L733.7 68.7 Q745 80 761 80 L815 80" fill="none" stroke="#141a27" stroke-width="15" stroke-linecap="round"/>
-      <path d="M352 300 L414 300 Q430 300 441.3 288.7 L468.7 261.3 Q480 250 480 234 L480 196 Q480 180 480 164 L480 106 Q480 90 480 74 L480 66 Q480 50 491.3 38.7 L528.7 1.3 Q540 -10 556 -10 L574 -10 Q590 -10 606 -10 L639 -10 Q655 -10 666.3 1.3 L703.7 38.7 Q715 50 726.3 61.3 L733.7 68.7 Q745 80 761 80 L815 80" fill="none" stroke="#7fd68a" stroke-width="9" stroke-linecap="round"/>
-      <circle cx="352" cy="300" r="9" fill="#fff" stroke="#7fd68a" stroke-width="5"/>
-        <text x="352" y="264" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Akariza</text>
-        <text x="352" y="280" text-anchor="middle" font-size="13" fill="#c3c8d2">灯座 T01</text><circle cx="480" cy="90" r="9" fill="#fff" stroke="#7fd68a" stroke-width="5"/>
-        <text x="460" y="88" text-anchor="end" font-size="14" font-weight="700" fill="#f8f4ec">Shiromi</text>
-        <text x="460" y="104" text-anchor="end" font-size="13" fill="#c3c8d2">城見 T03</text><circle cx="590" cy="-10" r="9" fill="#fff" stroke="#7fd68a" stroke-width="5"/>
-        <text x="590" y="-46" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Teramachi</text>
-        <text x="590" y="-30" text-anchor="middle" font-size="13" fill="#c3c8d2">寺町 T04</text><circle cx="815" cy="80" r="9" fill="#fff" stroke="#7fd68a" stroke-width="5"/>
-        <text x="815" y="108" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Karakuricho</text>
-        <text x="815" y="124" text-anchor="middle" font-size="13" fill="#c3c8d2">からくり町 T06</text>
-      <rect x="660" y="400" width="26" height="26" rx="6" fill="#7fd68a"/>
-      <text x="673" y="419" text-anchor="middle" font-size="16" font-weight="800" fill="#141a27">T</text>
-      <text x="694" y="419" font-size="15" font-weight="700" fill="#7fd68a">Tenku Line</text>
-      <text x="804" y="419" font-size="13" fill="#c3c8d2">天空線</text></g><circle cx="285" cy="180" r="15" fill="#141a27"/><circle cx="285" cy="180" r="11" fill="#fff" stroke="#f8f4ec" stroke-width="5"/><circle cx="285" cy="180" r="6" fill="#141a27"/>
-      <text x="305" y="207" text-anchor="start" font-size="14" font-weight="700" fill="#f8f4ec">Tsukimidai</text>
-      <text x="305" y="223" text-anchor="start" font-size="13" fill="#c3c8d2">月見台 H03 Y06</text>
-      <text x="305" y="239" text-anchor="start" font-size="12" fill="#c3c8d2">Change here のりかえ</text><circle cx="480" cy="180" r="15" fill="#141a27"/><circle cx="480" cy="180" r="11" fill="#fff" stroke="#f8f4ec" stroke-width="5"/><circle cx="480" cy="180" r="6" fill="#141a27"/>
-      <text x="500" y="207" text-anchor="start" font-size="14" font-weight="700" fill="#f8f4ec">Subarudai</text>
-      <text x="500" y="223" text-anchor="start" font-size="13" fill="#c3c8d2">昴台 H05 T02</text>
-      <text x="500" y="239" text-anchor="start" font-size="12" fill="#c3c8d2">Change here のりかえ</text><circle cx="625" cy="180" r="15" fill="#141a27"/><circle cx="625" cy="180" r="11" fill="#fff" stroke="#f8f4ec" stroke-width="5"/><circle cx="625" cy="180" r="6" fill="#141a27"/>
-      <text x="651" y="130" text-anchor="start" font-size="14" font-weight="700" fill="#f8f4ec">Mikazukibashi</text>
-      <text x="651" y="146" text-anchor="start" font-size="13" fill="#c3c8d2">三日月橋 H06 S02</text>
-      <text x="651" y="162" text-anchor="start" font-size="12" fill="#c3c8d2">Change here のりかえ</text><circle cx="715" cy="50" r="15" fill="#141a27"/><circle cx="715" cy="50" r="11" fill="#fff" stroke="#f8f4ec" stroke-width="5"/><circle cx="715" cy="50" r="6" fill="#141a27"/>
-      <text x="741" y="0" text-anchor="start" font-size="14" font-weight="700" fill="#f8f4ec">Kazamizaka</text>
-      <text x="741" y="16" text-anchor="start" font-size="13" fill="#c3c8d2">風見坂 S01 T05</text>
-      <text x="741" y="32" text-anchor="start" font-size="12" fill="#c3c8d2">Change here のりかえ</text><circle cx="140" cy="356" r="15" fill="#141a27"/><circle cx="140" cy="356" r="11" fill="#fff" stroke="#f8f4ec" stroke-width="5"/><circle cx="140" cy="356" r="6" fill="#141a27"/>
-      <text x="160" y="383" text-anchor="start" font-size="14" font-weight="700" fill="#f8f4ec">Todaimae</text>
-      <text x="160" y="399" text-anchor="start" font-size="13" fill="#c3c8d2">灯台前 S06 Y01</text>
-      <text x="160" y="415" text-anchor="start" font-size="12" fill="#c3c8d2">Change here のりかえ</text></svg>
+      <path d="M176 100 L280 100 Q296 100 305.5 100 L305.5 100 Q315 100 326.3 111.3 L383.7 168.7 Q395 180 411 180 L494 180 Q510 180 526 180 L609 180 Q625 180 641 180 L747 180 Q763 180 778 180 L778 180 Q793 180 804.3 191.3 L831.7 218.7 Q843 230 858.5 230 L858.5 230 Q874 230 890 230 L992 230" fill="none" stroke="#141a27" stroke-width="15" stroke-linecap="round"/>
+      <path d="M176 100 L280 100 Q296 100 305.5 100 L305.5 100 Q315 100 326.3 111.3 L383.7 168.7 Q395 180 411 180 L494 180 Q510 180 526 180 L609 180 Q625 180 641 180 L747 180 Q763 180 778 180 L778 180 Q793 180 804.3 191.3 L831.7 218.7 Q843 230 858.5 230 L858.5 230 Q874 230 890 230 L992 230" fill="none" stroke="#ff7a5c" stroke-width="9" stroke-linecap="round"/>
+      <circle cx="176" cy="100" r="9" fill="#fff" stroke="#ff7a5c" stroke-width="5"/>
+        <text x="176" y="64" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Hoshimachi</text>
+        <text x="176" y="80" text-anchor="middle" font-size="13" fill="#c3c8d2">星町 H01</text><circle cx="296" cy="100" r="9" fill="#fff" stroke="#ff7a5c" stroke-width="5"/>
+        <text x="296" y="64" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Kawabata</text>
+        <text x="296" y="80" text-anchor="middle" font-size="13" fill="#c3c8d2">川端 H02</text><circle cx="510" cy="180" r="9" fill="#fff" stroke="#ff7a5c" stroke-width="5"/>
+        <text x="510" y="144" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Hotarugaoka</text>
+        <text x="510" y="160" text-anchor="middle" font-size="13" fill="#c3c8d2">蛍ヶ丘 H04</text><circle cx="874" cy="230" r="9" fill="#fff" stroke="#ff7a5c" stroke-width="5"/>
+        <text x="874" y="194" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Gingakoen</text>
+        <text x="874" y="210" text-anchor="middle" font-size="13" fill="#c3c8d2">銀河公園 H07</text><circle cx="992" cy="230" r="9" fill="#fff" stroke="#ff7a5c" stroke-width="5"/>
+        <text x="992" y="194" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Shin-Hoshimi</text>
+        <text x="992" y="210" text-anchor="middle" font-size="13" fill="#c3c8d2">新星見 H08</text>
+      <rect x="22" y="-80" width="26" height="26" rx="6" fill="#ff7a5c"/>
+      <text x="35" y="-61" text-anchor="middle" font-size="16" font-weight="800" fill="#141a27">H</text>
+      <text x="56" y="-61" font-size="15" font-weight="700" fill="#ff7a5c">Hoshimi Line</text>
+      <text x="166" y="-61" font-size="13" fill="#c3c8d2">星見線</text></g><g>
+      <path d="M829 64 L774.3 118.7 Q763 130 763 146 L763 164 Q763 180 763 196 L763 290 Q763 306 751.7 317.3 L751.3 317.7 Q740 329 728.7 340.3 L650.3 418.7 Q639 430 630 430 L630 430 Q621 430 605 430 L497 430 Q481 430 465 430 L340 430" fill="none" stroke="#141a27" stroke-width="15" stroke-linecap="round"/>
+      <path d="M829 64 L774.3 118.7 Q763 130 763 146 L763 164 Q763 180 763 196 L763 290 Q763 306 751.7 317.3 L751.3 317.7 Q740 329 728.7 340.3 L650.3 418.7 Q639 430 630 430 L630 430 Q621 430 605 430 L497 430 Q481 430 465 430 L340 430" fill="none" stroke="#3fc1d1" stroke-width="9" stroke-linecap="round"/>
+      <circle cx="740" cy="329" r="9" fill="#fff" stroke="#3fc1d1" stroke-width="5"/>
+        <text x="720" y="327" text-anchor="end" font-size="14" font-weight="700" fill="#f8f4ec">Shiomi</text>
+        <text x="720" y="343" text-anchor="end" font-size="13" fill="#c3c8d2">汐見 S03</text><circle cx="621" cy="430" r="9" fill="#fff" stroke="#3fc1d1" stroke-width="5"/>
+        <text x="621" y="458" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Kamomegaura</text>
+        <text x="621" y="474" text-anchor="middle" font-size="13" fill="#c3c8d2">鴎ヶ浦 S04</text><circle cx="481" cy="430" r="9" fill="#fff" stroke="#3fc1d1" stroke-width="5"/>
+        <text x="481" y="394" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Isonoki</text>
+        <text x="481" y="410" text-anchor="middle" font-size="13" fill="#c3c8d2">磯ノ木 S05</text>
+      <rect x="22" y="-50" width="26" height="26" rx="6" fill="#3fc1d1"/>
+      <text x="35" y="-31" text-anchor="middle" font-size="16" font-weight="800" fill="#141a27">S</text>
+      <text x="56" y="-31" font-size="15" font-weight="700" fill="#3fc1d1">Shiokaze Line</text>
+      <text x="166" y="-31" font-size="13" fill="#c3c8d2">潮風線</text></g><g>
+      <path d="M340 430 L238 430 Q222 430 206 430 L206 430 Q190 430 178.7 418.7 L156.3 396.3 Q145 385 145 371 L145 371 Q145 357 145 341 L145 301 Q145 285 156.3 273.7 L162.7 267.3 Q174 256 185.3 244.7 L193.7 236.3 Q205 225 221 225 L269 225 Q285 225 301 225 L334 225 Q350 225 361.3 213.7 L395 180" fill="none" stroke="#141a27" stroke-width="15" stroke-linecap="round"/>
+      <path d="M340 430 L238 430 Q222 430 206 430 L206 430 Q190 430 178.7 418.7 L156.3 396.3 Q145 385 145 371 L145 371 Q145 357 145 341 L145 301 Q145 285 156.3 273.7 L162.7 267.3 Q174 256 185.3 244.7 L193.7 236.3 Q205 225 221 225 L269 225 Q285 225 301 225 L334 225 Q350 225 361.3 213.7 L395 180" fill="none" stroke="#b9a5ff" stroke-width="9" stroke-linecap="round"/>
+      <circle cx="222" cy="430" r="9" fill="#fff" stroke="#b9a5ff" stroke-width="5"/>
+        <text x="222" y="394" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Kasumidani</text>
+        <text x="222" y="410" text-anchor="middle" font-size="13" fill="#c3c8d2">霞谷 Y02</text><circle cx="145" cy="357" r="9" fill="#fff" stroke="#b9a5ff" stroke-width="5"/>
+        <text x="125" y="355" text-anchor="end" font-size="14" font-weight="700" fill="#f8f4ec">Takinoue</text>
+        <text x="125" y="371" text-anchor="end" font-size="13" fill="#c3c8d2">滝ノ上 Y03</text><circle cx="174" cy="256" r="9" fill="#fff" stroke="#b9a5ff" stroke-width="5"/>
+        <text x="154" y="254" text-anchor="end" font-size="14" font-weight="700" fill="#f8f4ec">Yukimi-Onsen</text>
+        <text x="154" y="270" text-anchor="end" font-size="13" fill="#c3c8d2">雪見温泉 Y04</text><circle cx="285" cy="225" r="9" fill="#fff" stroke="#b9a5ff" stroke-width="5"/>
+        <text x="285" y="189" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Sasamori</text>
+        <text x="285" y="205" text-anchor="middle" font-size="13" fill="#c3c8d2">笹森 Y05</text>
+      <rect x="22" y="-20" width="26" height="26" rx="6" fill="#b9a5ff"/>
+      <text x="35" y="-1" text-anchor="middle" font-size="16" font-weight="800" fill="#141a27">Y</text>
+      <text x="56" y="-1" font-size="15" font-weight="700" fill="#b9a5ff">Yukimi Line</text>
+      <text x="166" y="-1" font-size="13" fill="#c3c8d2">雪見線</text></g><g>
+      <path d="M580 285 L613.7 251.3 Q625 240 625 224 L625 196 Q625 180 625 164 L625 78 Q625 62 625 46 L625 36 Q625 20 636.3 8.7 L653.7 -8.7 Q665 -20 681 -20 L694 -20 Q710 -20 726 -20 L729 -20 Q745 -20 756.3 -8.7 L817.7 52.7 Q829 64 840.3 75.3 L847.7 82.7 Q859 94 875 94 L947 94" fill="none" stroke="#141a27" stroke-width="15" stroke-linecap="round"/>
+      <path d="M580 285 L613.7 251.3 Q625 240 625 224 L625 196 Q625 180 625 164 L625 78 Q625 62 625 46 L625 36 Q625 20 636.3 8.7 L653.7 -8.7 Q665 -20 681 -20 L694 -20 Q710 -20 726 -20 L729 -20 Q745 -20 756.3 -8.7 L817.7 52.7 Q829 64 840.3 75.3 L847.7 82.7 Q859 94 875 94 L947 94" fill="none" stroke="#7fd68a" stroke-width="9" stroke-linecap="round"/>
+      <circle cx="580" cy="285" r="9" fill="#fff" stroke="#7fd68a" stroke-width="5"/>
+        <text x="560" y="283" text-anchor="end" font-size="14" font-weight="700" fill="#f8f4ec">Akariza</text>
+        <text x="560" y="299" text-anchor="end" font-size="13" fill="#c3c8d2">灯座 T01</text><circle cx="625" cy="62" r="9" fill="#fff" stroke="#7fd68a" stroke-width="5"/>
+        <text x="605" y="60" text-anchor="end" font-size="14" font-weight="700" fill="#f8f4ec">Shiromi</text>
+        <text x="605" y="76" text-anchor="end" font-size="13" fill="#c3c8d2">城見 T03</text><circle cx="710" cy="-20" r="9" fill="#fff" stroke="#7fd68a" stroke-width="5"/>
+        <text x="710" y="-56" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Teramachi</text>
+        <text x="710" y="-40" text-anchor="middle" font-size="13" fill="#c3c8d2">寺町 T04</text><circle cx="947" cy="94" r="9" fill="#fff" stroke="#7fd68a" stroke-width="5"/>
+        <text x="947" y="122" text-anchor="middle" font-size="14" font-weight="700" fill="#f8f4ec">Karakuricho</text>
+        <text x="947" y="138" text-anchor="middle" font-size="13" fill="#c3c8d2">からくり町 T06</text>
+      <rect x="22" y="10" width="26" height="26" rx="6" fill="#7fd68a"/>
+      <text x="35" y="29" text-anchor="middle" font-size="16" font-weight="800" fill="#141a27">T</text>
+      <text x="56" y="29" font-size="15" font-weight="700" fill="#7fd68a">Tenku Line</text>
+      <text x="166" y="29" font-size="13" fill="#c3c8d2">天空線</text></g><circle cx="395" cy="180" r="15" fill="#141a27"/><circle cx="395" cy="180" r="11" fill="#fff" stroke="#f8f4ec" stroke-width="5"/><circle cx="395" cy="180" r="6" fill="#141a27"/>
+      <text x="413" y="207" text-anchor="start" font-size="14" font-weight="700" fill="#f8f4ec">Tsukimidai</text>
+      <text x="413" y="223" text-anchor="start" font-size="13" fill="#c3c8d2">月見台 H03 Y06</text>
+      <text x="413" y="239" text-anchor="start" font-size="12" fill="#c3c8d2">Change here のりかえ</text><circle cx="625" cy="180" r="15" fill="#141a27"/><circle cx="625" cy="180" r="11" fill="#fff" stroke="#f8f4ec" stroke-width="5"/><circle cx="625" cy="180" r="6" fill="#141a27"/>
+      <text x="643" y="207" text-anchor="start" font-size="14" font-weight="700" fill="#f8f4ec">Subarudai</text>
+      <text x="643" y="223" text-anchor="start" font-size="13" fill="#c3c8d2">昴台 H05 T02</text>
+      <text x="643" y="239" text-anchor="start" font-size="12" fill="#c3c8d2">Change here のりかえ</text><circle cx="763" cy="180" r="15" fill="#141a27"/><circle cx="763" cy="180" r="11" fill="#fff" stroke="#f8f4ec" stroke-width="5"/><circle cx="763" cy="180" r="6" fill="#141a27"/>
+      <text x="789" y="130" text-anchor="start" font-size="14" font-weight="700" fill="#f8f4ec">Mikazukibashi</text>
+      <text x="789" y="146" text-anchor="start" font-size="13" fill="#c3c8d2">三日月橋 H06 S02</text>
+      <text x="789" y="162" text-anchor="start" font-size="12" fill="#c3c8d2">Change here のりかえ</text><circle cx="829" cy="64" r="15" fill="#141a27"/><circle cx="829" cy="64" r="11" fill="#fff" stroke="#f8f4ec" stroke-width="5"/><circle cx="829" cy="64" r="6" fill="#141a27"/>
+      <text x="855" y="14" text-anchor="start" font-size="14" font-weight="700" fill="#f8f4ec">Kazamizaka</text>
+      <text x="855" y="30" text-anchor="start" font-size="13" fill="#c3c8d2">風見坂 S01 T05</text>
+      <text x="855" y="46" text-anchor="start" font-size="12" fill="#c3c8d2">Change here のりかえ</text><circle cx="340" cy="430" r="15" fill="#141a27"/><circle cx="340" cy="430" r="11" fill="#fff" stroke="#f8f4ec" stroke-width="5"/><circle cx="340" cy="430" r="6" fill="#141a27"/>
+      <text x="358" y="457" text-anchor="start" font-size="14" font-weight="700" fill="#f8f4ec">Todaimae</text>
+      <text x="358" y="473" text-anchor="start" font-size="13" fill="#c3c8d2">灯台前 S06 Y01</text>
+      <text x="358" y="489" text-anchor="start" font-size="12" fill="#c3c8d2">Change here のりかえ</text></svg>

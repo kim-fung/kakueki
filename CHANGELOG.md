@@ -1,5 +1,10 @@
 # Changelog 更新履歴
 
+## 3.5.1
+
+- The metro map is redrawn with its stations spaced evenly. Those on the Yukimi Line used to be squeezed together, though they are the furthest apart in the game.
+- Rivers on the map now cross each line between the same stations as its bridges in the game, including the gorge between Takinoue and Yukimi-Onsen.
+
 ## 3.5.0
 
 - Longer trains. Local, Express, Bullet, Commuter, Metro and the Night train now have six cars, Steam pulls four coaches behind its engine, and the Country railcar has two cars. Every platform is longer to match.

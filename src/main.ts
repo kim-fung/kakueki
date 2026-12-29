@@ -13,7 +13,7 @@ import { Autopilot } from "./autopilot.ts";
 import { Director } from "./director.ts";
 import { FLEET, type TrainId } from "./fleet.ts";
 import { changesOn, connectionAt, mostPossible, totalScore, type Connection, type Leg } from "./network.ts";
-import { LINE_COLORS, LineStrip, mapPoint, metroMap } from "./map.ts";
+import { LINE_COLORS, LineStrip, MAP, mapPoint, metroMap } from "./map.ts";
 import {
   DEFAULT_SERVICE, SKIES, TIMES, createPlan, dailyChallenge, dayKey, isSlippery, servedStations, type Incident, type Service, type Sky, type Time, type Weather,
 } from "./service.ts";
@@ -768,7 +768,7 @@ function showPause() {
     <button id="quality" type="button">${qualityLabel()}</button></div>`);
   // On a narrow screen, scroll the map to the train
   const map = panel.querySelector<HTMLElement>(".map")!;
-  map.scrollLeft = (mapPoint(sim.service.route, sim.position)[0] / 900) * map.scrollWidth - map.clientWidth / 2;
+  map.scrollLeft = (mapPoint(sim.service.route, sim.position)[0] / MAP.width) * map.scrollWidth - map.clientWidth / 2;
   bind("resume", resume);
   bind("restart", startGame);
   bind("menu", leaveGame);
