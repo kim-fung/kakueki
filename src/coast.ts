@@ -217,6 +217,7 @@ function buildFlowers(site: Site) {
   });
   const material = cityMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide }, 0.6, 0.5);
   material.userData.castShadow = false;
+  site.kit.seasons.only(material, ["spring"]);
   const clump = merge([0, 1.05, 2.1].map((turn) => new THREE.PlaneGeometry(1.25, 0.85).translate(0, 0.42, 0).rotateY(turn)));
   for (const zone of data.scenery.filter((z) => z.kind === "wild")) {
     for (let s = zone.from; s < zone.to; s += 0.75) {

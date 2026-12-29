@@ -1,6 +1,6 @@
 import { FLEET, type TrainId } from "./fleet.ts";
 import { MISSIONS } from "./missions.ts";
-import type { Sky, Time } from "./service.ts";
+import type { Season, Sky, Time } from "./service.ts";
 import { ROUTES } from "./track.ts";
 
 /** Ways to use the game, chosen on the first page. */
@@ -16,10 +16,13 @@ export const STEPS: Record<Way, Step[]> = {
 export const STEP_NAMES: Record<Step, [name: string, japanese: string, title: string]> = {
   line: ["Line", "路線", "Pick a line"],
   train: ["Train", "車両", "Pick a train"],
-  sky: ["Time and weather", "時間と天気", "Pick the time and weather"],
+  sky: ["Season and weather", "季節と天気", "Pick the season, time and weather"],
   ready: ["Journey", "出発準備", "Ready to go"],
 };
 
+export const SEASON_NAMES: Record<Season, [name: string, japanese: string]> = {
+  mixed: ["Mixed", "四季折々"], spring: ["Spring", "春"], summer: ["Summer", "夏"], autumn: ["Autumn", "秋"], winter: ["Winter", "冬"],
+};
 export const TIME_NAMES: Record<Time, [name: string, japanese: string]> = {
   sunrise: ["Sunrise", "朝焼け"], day: ["Day", "昼"], sunset: ["Sunset", "夕暮れ"], night: ["Night", "夜"],
 };
@@ -80,6 +83,7 @@ export const trainPicture = (train: TrainId, paint?: string) => `train-${train}$
 const skyCards = (names: Record<string, [string, string]>, route: string): Card[] => Object.entries(names).map(([value, [name, japanese]]) => ({
   value, name, japanese, picture: `${route}-${value}`,
 }));
+export const seasonCards = (route: string) => skyCards(SEASON_NAMES, route);
 export const timeCards = (route: string) => skyCards(TIME_NAMES, route);
 export const weatherCards = (route: string) => skyCards(WEATHER_NAMES, route);
 
@@ -90,6 +94,6 @@ export const missionCards = (done: (id: string) => boolean): Card[] => MISSIONS.
 
 /** Fetches a page's pictures early, so they are there when the page opens. */
 export function preload(step: Step | undefined, route: string, painted: (train: TrainId) => string | undefined) {
-  const cards = step === "line" ? lineCards() : step === "train" ? trainCards(painted) : step === "sky" ? [...timeCards(route), ...weatherCards(route)] : [];
+  const cards = step === "line" ? lineCards() : step === "train" ? trainCards(painted) : step === "sky" ? [...seasonCards(route), ...timeCards(route), ...weatherCards(route)] : [];
   for (const { picture } of cards) new Image().src = preview(picture!);
 }

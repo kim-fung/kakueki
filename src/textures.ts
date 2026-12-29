@@ -766,12 +766,33 @@ export function tunnelSign(text: string) {
   });
 }
 
-/** A spray of leaves on fine twigs, with those underneath in shade. Narrow leaves hang down like bamboo, and blossom has five petals. */
-export function leafTexture(colors: string[], { narrow = false, blossom = false, twig = "#4a3a2c" } = {}) {
+/**
+ * A spray of leaves on fine twigs, with those underneath in shade. Narrow leaves hang down like bamboo, and blossom has five petals.
+ * Sparse ones have lost many of their leaves, and bare ones all of them.
+ */
+export function leafTexture(colors: string[], { narrow = false, blossom = false, sparse = false, bare = false, twig = "#4a3a2c" } = {}) {
   const random = seeded(colors.length * 7 + (narrow ? 1 : 0));
   return canvasTexture(512, 512, (ctx) => {
-    const count = narrow ? 420 : 620;
+    const count = bare ? 0 : sparse ? 380 : narrow ? 420 : 620;
     ctx.lineCap = "round";
+    // Without leaves, it is the branching twigs that fill out the tree
+    if (bare || sparse) for (let i = 0; i < (bare ? 24 : 18); i++) {
+      const branch = (x: number, y: number, angle: number, length: number, width: number) => {
+        const [tx, ty] = [x + Math.cos(angle) * length, y + Math.sin(angle) * length];
+        const shade = 0.75 + random() * 0.5;
+        ctx.strokeStyle = `rgb(${[1, 3, 5].map((k) => Math.min(parseInt(twig.slice(k, k + 2), 16) * shade, 255)).join()})`;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        if (width < 2.4) return;
+        for (const side of [-1, 1]) branch(tx, ty, angle + side * (0.25 + random() * 0.45), length * (0.62 + random() * 0.2), width * 0.74);
+      };
+      const start = random() * Math.PI * 2;
+      const out = random() * 90;
+      branch(256 + Math.cos(start) * out, 256 + Math.sin(start) * out, start + (random() - 0.5), 48 + random() * 26, 5.4);
+    }
     for (let i = 0; i < 16; i++) {
       const angle = (i / 16) * Math.PI * 2 + random() * 0.4;
       const reach = 130 + random() * 80;

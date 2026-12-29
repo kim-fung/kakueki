@@ -279,10 +279,12 @@ export const tower: Builder = (site, span) => {
   });
   const grass = cityMaterial({ map: plume, alphaTest: 0.35, side: THREE.DoubleSide }, 0.7, 0.4);
   grass.userData.castShadow = false;
+  kit.seasons.only(grass, ["autumn", "winter"]);
   const tuft = clumpShape();
 
   // Two rows of ginkgo on each side, with grass between them and fallen leaves below
   const fallen = cityMaterial({ map: grainTexture("#a8923e", ["#e0b832", "#ecca4e", "#8a8a3c", "#c99f28", "#6f7a3a"], 9000, 4), side: THREE.DoubleSide }, 0.6);
+  kit.seasons.tint(fallen, { spring: [0.36, 0.68, 0.9], summer: [0.26, 0.55, 0.7], winter: [0.6, 0.6, 1.1] });
   const crowns = [crownGeometry(random), crownGeometry(random)];
   const teahouse = merge([
     block(5.4, 0.5, 7.4, 0, 0.25, 0, 0x8a8478), block(4.6, 2.7, 6.4, 0, 1.8, 0, 0xf0e8d6), ...[-2.3, 2.3].flatMap((a) => [-3.2, 0, 3.2].map((z) => block(0.16, 2.9, 0.16, a, 1.9, z, 0x5a3b28))),
@@ -316,7 +318,7 @@ export const tower: Builder = (site, span) => {
       site.glow(z, at - side * 3, 2.2, 0xffc070, 0.9);
     }
   }
-  drift(site, span, [0xe0b832, 0xecca4e, 0xc99f28], 130);
+  drift(site, span, [0xe0b832, 0xecca4e, 0xc99f28], ["mixed", "autumn"], 130);
   for (let i = 0; i < 150; i++) {
     const [ds, dx] = [site.between(-16, 16), site.between(-7, 11)];
     if (Math.abs(ds + 12) < 4.5 && dx < 2) continue;
@@ -345,7 +347,7 @@ export const blossom: Builder = (site, span) => {
     cherry(s, -10.8 + site.between(-0.3, 0.3), site.between(1.25, 1.7));
     if (random() < 0.7) cherry(s + 3, -20.4, site.between(1.4, 1.9));
   }
-  const iris = flowerMaterial(site, ["#6f4fc0", "#8a68d6", "#5a3aa8", "#f0e6ff"], "#5f7d3f");
+  const iris = flowerMaterial(site, ["#6f4fc0", "#8a68d6", "#5a3aa8", "#f0e6ff"], "#5f7d3f", { seasons: ["spring", "summer"] });
   const tuft = clumpShape();
   for (let s = from; s < to; s += 0.8) {
     const x = random() < 0.5 ? -12.4 : -18.9;
@@ -357,7 +359,7 @@ export const blossom: Builder = (site, span) => {
     for (const d of [-0.9, 0.9]) layout.add(kit.box, kit.props, s, layout.place(s + d, -15.6, 0.95, 0, size(9.6, 0.1, 0.1)), tint(0x8a6a48));
   }
   fireflies(site, 420, { from, to }, [-26, -8]);
-  drift(site, span, [0xf6ced7, 0xeeb6c4, 0xfbe3e8]);
+  drift(site, span, [0xf6ced7, 0xeeb6c4, 0xfbe3e8], ["mixed", "spring"]);
 };
 
 /** Subarudai: numbered blocks of flats on lawns, below an observatory on its hill. */
@@ -631,7 +633,7 @@ export const park: Builder = (site, span) => {
     site.cable(s, x, 3.8, s + 14, x, 3.8, 0.8, 6);
     for (let i = 1; i < 8; i++) layout.add(bulb, kit.lit, s, layout.place(s + (i / 8) * 14, x, 3.7 - 3.2 * (i / 8) * (1 - i / 8)), lights[i % 6]);
   }
-  drift(site, span, [0xf6ced7, 0xeeb6c4, 0xfbe3e8], 120);
+  drift(site, span, [0xf6ced7, 0xeeb6c4, 0xfbe3e8], ["mixed", "spring"], 120);
 };
 
 function buildWheel(site: Site, s: number, x: number) {

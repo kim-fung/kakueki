@@ -8,7 +8,9 @@ import { buildInterchange } from "./interchange.ts";
 import { buildPlaces } from "./places.ts";
 import { buildFestival, buildFireworks, buildPavements } from "./life.ts";
 import { buildCrossings, buildSignals, buildTrack, buildWorks } from "./railway.ts";
+import type { Season } from "./service.ts";
 import type { Aspect } from "./sim.ts";
+import { buildFalling } from "./sights.ts";
 import { Site } from "./site.ts";
 import { buildStations, type Passengers } from "./stations.ts";
 import { buildGround, buildRivers, buildTunnels } from "./terrain.ts";
@@ -22,12 +24,14 @@ export interface World extends Passengers {
   setWorks(zone?: Span): void;
   setCrossingLights(time: number, trainPosition: number): void;
   setSignals(aspect: (signal: number) => Aspect): void;
-  /** Call when this world comes into view. */
-  activate(): void;
+  /** Call when this world comes into view, and when the season changes. */
+  setSeason(season: Season): void;
   /** Returns how many fireworks have just burst. */
   update(dt: number, time: number, trainPosition: number, reach: number): number;
 }
 
+/** How much higher than usual snow starts to lie. Winter covers everything anyway. */
+const THAW: Record<Season, number> = { mixed: 0, spring: 24, summer: 1000, autumn: 70, winter: 0 };
 const lampColor = new THREE.Color();
 
 /** Changes how lit, wet and snowy everything looks. */
@@ -69,6 +73,7 @@ export function createWorld(id: RouteId): World {
   const passengers = buildStations(site);
   const setWorks = buildWorks(site);
   const updatePavements = site.street(() => buildPavements(site));
+  buildFalling(site);
   const { festival } = route.data;
   const updateFestival = festival && buildFestival(site, festival);
   const updateFireworks = festival && buildFireworks(site, { s: festival.to + 260, lateral: -190, from: festival.from - 620, to: festival.to + 330 });
@@ -87,8 +92,10 @@ export function createWorld(id: RouteId): World {
     setWorks,
     setCrossingLights,
     setSignals,
-    activate() {
-      setSnowLine(route.data.snowLine);
+    setSeason(season) {
+      site.kit.seasons.set(season);
+      const line = route.data.snowLine;
+      setSnowLine(line && [line[0] + THAW[season], line[1] + THAW[season]]);
     },
     update(dt, time, trainPosition, reach) {
       site.layout.show(trainPosition, reach);

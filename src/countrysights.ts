@@ -137,9 +137,12 @@ export const resort: Builder = (site, span) => {
   for (let s = span.from + 6; s < span.to; s += 15) tree(s, at(2.4), sand(2.4) - 0.2, site.between(0.9, 1.15), random() * 6);
   for (let s = span.from + 10; s < span.to; s += 11) tree(s, -30 + site.between(-2, 2), STREET_Y, site.between(0.8, 1.2), random() * 6);
 
-  // Summer things are put away when it snows
+  // Summer things are put away in the cold months and when it snows
   const summer = cityMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  kit.changes.push((c) => { summer.visible = c.snow === 0; });
+  let snowing = false;
+  const tidy = () => { summer.visible = !snowing && kit.seasons.has(["spring", "summer"]); };
+  kit.seasons.follow(tidy);
+  kit.changes.push((c) => { snowing = c.snow > 0; tidy(); });
   const parasol = merge([tube(0.04, 2.3, 0, 1.15, 0, 0xf4f1ea, 6), ...Array.from({ length: 8 }, (_, i) => paint(new THREE.ConeGeometry(1.5, 0.6, 1, 1, true, (i / 8) * Math.PI * 2, Math.PI / 4).translate(0, 2.3, 0), i % 2 ? 0xffffff : 0xa0a0a0))]);
   const lounger = merge([block(0.65, 0.08, 1.4, 0, 0.32, 0, 0xffffff), paint(new THREE.BoxGeometry(0.65, 0.08, 0.7).rotateX(0.7).translate(0, 0.54, 0.9), 0xffffff), block(0.6, 0.3, 0.06, 0, 0.15, -0.5, 0xb0a894), block(0.6, 0.3, 0.06, 0, 0.15, 0.5, 0xb0a894)]);
   const bright = tints([0xff6b5a, 0x35b0b8, 0xffd23e, 0x5a9af0, 0xff9ac0, 0x6ccf7a]);
@@ -368,6 +371,8 @@ export const flowers: Builder = (site, span) => {
   layout.ribbon([[-63, GROUND + 0.05], [-14.6, GROUND + 0.05]], from, to, kit.grass, 6);
   for (const { d, petals, ground } of bands) {
     const soil = cityMaterial({ map: grainTexture(ground, [...petals, "#5f7f3f", "#4f6f35"], 9000, 3.4), side: THREE.DoubleSide }, 0.6, 0.8);
+    // Bare earth once the flowers are over
+    kit.seasons.follow((season) => soil.color.set(season === "winter" ? 0x6e5a48 : 0xffffff));
     const material = flowerMaterial(site, petals, "#5f8a3f", { count: 34, size: 6 });
     for (let s = from; s < to; s += 9) {
       const x = -d - 4;
@@ -382,7 +387,7 @@ export const flowers: Builder = (site, span) => {
 
   // On the first line that comes here, sunflowers face the sea and bright rowing boats rest on the sand
   if (!site.data.grades) {
-    const sunflower = flowerMaterial(site, ["#f7c22a", "#ffd545", "#f0ae1c"], "#4f7f36", { count: 8, size: 13, tall: true, centre: "#5a3416" });
+    const sunflower = flowerMaterial(site, ["#f7c22a", "#ffd545", "#f0ae1c"], "#4f7f36", { count: 8, size: 13, tall: true, centre: "#5a3416", seasons: ["summer"] });
     for (let s = span.from + 10; s < span.to - 30; s += 0.75) {
       for (const d of [6.3, 7.5]) layout.add(tuft, sunflower, s, layout.place(s + random(), d + random() * 0.8, GROUND, random() * 6, size(1.15, site.between(1.7, 2.2), 1.15)));
     }
@@ -498,6 +503,13 @@ export const maples: Builder = (site, span) => {
     site.glow(s, x + 5.4, 2, 0xffb866, 1.2);
   }
 
+  /** Fallen leaves, which are only grass outside autumn. */
+  const carpet = (options: THREE.MeshStandardMaterialParameters, glow: number) => {
+    const material = cityMaterial(options, glow);
+    kit.seasons.tint(material, { spring: [0.42, 1.25, 0.9], summer: [0.3, 1, 0.7], winter: [0.8, 1, 1.4] });
+    return material;
+  };
+
   // Red parasols and felt-covered benches facing the valley
   const garden = 2852;
   const parasol = merge([tube(0.05, 2.9, 0, 1.45, 0, 0x2a1c14, 7), cone(1.9, 0.75, 0, 2.95, 0, 0xc42a22, 20), tube(0.16, 0.2, 0, 3.4, 0, 0x2a1c14, 8), paint(new THREE.TorusGeometry(1.45, 0.03, 4, 24).rotateX(Math.PI / 2).translate(0, 2.8, 0), 0xf4e8d0)]);
@@ -509,8 +521,8 @@ export const maples: Builder = (site, span) => {
     site.glow(garden + d, x, 2, 0xffb866, 0.9);
   }
   gather(site, garden, GROUND, [[-24, 13.6, -1.6], [-22.6, 13.4, -1.8], [-9, 12.2, -1.4], [2.4, 13.4, -1.5], [10, 12.4, 0.4], [16, 16.4, -1.6], [17, 16, -1.5], [29, 13.2, -1.8]]);
-  layout.ribbon([[5.6, GROUND + 0.1], [17, GROUND + 0.1]], garden - 36, garden + 36, cityMaterial({ map: grainTexture("#8a4a2c", ["#c4442a", "#d9702f", "#a8351f", "#6b4a2a", "#e0a040"], 6000, 4), side: THREE.DoubleSide }, 0.5), 4);
-  layout.ribbon([[-15, GROUND + 0.07], [-8, GROUND + 0.07]], from, to, cityMaterial({ map: grainTexture("#7a5a30", ["#c4442a", "#d9702f", "#a8351f", "#6b6a3a", "#e0a040"], 6000, 4), side: THREE.DoubleSide }, 0.5), 5);
+  layout.ribbon([[5.6, GROUND + 0.1], [17, GROUND + 0.1]], garden - 36, garden + 36, carpet({ map: grainTexture("#8a4a2c", ["#c4442a", "#d9702f", "#a8351f", "#6b4a2a", "#e0a040"], 6000, 4), side: THREE.DoubleSide }, 0.5), 4);
+  layout.ribbon([[-15, GROUND + 0.07], [-8, GROUND + 0.07]], from, to, carpet({ map: grainTexture("#7a5a30", ["#c4442a", "#d9702f", "#a8351f", "#6b6a3a", "#e0a040"], 6000, 4), side: THREE.DoubleSide }, 0.5), 5);
 
   // Rope bridge, sagging over the drop
   const [{ from: near, to: far }] = data.bridges;
@@ -523,7 +535,7 @@ export const maples: Builder = (site, span) => {
       layout.add(kit.box, kit.lowProps, s, layout.strut([s, x, y(s)], [s, x, y(s) + 1.1], 0.04), tint(0xc9b48a));
     }
   }
-  drift(site, { from: span.from, to: span.to }, [0xc4361f, 0xe2803a, 0xe8a13c]);
+  drift(site, { from: span.from, to: span.to }, [0xc4361f, 0xe2803a, 0xe8a13c], ["mixed", "autumn"]);
 };
 
 export const countryPlaces = { hillside, resort, harbour, pines, flowers, thatch, maples };

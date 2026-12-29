@@ -1,5 +1,18 @@
 # Changelog 更新履歴
 
+## 3.9.0
+
+- **Missions 任務:** twelve short jobs with goals of their own, from a first run in spring to the last train through the snow. Choose Missions on the start screen.
+  - Each one sets the line, train, season, time and weather. Your goals are listed beside the controls, and change as you meet or miss them.
+  - Every third mission you complete earns a reward: the New leaf railcar, the Midnight metro, the Evergreen steam train and a Temple bell horn.
+- **Moving passengers 動く乗客:** in the passenger seat view, people get up before their stop, wait at the doors, get off, and others get on and find a seat. They sway as the train brakes and turns, look around, read their phones and doze. It is busier in the morning and evening.
+- **Seasons 季節:** choose spring, summer, autumn or winter on any line.
+  - Cherry trees blossom in spring and petals drift past. Summer is deep green, with sunflowers and fireflies. Leaves turn and fall in autumn, and the rice is ready to harvest. In winter branches are bare and snow lies everywhere.
+  - On the Yukimi Line the snow creeps up the mountain as the year warms, and is gone by summer.
+  - Changing weather suits the season, so it snows in winter and rains in the others. Today's challenge follows the calendar.
+  - Mixed is how the game looked before, where every place has the season it is known for.
+- New pictures on every page of the start screen, showing the trains and scenery as they look now.
+
 ## 3.8.0
 
 - A new last stop on the Yukimi Line, Kitsunebi (狐火, "fox fire"). The line now carries on north from Tsukimidai, through the city and up into the hills. It has seven stations, and there are 22 in all.

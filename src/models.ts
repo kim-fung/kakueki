@@ -8,6 +8,8 @@ const shared = {
   /** Warm light that street lamps spill onto anything near the ground. */
   streetLight: { value: new THREE.Color(0, 0, 0) },
   snow: { value: 0 },
+  /** Snow that lies all winter, whatever is falling. */
+  frost: { value: 0 },
   wet: { value: 0 },
   /** Start and end of each tunnel as x, z, x, z. */
   tunnels: { value: Array.from({ length: MAX_TUNNELS }, () => new THREE.Vector4()) },
@@ -37,6 +39,10 @@ export function setStreetLight(color: THREE.Color) {
 
 export function setSnow(amount: number) {
   shared.snow.value = amount;
+}
+
+export function setFrost(amount: number) {
+  shared.frost.value = amount;
 }
 
 export function setWet(amount: number) {
@@ -118,6 +124,7 @@ export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow
         uniform float streetAmount;
         uniform float snow;
         uniform float snowAmount;
+        uniform float frost;
         uniform float wet;
         uniform float puddleAmount;
         uniform vec3 groundPlane;
@@ -135,9 +142,9 @@ export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec2 tunnel = tunnelAt(vPlace);
         float inside = smoothstep(0.0, 28.0, tunnel.x);
-        float lying = max(snow, smoothstep(snowLine.x, snowLine.y, vPlace.y));
+        float lying = max(max(snow, frost), smoothstep(snowLine.x, snowLine.y, vPlace.y));
         if (lying * snowAmount > 0.0) {
-          float drift = sin(vPlace.x * 1.7 + vPlace.z * 0.6) * sin(vPlace.z * 1.3 - vPlace.x * 0.4) * 0.18 * (1.0 - smoothstep(60.0, 220.0, distance(cameraPosition, vPlace)));
+          float drift = (patches(vPlace.xz * 0.5) * 0.6 + patches(vPlace.xz * 0.17) * 0.4 - 0.5) * 0.4 * (1.0 - smoothstep(60.0, 220.0, distance(cameraPosition, vPlace)));
           float cover = smoothstep(0.3, 0.75, vUp * (gl_FrontFacing ? 1.0 : -1.0) + drift);
           // Settled snow in sunshine would dazzle at the brightness falling snow needs under cloud
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.84, 0.9) * mix(0.62, 1.0, snow), cover * lying * snowAmount * (1.0 - smoothstep(0.0, 6.0, tunnel.x)));

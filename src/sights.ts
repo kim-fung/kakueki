@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { size } from "./layout.ts";
 import { cityMaterial, lightFog, merge, paint } from "./models.ts";
 import { Crowd } from "./people.ts";
+import type { Season } from "./service.ts";
 import type { Site } from "./site.ts";
 import { canvasTexture, leafTexture } from "./textures.ts";
 import type { Span } from "./track.ts";
@@ -82,8 +83,8 @@ export function gather(site: Site, s: number, y: number, spots: [along: number, 
   crowd.settle();
 }
 
-/** Petals or leaves drifting down around the train while it passes through. */
-export function drift(site: Site, span: Span, colors: number[], count = 200) {
+/** Petals or leaves drifting down around the train while it passes through, in some seasons only. */
+export function drift(site: Site, span: Span, colors: number[], seasons: Season[], count = 200) {
   const map = canvasTexture(32, 32, (ctx) => {
     ctx.fillStyle = "#fff";
     ctx.beginPath();
@@ -101,7 +102,7 @@ export function drift(site: Site, span: Span, colors: number[], count = 200) {
   site.layout.root.add(points);
   const pieces = Array.from({ length: count }, () => ({ s: site.random() * 90, x: site.between(-13, 17), phase: site.random(), speed: site.between(0.09, 0.17), sway: site.random() * 7 }));
   site.updates.push((_, time, position) => {
-    points.visible = position > span.from - 60 && position < span.to + 40;
+    points.visible = seasons.includes(site.kit.seasons.now) && position > span.from - 60 && position < span.to + 40 && !site.route.inTunnel(position);
     if (!points.visible) return;
     const start = position - 45;
     pieces.forEach((p, i) => {
@@ -112,6 +113,13 @@ export function drift(site: Site, span: Span, colors: number[], count = 200) {
     });
     geometry.attributes.position.needsUpdate = true;
   });
+}
+
+/** What falls from the trees all along the line in spring and autumn. */
+export function buildFalling(site: Site) {
+  const line = { from: 0, to: site.data.length };
+  drift(site, line, [0xf6ced7, 0xeeb6c4, 0xfbe3e8, 0xffffff], ["spring"], 130);
+  drift(site, line, [0xc4361f, 0xe2803a, 0xe8a13c, 0xa8622a, 0xe0b832], ["autumn"], 90);
 }
 
 /** Small lights that wander over the grass on warm, dry nights. */
@@ -132,7 +140,7 @@ export function fireflies(site: Site, count: number, span: Span, lateral: [numbe
   let out = false;
   kit.changes.push((c) => { out = c.night > 0.35 && c.wet === 0 && c.snow === 0; });
   site.updates.push((_, time, position) => {
-    points.visible = out && position > span.from - 260 && position < span.to + 120;
+    points.visible = out && kit.seasons.has(["summer"]) && position > span.from - 260 && position < span.to + 120;
     if (!points.visible) return;
     flies.forEach(({ at, phase, pace }, i) => {
       const t = time * pace * 0.45 + phase;
@@ -143,8 +151,8 @@ export function fireflies(site: Site, count: number, span: Span, lateral: [numbe
   });
 }
 
-/** Clumps of flowers on crossed cards, in one mix of colours. */
-export function flowerMaterial(site: Site, petals: string[], stem: string, { count = 30, size: head = 5.5, tall = false, centre = "" } = {}) {
+/** Clumps of flowers on crossed cards, in one mix of colours. They are out from spring to autumn unless told otherwise. */
+export function flowerMaterial(site: Site, petals: string[], stem: string, { count = 30, size: head = 5.5, tall = false, centre = "", seasons = ["spring", "summer", "autumn"] as Season[] } = {}) {
   const { random } = site;
   const map = canvasTexture(128, 128, (ctx) => {
     for (let i = 0; i < count; i++) {
@@ -169,6 +177,7 @@ export function flowerMaterial(site: Site, petals: string[], stem: string, { cou
   });
   const material = cityMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide }, 0.6, 0.5);
   material.userData.castShadow = false;
+  site.kit.seasons.only(material, seasons);
   return material;
 }
 

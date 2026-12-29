@@ -3,7 +3,8 @@ import {
   billboard, facadeTextures, glowTexture, grainTexture, leafTexture, rippleTexture, shopTextures, showing, sideBySide,
   streakTexture, verticalSign, type FacadeStyle,
 } from "./textures.ts";
-import { block, cityMaterial, lightFog, merge, paint, tube } from "./models.ts";
+import { block, cityMaterial, lightFog, merge, paint, setFrost, tube } from "./models.ts";
+import { Seasons } from "./seasons.ts";
 
 /** How the surroundings look, from 0 to 1 for each. */
 export interface Conditions {
@@ -161,6 +162,18 @@ function createKit() {
 
   const maple = leaves(leafTexture(["#c4361f", "#d9542a", "#a82a1c", "#e2803a", "#e8a13c"]));
   const ginkgo = leaves(leafTexture(["#e0b832", "#ecca4e", "#c99f28", "#f2d96a"]));
+
+  // Street trees flower in spring and turn amber in autumn, and only evergreens keep their leaves through the winter
+  const seasons = new Seasons();
+  seasons.dress(foliage[0], { spring: "pale", summer: "lush", autumn: "amber", winter: "bare" });
+  seasons.dress(foliage[1], { summer: "lush", autumn: "russet", winter: "bare" });
+  seasons.dress(foliage[2], { spring: "freshWoods", autumn: "autumnWoods", winter: "winterWoods" });
+  seasons.dress(maple, { spring: "fresh", summer: "lush", winter: "bare" });
+  seasons.dress(ginkgo, { spring: "fresh", summer: "lush", winter: "bare" });
+  seasons.tint(grass, { spring: [1.02, 1.2, 0.8], summer: [0.78, 1.08, 0.62], autumn: [1.22, 1.08, 0.74], winter: [1.7, 1.4, 1.15] });
+  seasons.tint(forestFloor, { spring: [1.15, 1.25, 0.85], autumn: [1.6, 1.1, 0.65], winter: [1.5, 1.2, 1.05] });
+  seasons.follow((season) => setFrost(season === "winter" ? 0.72 : 0));
+
   /** Lit panels and strips, tinted one by one. */
   const lit = bright(new THREE.MeshBasicMaterial(), 0.8, 2);
 
@@ -182,7 +195,7 @@ function createKit() {
   const lampLight = bright(new THREE.MeshBasicMaterial(), 0.6, 3);
 
   return {
-    changes, glowing, bright, wettable, props, lowProps, box, flat, glow, pool, streak, points,
+    seasons, changes, glowing, bright, wettable, props, lowProps, box, flat, glow, pool, streak, points,
     asphalt, ground, paving, line, grass, forestFloor, ballast, railSide, railTop, concrete, concreteMap, lining, steel, water,
     facades, palettes, shop, signs, board, boards, foliage, bambooLeaves, maple, ginkgo, lit, wire, post, plate, trunk, lampPost, lampHead, lampLight,
     /** Drifts the ripples so water keeps moving. */

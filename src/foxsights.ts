@@ -152,7 +152,7 @@ export function buildFoxShrine(site: Site, span: Span, land: (s: number, lateral
   gather(site, start, STREET_Y + 0.35, [[-1.4, -21.4, 1.4], [0.9, -22.6, 1.6], [1.8, -20.2, -1.5]], tints([0xf0a9c0, 0x24408f, 0xf1ead8]));
 
   // Red spider lilies, which stories link with foxes, in drifts across the slope opposite
-  const lilies = flowerMaterial(site, ["#d8261a", "#ee4630", "#b81a14"], "#5f7f3f", { count: 26, size: 6.5 });
+  const lilies = flowerMaterial(site, ["#d8261a", "#ee4630", "#b81a14"], "#5f7f3f", { count: 26, size: 6.5, seasons: ["autumn"] });
   const tuft = clumpShape();
   for (let i = 0; i < 6500; i++) {
     const [s, x] = [site.between(span.from - 60, span.to + 40), 5.6 + random() ** 1.5 * 46];

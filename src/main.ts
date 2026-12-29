@@ -5,7 +5,7 @@ import { Atmosphere, QUALITIES, type Quality } from "./atmosphere.ts";
 import { TrainAudio } from "./audio.ts";
 import { Collection, MISSION_REWARDS, PERFECT, REWARDS, STAMP_STATIONS, type Reward, type RewardId } from "./collection.ts";
 import {
-  STEPS, STEP_NAMES, TIME_NAMES, WEATHER_NAMES, ja, lineCards, missionCards, picks, pictureButtons, preload, preview, progress, timeCards, trainCards, trainPicture, weatherCards, type Step, type Way,
+  SEASON_NAMES, STEPS, STEP_NAMES, TIME_NAMES, WEATHER_NAMES, ja, lineCards, missionCards, picks, pictureButtons, preload, preview, progress, seasonCards, timeCards, trainCards, trainPicture, weatherCards, type Step, type Way,
 } from "./setup.ts";
 import { Cab } from "./cab.ts";
 import { CameraRig, VIEWS, VIEW_NAMES, type Shot, type View } from "./camera.ts";
@@ -16,7 +16,7 @@ import { changesOn, connectionAt, mostPossible, totalScore, type Connection, typ
 import { MISSIONS, missionPlan, missionTrip, tripOf, type Goal, type GoalState, type Mission } from "./missions.ts";
 import { LINE_COLORS, LineStrip, MAP, mapPoint, metroMap } from "./map.ts";
 import {
-  DEFAULT_SERVICE, SKIES, TIMES, createPlan, dailyChallenge, dayKey, isSlippery, servedStations, type Incident, type Service, type Sky, type Time, type Weather,
+  DEFAULT_SERVICE, SEASONS, SKIES, TIMES, createPlan, dailyChallenge, dayKey, isSlippery, servedStations, type Incident, type Season, type Service, type Sky, type Time, type Weather,
 } from "./service.ts";
 import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, strongestBrake, tripTime, type SimEvent } from "./sim.ts";
 import { INK, stampPicture } from "./stamps.ts";
@@ -50,7 +50,7 @@ function loadService(): Service {
   try {
     const saved = JSON.parse(load("service") ?? "{}") as Partial<Service>;
     const service = { ...DEFAULT_SERVICE, ...saved };
-    if (TIMES.includes(service.time) && SKIES.includes(service.weather) && service.route in ROUTES && service.train in FLEET) return service;
+    if (SEASONS.includes(service.season) && TIMES.includes(service.time) && SKIES.includes(service.weather) && service.route in ROUTES && service.train in FLEET) return service;
   } catch {
     // Fall through to the default
   }
@@ -136,7 +136,7 @@ function showWorld(id: RouteId) {
   if (world) atmosphere.scene.remove(world.root);
   world = next;
   atmosphere.scene.add(world.root);
-  world.activate();
+  world.setSeason(sim.service.season);
   shownNight = NaN;
 }
 showWorld(service.route);
@@ -192,6 +192,7 @@ function resize() {
 }
 
 function applyConditions() {
+  world.setSeason(sim.service.season);
   // The sun sets over the sea on the lines that reach it
   atmosphere.setService(sim.service.time, sim.weather, sim.route.data.coast !== undefined || sim.route.data.inland !== undefined);
   cab.clearGlass();
@@ -516,6 +517,7 @@ function choose(name: string, value: string) {
   if (name === "route") service.route = value as RouteId;
   if (name === "train") service.train = value as TrainId;
   if (name === "style") service.expert = value === "expert";
+  if (name === "season") service.season = value as Season;
   if (name === "time") service.time = value as Time;
   if (name === "weather") service.weather = value as Sky;
   save("service", JSON.stringify(service));
@@ -538,6 +540,9 @@ function poseScene() {
 }
 
 const weatherNames: Record<Sky, string> = { auto: "changing weather", clear: "clear", rain: "rain", snow: "snow", fog: "fog" };
+/** The time of year and day, such as "spring night". A mixed season goes without saying. */
+const whenText = ({ season, time }: Pick<Service, "season" | "time">) => (season === "mixed" ? time : `${season} ${time}`);
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 const WEATHER_NEWS: Record<Weather, string> = {
   clear: "The sky is clearing.", rain: "It's starting to rain.", snow: "It's starting to snow.", fog: "Fog is rolling in.",
 };
@@ -589,7 +594,7 @@ function begin() {
 }
 
 const summary = () => [
-  ROUTES[service.route].data.name, FLEET[service.train].name, TIME_NAMES[service.time][0], weatherNames[service.weather],
+  ROUTES[service.route].data.name, FLEET[service.train].name, whenText(service), weatherNames[service.weather],
 ].map((text, i) => (i ? text.toLowerCase() : text)).join(", ");
 
 const howToDrive = `<ol>
@@ -632,7 +637,7 @@ function showBriefing(chosen: Mission) {
   const facts: [string, string][] = [
     ["Train", `${FLEET[driven.train].name}. ${FLEET[driven.train].detail}.`],
     ["Journey", `${from} to ${to} on the ${ROUTES[driven.route].data.name}, about ${minutes} minutes`],
-    ["Conditions", `${TIME_NAMES[driven.time][0]}, ${weatherNames[driven.weather]}. ${weatherNote(driven)}`],
+    ["Conditions", `${capital(whenText(driven))}, ${weatherNames[driven.weather]}. ${weatherNote(driven)}`],
     ["Help", driven.expert ? "None. This one is driven without braking hints." : "Shows when and how hard to brake"],
   ];
   showPanel(`<h1>${name} ${ja(japanese)}</h1>
@@ -714,7 +719,8 @@ function showStep(step: Step) {
   const pages: Record<Step, () => string> = {
     line: () => picks("route", "Line", lineCards(), service.route),
     train: () => picks("train", "Train", trainCards(painted), service.train, 2),
-    sky: () => picks("time", `Time ${ja("時間")}`, timeCards(service.route), service.time)
+    sky: () => picks("season", `Season ${ja("季節")}`, seasonCards(service.route), service.season)
+      + picks("time", `Time ${ja("時間")}`, timeCards(service.route), service.time)
       + picks("weather", `Weather ${ja("天気")}`, weatherCards(service.route), service.weather),
     ready: readyPage,
   };
@@ -746,11 +752,13 @@ function showStep(step: Step) {
 
 function readyPage() {
   const { data } = ROUTES[service.route];
+  const { season } = service;
   const [time, weather] = [TIME_NAMES[service.time], WEATHER_NAMES[service.weather]];
+  const sky = service.weather !== "clear" ? service.weather : service.time !== "day" || season === "mixed" ? service.time : season;
   const chosen: [step: Step, picture: string, text: string, japanese: string][] = [
     ["line", `line-${service.route}`, data.name, data.kanji],
     ["train", trainPicture(service.train, painted(service.train)), FLEET[service.train].name, FLEET[service.train].kanji],
-    ["sky", `${service.route}-${service.weather === "clear" ? service.time : service.weather}`, `${time[0]}, ${weatherNames[service.weather]}`, `${time[1]}・${weather[1]}`],
+    ["sky", `${service.route}-${sky}`, `${capital(whenText(service))}, ${weatherNames[service.weather]}`, `${season === "mixed" ? "" : `${SEASON_NAMES[season][1]}・`}${time[1]}・${weather[1]}`],
   ];
   const [short, full] = [journey(true), journey(false)];
   const single = short.count === full.count;
@@ -838,10 +846,10 @@ function showMap() {
   bind("back", showMenu);
 }
 
-function describe({ route, train, time, weather, short }: Service) {
+function describe({ route, train, season, time, weather, short }: Service) {
   const stops = servedStations({ route, train, short });
   const { stations, name } = ROUTES[route].data;
-  return `${name}, ${FLEET[train].name.toLowerCase()} to ${stations[stops[stops.length - 1]].name}, ${time}, ${weatherNames[weather]}`;
+  return `${name}, ${FLEET[train].name.toLowerCase()} to ${stations[stops[stops.length - 1]].name}, ${whenText({ season, time })}, ${weatherNames[weather]}`;
 }
 
 function showPause() {
@@ -969,7 +977,7 @@ function resultText() {
   const squares = trip.flatMap((leg) => leg.results).map((r) => (r.total >= 90 ? "🟩" : r.total >= 70 ? "🟨" : r.total > 0 ? "🟧" : "🟥")).join("");
   return [
     `kakueki 各駅${challenge ? ` daily ${challenge}` : mission ? ` mission: ${mission.name} ${mission.japanese}` : ""}`,
-    `${trip.map(({ route }) => `${ROUTES[route].data.name} ${ROUTES[route].data.kanji}`).join(" → ")}, ${sim.train.name.toLowerCase()}, ${driven.time}, ${weatherNames[driven.weather]}`,
+    `${trip.map(({ route }) => `${ROUTES[route].data.name} ${ROUTES[route].data.kanji}`).join(" → ")}, ${sim.train.name.toLowerCase()}, ${whenText(driven)}, ${weatherNames[driven.weather]}`,
     `${squares} ${totalScore(trip)}/${mostPossible(trip)}`,
     "https://kim-fung.github.io/kakueki/",
   ].join("\n");

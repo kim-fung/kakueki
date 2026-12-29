@@ -52,7 +52,7 @@ There are on-screen buttons for touch.
 
 - **Signals:** slow to 45 km/h after a yellow signal, and stop before a red one. Passing a red signal costs 50 points.
 - **Hills:** hold the brake before you set off uphill, or the train rolls back. Brake early on the way down.
-- **Rain and snow:** strong power or braking makes the wheels slip. The last page before you set off lists the notches to avoid.
+- **Falling rain and snow:** strong power or braking makes the wheels slip. The last page before you set off lists the notches to avoid.
 - **Graphics:** the game starts on High and lowers itself if it runs slowly. You can also choose a setting on the start or pause screen.
 - **No voice?** Announcements use your device's Japanese voice. Without one you still get the captions. On Windows, add Japanese under **Settings > Time & language > Speech**.
 
@@ -60,16 +60,22 @@ There are on-screen buttons for touch.
 
 - **Four lines, 22 stations 路線と駅:** a city line, a coast line, a mountain line and one on a viaduct above the streets. Every station has a place of its own, from a neon crossing to a fox shrine with a trail of red gates. Where two lines meet, you can change trains and carry on in the same trip if the other line still has stops ahead.
 - **Eight trains 車両:** each looks, drives and sounds different, and has its own cab.
-- **Ways to play 運転モード:** drive with hints or without them, sit back with autopilot, watch in relax mode, or try today's challenge, which is the same for everyone.
+- **Ways to play 運転モード:** drive with hints or without them, take on a mission, sit back with autopilot, watch in relax mode, or try today's challenge, which is the same for everyone.
+- **Twelve missions 任務:** short jobs with goals of their own, such as three perfect stops in a row or bringing the last train home through the snow.
+- **Four seasons 四季:** cherry blossom, green summers, red leaves or snow, on every line and at any time of day.
 - **Nine views 視点:** in the driver's seat, among the passengers, beside the track, from above and more. The cab's instruments follow what the train is doing.
-- **A busy world 街のにぎわい:** other trains, working signals, passengers who queue and board, Japanese announcements with captions, and weather that can change along the way.
-- **Stamps and rewards スタンプとごほうび:** collect a stamp at every station, as travellers do in Japan. Good driving earns new liveries and horns.
+- **A busy world 街のにぎわい:** other trains, working signals, passengers who queue, board, find a seat and get up for their stop, Japanese announcements with captions, and weather that can change along the way.
+- **Stamps and rewards スタンプとごほうび:** collect a stamp at every station, as travellers do in Japan. Good driving and finished missions earn new liveries and horns.
 
 ## Gallery ギャラリー
 
 ### Every stop is different 駅ごとに変わる景色
 
 ![Twenty-two pictures, one for each station: neon streets, a canal, golden trees, cherry blossom, an observatory, a red-brick terminus, a fairground, glass towers, hillside houses, a beach resort, a fishing port, sea pines, flower fields, thatched farmhouses, scarlet maples, a hot spring town, a bamboo grove, a fox shrine, a scramble crossing, a castle, a pagoda and a giant robot](public/places.jpg)
+
+### Four seasons 四季の景色
+
+![The same stretch of line at Hotarugaoka four times: cherry blossom in spring, green trees in summer, red leaves in autumn, and snow in winter](public/seasons.jpg)
 
 ### Eight trains 八つの車両
 
@@ -110,9 +116,13 @@ There are on-screen buttons for touch.
 |---|---|
 | ![The blue night train leaving Hoshimachi, below rows of neon signs](public/night-train.jpg) | ![A Hoshimi Line train at Mikazukibashi at sunset, with the Shiokaze Line's platform alongside](public/interchange.jpg) |
 
+| Missions 任務 | People on board 車内の乗客 |
+|---|---|
+| ![The mission page, with twelve picture cards and the finished ones ticked](public/missions.jpg) | ![Passengers standing up and waiting at the doors of a commuter train as it reaches a station, while others stay in their seats](public/passengers.jpg) |
+
 | Stamp book 駅スタンプ | Start screen スタート画面 |
 |---|---|
-| ![The stamp book, with a rubber stamp for every station visited](public/stamp-book.jpg) | ![The start screen, with picture cards for driving, autopilot, relax mode and today's challenge](public/start.jpg) |
+| ![The stamp book, with a rubber stamp for every station visited](public/stamp-book.jpg) | ![The start screen, with picture cards for driving, missions, autopilot, relax mode and today's challenge](public/start.jpg) |
 
 </details>
 
@@ -224,12 +234,12 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite. Good p
 <details>
 <summary><b>All the other files</b></summary>
 
-- **Driving:** `service.ts` and `fleet.ts` (what can be driven, and how other trains behave), `network.ts` (changing trains, and the score for a whole trip), `autopilot.ts` (drives the train by itself, also in the tests)
+- **Driving:** `service.ts` and `fleet.ts` (what can be driven, and how other trains behave), `missions.ts` (the missions and their goals), `network.ts` (changing trains, and the score for a whole trip), `autopilot.ts` (drives the train by itself, also in the tests)
 - **Along the line:** `railway.ts` (track, signals), `stations.ts` and `platform.ts` (platforms, passengers and screen doors), `interchange.ts` (the other line's platforms and trains), `elevated.ts` (the viaduct and the streets below it)
 - **Scenery:** `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `coast.ts` (the sea and shore), `mountain.ts` (the valley, gorge and hot spring town), `foxsights.ts` (the fox shrine), `life.ts` (people, the festival)
 - **Station districts:** `places.ts` and `sights.ts`, drawn in `citysights.ts`, `centralsights.ts` and `countrysights.ts`
-- **Building blocks:** `site.ts` and `layout.ts` (placing objects beside the track), `kit.ts` (shared materials), `models.ts` and `textures.ts` (shapes and surfaces), `figures.ts` and `people.ts` (people and crowds)
-- **Trains:** `nose.ts` (streamlined noses), `carside.ts` (painted sides), `cabin.ts` (seats and passengers inside), `cab.ts` (the driver's cab and its instruments)
+- **Building blocks:** `site.ts` and `layout.ts` (placing objects beside the track), `kit.ts` (shared materials), `seasons.ts` (how plants and the ground change through the year), `models.ts` and `textures.ts` (shapes and surfaces), `figures.ts` and `people.ts` (people and crowds)
+- **Trains:** `nose.ts` (streamlined noses), `carside.ts` (painted sides), `cabin.ts` (seats and still passengers inside), `passengers.ts` (people who move about in the car you sit in), `cab.ts` (the driver's cab and its instruments)
 - **Light and weather:** `atmosphere.ts`, `shadows.ts` and `shading.ts`
 - **Sound:** `audio.ts`, `music.ts` and `announcer.ts`
 - **Screen:** `camera.ts` and `director.ts` (views, and which one relax mode picks), `map.ts` (the metro map and the line strip), `setup.ts` (the start screen), `collection.ts` and `stamps.ts` (rewards and the stamp book)

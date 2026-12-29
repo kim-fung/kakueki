@@ -3,6 +3,9 @@ import { ROUTES, type RouteId } from "./track.ts";
 
 export const TIMES = ["sunrise", "day", "sunset", "night"] as const;
 export const WEATHERS = ["clear", "rain", "snow", "fog"] as const;
+/** The time of year. When it is mixed, each place has the season it is best known for. */
+export const SEASONS = ["mixed", "spring", "summer", "autumn", "winter"] as const;
+export type Season = (typeof SEASONS)[number];
 export type Time = (typeof TIMES)[number];
 export type Weather = (typeof WEATHERS)[number];
 /** What the player can ask for: one kind of weather, or a sky that changes along the way. */
@@ -13,6 +16,7 @@ export const SKIES: readonly Sky[] = ["auto", ...WEATHERS];
 export interface Service {
   route: RouteId;
   train: TrainId;
+  season: Season;
   time: Time;
   weather: Sky;
   expert: boolean;
@@ -25,7 +29,7 @@ export interface Service {
 }
 
 export const DEFAULT_SERVICE: Service = {
-  route: "hoshimi", train: "local", time: "sunset", weather: "clear", expert: false, auto: false, short: true,
+  route: "hoshimi", train: "local", season: "mixed", time: "sunset", weather: "clear", expert: false, auto: false, short: true,
 };
 
 export type Incident =
@@ -68,12 +72,16 @@ const TURNS: Record<Weather, Weather[]> = {
 };
 const FIRST: Weather[] = ["clear", "clear", "clear", "rain", "snow", "fog"];
 
+/** What a kind of weather becomes at this time of year, as it only snows in winter and snows then instead of raining. */
+export const weatherIn = (season: Season, weather: Weather): Weather =>
+  (season === "winter" && weather === "rain" ? "snow" : season !== "winter" && season !== "mixed" && weather === "snow" ? "rain" : weather);
+
 /** Decides where along the line the weather changes, always well before the next station. */
-function createForecast({ route, weather, from = 0 }: Service, seed: number, now?: Weather): Plan["forecast"] {
+function createForecast({ route, weather, season, from = 0 }: Service, seed: number, now?: Weather): Plan["forecast"] {
   if (weather !== "auto") return [{ from: 0, weather }];
   const random = seeded(seed ^ 0x5eed);
   const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)];
-  const forecast = [{ from: 0, weather: now ?? pick(FIRST) }];
+  const forecast = [{ from: 0, weather: now ?? weatherIn(season, pick(FIRST)) }];
   const stations = ROUTES[route].data.stations.slice(from);
   let steady = 0;
   stations.slice(1).forEach(({ stop }, i) => {
@@ -84,7 +92,7 @@ function createForecast({ route, weather, from = 0 }: Service, seed: number, now
       return;
     }
     steady = 0;
-    forecast.push({ from: Math.round(before + (stop - before) * (0.15 + random() * 0.25)), weather: pick(TURNS[forecast[forecast.length - 1].weather]) });
+    forecast.push({ from: Math.round(before + (stop - before) * (0.15 + random() * 0.25)), weather: weatherIn(season, pick(TURNS[forecast[forecast.length - 1].weather])) });
   });
   return forecast;
 }
@@ -141,19 +149,24 @@ export const dayKey = (date: Date) =>
 export const DAILY_ROUTES: RouteId[] = ["hoshimi", "shiokaze", "yukimi", "tenku"];
 export const DAILY_TRAINS: TrainId[] = ["local", "express", "bullet", "commuter", "metro", "railcar", "sleeper", "steam"];
 
+/** The season on a day like "2027-01-05". */
+export const seasonOn = (day: string): Season => (["winter", "spring", "summer", "autumn"] as const)[Math.floor((Number(day.slice(5, 7)) % 12) / 3)];
+
 /** The same service and surprises for everyone on a given day. */
 export function dailyChallenge(day: string): { service: Service; seed: number } {
   let seed = 2166136261;
   for (const c of day) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
   const random = seeded(seed);
   const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)];
+  const season = seasonOn(day);
   return {
     seed,
     service: {
       route: pick(DAILY_ROUTES),
       train: pick(DAILY_TRAINS),
+      season,
       time: pick(TIMES),
-      weather: pick(WEATHERS),
+      weather: weatherIn(season, pick(WEATHERS)),
       expert: true,
       auto: false,
       short: true,

@@ -309,6 +309,14 @@ function buildTerraces(site: Site) {
   const { layout, kit, random } = site;
   const rice = cityMaterial({ map: grainTexture("#6f8f3c", ["#7fa046", "#5d7d30", "#8bab52"], 9000, 2.4), side: THREE.DoubleSide }, 0.4);
   const paddy = cityMaterial({ color: 0x5d6f72, roughness: 0.12, metalness: 0.15, normalMap: kit.water.normalMap, normalScale: new THREE.Vector2(0.16, 0.16), side: THREE.DoubleSide }, 0.1, 0.4);
+  // Flooded in spring, green in summer, golden before the harvest and stubble after it
+  kit.seasons.tint(rice, { spring: [1, 1.15, 0.9], summer: [0.8, 1.15, 0.7], autumn: [2.4, 1.35, 0.75], winter: [1.6, 1.05, 1] });
+  kit.seasons.follow((season) => {
+    const grown = { summer: 0x6f9a38, autumn: 0xc79a3c, winter: 0x7a6448 }[season as string];
+    paddy.color.set(grown ?? 0x5d6f72);
+    paddy.roughness = grown ? 0.95 : 0.12;
+    paddy.normalScale.setScalar(grown ? 0 : 0.16);
+  });
   for (let step = 0; step < TERRACE.steps; step++) {
     const y = FLAT - TERRACE.drop * step;
     const inner = TERRACE.start + step * TERRACE.width + (step ? 0.9 : 3);
@@ -567,6 +575,8 @@ function buildHotSprings(site: Site) {
   // Pines, snowmen and stone lanterns in the garden
   const pine = woodlandGeometry(random);
   const ball = (r: number, y: number) => paint(new THREE.SphereGeometry(r, 14, 10).translate(0, y, 0), 0xf4f7fa);
+  const winter = cityMaterial({ vertexColors: true });
+  kit.seasons.only(winter, ["winter"]);
   const snowman = merge([
     ball(0.5, 0.42), ball(0.34, 1.08), ...[-0.1, 0.1].map((x) => paint(new THREE.SphereGeometry(0.035, 6, 5).translate(x, 1.16, -0.32), 0x15171a)),
     paint(new THREE.CylinderGeometry(0.2, 0.26, 0.26, 12).translate(0, 1.46, 0), 0xb8322c), paint(new THREE.TorusGeometry(0.29, 0.07, 6, 16).rotateX(Math.PI / 2).translate(0, 0.84, 0), 0x2f6fae),
@@ -585,7 +595,7 @@ function buildHotSprings(site: Site) {
       layout.add(toro, kit.props, s, layout.place(s, x + 3, FLAT));
       layout.add(lantern, paperLight, s, layout.place(s, x + 3, FLAT + 1.26));
       site.glow(s, x + 3, FLAT + 1.4, 0xffa850, 0.8);
-    } else layout.add(snowman, kit.props, s, layout.place(s, x, FLAT, -Math.PI / 2 + site.between(-0.5, 0.5)));
+    } else layout.add(snowman, winter, s, layout.place(s, x, FLAT, -Math.PI / 2 + site.between(-0.5, 0.5)));
   }
 
   addSteam(site, [

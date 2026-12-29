@@ -3,7 +3,7 @@ import { test } from "node:test";
 import * as THREE from "three";
 import { Autopilot } from "../src/autopilot.ts";
 import { FLEET, LONGEST_TRAIN, type TrainId } from "../src/fleet.ts";
-import { SKIES, WEATHERS, createPlan, dailyChallenge, dayKey, seeded, type Service } from "../src/service.ts";
+import { SEASONS, SKIES, WEATHERS, createPlan, dailyChallenge, dayKey, seasonOn, seeded, weatherIn, type Season, type Service } from "../src/service.ts";
 import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
 import { LOOP_TAPER, ROUTES, otherEnd, type RouteId } from "../src/track.ts";
 import { VIEWS } from "../src/camera.ts";
@@ -18,6 +18,7 @@ import { changesOn, connectionAt, type Leg } from "../src/network.ts";
 import { MOST, Passengers, type Motion, type Place, type Room } from "../src/passengers.ts";
 import { figureGeometry } from "../src/figures.ts";
 import { PLATFORM_BACK, PLATFORM_FRONT } from "../src/site.ts";
+import { Seasons } from "../src/seasons.ts";
 import { hasScene, stampPicture } from "../src/stamps.ts";
 
 const DT = 1 / 60;
@@ -94,6 +95,42 @@ test("the daily challenge is fixed for a day and changes between days", () => {
   const month = Array.from({ length: 30 }, (_, i) => dailyChallenge(`2027-01-${i + 1}`));
   assert.equal(new Set(month.map((d) => d.seed)).size, 30);
   assert.ok(new Set(month.map((d) => JSON.stringify(d.service))).size > 8);
+});
+
+test("changing weather suits the season, and a mixed one can have anything", () => {
+  const seen = (season: Season) => {
+    const service = { ...new Sim().service, season, weather: "auto" as const };
+    return new Set(Array.from({ length: 80 }, (_, seed) => createPlan(service, seed).forecast).flat().map(({ weather }) => weather));
+  };
+  assert.deepEqual([...seen("mixed")].sort(), [...WEATHERS].sort());
+  assert.deepEqual([...seen("winter")].sort(), ["clear", "fog", "snow"]);
+  for (const season of ["spring", "summer", "autumn"] as const) assert.deepEqual([...seen(season)].sort(), ["clear", "fog", "rain"]);
+  for (const season of SEASONS) assert.equal(weatherIn(season, "clear"), "clear");
+});
+
+test("the daily challenge follows the calendar", () => {
+  assert.deepEqual(["2027-01-05", "2027-03-01", "2027-05-31", "2027-07-20", "2027-09-01", "2027-11-30", "2027-12-01"].map(seasonOn), ["winter", "spring", "spring", "summer", "autumn", "autumn", "winter"]);
+  for (let day = 10; day < 29; day++) {
+    assert.notEqual(dailyChallenge(`2027-01-${day}`).service.weather, "rain");
+    assert.notEqual(dailyChallenge(`2027-07-${day}`).service.weather, "snow");
+  }
+});
+
+test("plants change with the season and go back to how they were", () => {
+  const seasons = new Seasons();
+  const [flowers, grass] = [new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial({ color: 0x5a7a3a })];
+  const own = grass.color.clone();
+  seasons.only(flowers, ["spring", "summer"]);
+  seasons.tint(grass, { autumn: [1.5, 1, 0.5] });
+  const shown = SEASONS.map((season) => {
+    seasons.set(season);
+    return flowers.visible;
+  });
+  assert.deepEqual(shown, [true, true, true, false, false]);
+  seasons.set("autumn");
+  assert.ok(grass.color.r > own.r && grass.color.b < own.b);
+  seasons.set("mixed");
+  assert.deepEqual(grass.color.toArray(), own.toArray());
 });
 
 test("surprises stay within the journey and are reported once", () => {
