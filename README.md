@@ -15,13 +15,13 @@ kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュ�
 
 The trains, scenery, music and sounds are all made in code. There are no model, texture or sound files.
 
-| Along the sea 海沿いの線路 | Hot spring town 雪の温泉街 |
+| Castle at sunset 夕暮れのお城 | Fairground at dusk 夕闇の遊園地 |
 |---|---|
-| ![The Shiokaze Line running beside the sea at sunset](public/coast.jpg) | ![A train leaving a snowy hot spring town at sunset, with lit wooden inns along a stream](public/hot-spring.jpg) |
+| ![A train at Shiromi on the Tenku Line at sunset, below a white castle, cherry trees and a stone wall](public/castle.jpg) | ![A red metro train at Gingakoen on the Hoshimi Line at dusk, beside a big wheel, a roller coaster and striped tents](public/fairground.jpg) |
 
-| Passenger seat 客席 | Castle by the moat お堀とお城 |
+| Sunflowers by the sea ひまわりと海 | Hot spring town 雪の温泉街 |
 |---|---|
-| ![Sitting inside a commuter train among other passengers, with golden trees outside the windows](public/passenger-seat.jpg) | ![Pulling into Shiromi station on the Tenku Line, beside a white castle and its moat](public/castle.jpg) |
+| ![A purple bullet train at Todaimae on the Shiokaze Line, beside sunflowers, a beach and small boats](public/sunflowers.jpg) | ![A red and cream railcar in a snowy hot spring town on the Yukimi Line at sunset, with lit wooden inns and a steaming pool](public/hot-spring.jpg) |
 
 ## How to play 遊び方
 
@@ -82,6 +82,10 @@ There are on-screen buttons for touch.
 <details>
 <summary><b>More pictures もっと見る</b></summary>
 
+| Passenger seat 客席 | Along the sea 海沿いの線路 |
+|---|---|
+| ![Sitting inside a commuter train among other passengers, with golden trees outside the windows](public/passenger-seat.jpg) | ![The Express at a beach resort on the Shiokaze Line at sunset, with palm trees and parasols](public/coast.jpg) |
+
 | Cockpit 運転室 | Driver's seat 運転台 |
 |---|---|
 | ![The whole cab from behind the uniformed driver, with the sea outside](public/cockpit.jpg) | ![Inside the driver's cab at sunset, with the sea outside](public/cab.jpg) |
@@ -92,15 +96,15 @@ There are on-screen buttons for touch.
 
 | Over the river 川を渡る | Station stop 駅に到着 |
 |---|---|
-| ![Crossing a steel river bridge at sunset](public/bridge.jpg) | ![Pulling into Kawabata station](public/station.jpg) |
+| ![Crossing a steel river bridge at sunset](public/bridge.jpg) | ![The Local at Hotarugaoka station, with cherry trees in bloom behind the platform](public/station.jpg) |
 
 | High above the city 高架線から見る街 | Over the gorge 渓谷の鉄橋 |
 |---|---|
-| ![A train on the Tenku Line's viaduct, high above streets and tiled roofs, with a red pagoda behind](public/viaduct.jpg) | ![A train crossing a red arch bridge over a deep gorge, beside a waterfall](public/gorge.jpg) |
+| ![A train on the Tenku Line's viaduct, high above streets and tiled roofs, with a red pagoda behind](public/viaduct.jpg) | ![The steam train crossing a red arch bridge over a deep gorge at sunset, beside a waterfall](public/gorge.jpg) |
 
 | Night train 寝台特急 | Changing lines のりかえ |
 |---|---|
-| ![The night train passing through the city](public/night-train.jpg) | ![A Hoshimi Line train at Mikazukibashi at sunset, with the Shiokaze Line's platform alongside](public/interchange.jpg) |
+| ![The blue night train leaving Hoshimachi, below rows of neon signs](public/night-train.jpg) | ![A Hoshimi Line train at Mikazukibashi at sunset, with the Shiokaze Line's platform alongside](public/interchange.jpg) |
 
 | Stamp book 駅スタンプ | Start screen スタート画面 |
 |---|---|
@@ -125,42 +129,61 @@ In English it would simply be "the local". It is the slowest train on the line, 
 <details>
 <summary><b>What the lines and stations are called 路線と駅の名前</b></summary>
 
-The city and its railway are fictional. Most names on the first line look up at the night sky:
+The city and its railway are fictional, and the stations are listed in the order you reach them.
 
-- **Hoshimi Line** 星見線: "stargazing"
-- **Hoshimachi** 星町: "star town"
-- **Kawabata** 川端: "riverside"
-- **Tsukimidai** 月見台: "moon-viewing heights"
-- **Hotarugaoka** 蛍ヶ丘: "firefly hill"
-- **Subarudai** 昴台: "Pleiades heights"
-- **Mikazukibashi** 三日月橋: "crescent moon bridge"
-- **Gingakoen** 銀河公園: "galaxy park"
-- **Shin-Hoshimi** 新星見: "new Hoshimi"
+#### Hoshimi Line 星見線: "stargazing"
 
-The names on the second line belong to the wind and the sea. It shares Mikazukibashi with the first line:
+Most names on the first line look up at the night sky.
 
-- **Shiokaze Line** 潮風線: "sea breeze"
-- **Kazamizaka** 風見坂: "weathervane hill"
-- **Shiomi** 汐見: "tide view"
-- **Kamomegaura** 鴎ヶ浦: "seagull cove"
-- **Isonoki** 磯ノ木: "tree on the rocky shore"
-- **Todaimae** 灯台前: "in front of the lighthouse"
+| Station | Japanese | Meaning | Change here for |
+|---|---|---|---|
+| **Hoshimachi** | 星町 | star town | |
+| **Kawabata** | 川端 | riverside | |
+| **Tsukimidai** | 月見台 | moon-viewing heights | Yukimi Line |
+| **Hotarugaoka** | 蛍ヶ丘 | firefly hill | |
+| **Subarudai** | 昴台 | Pleiades heights | Tenku Line |
+| **Mikazukibashi** | 三日月橋 | crescent moon bridge | Shiokaze Line |
+| **Gingakoen** | 銀河公園 | galaxy park | |
+| **Shin-Hoshimi** | 新星見 | new Hoshimi | |
 
-The third line climbs into the snow. It starts at Todaimae and ends at Tsukimidai, where it meets the first line:
+#### Shiokaze Line 潮風線: "sea breeze"
 
-- **Yukimi Line** 雪見線: "snow viewing"
-- **Kasumidani** 霞谷: "misty valley"
-- **Takinoue** 滝ノ上: "above the waterfall"
-- **Yukimi-Onsen** 雪見温泉: "snow-viewing hot spring"
-- **Sasamori** 笹森: "bamboo grass woods"
+The names on the second line belong to the wind and the sea.
 
-The fourth line looks down on the city. It runs high above the streets, crossing two of the other lines on its way:
+| Station | Japanese | Meaning | Change here for |
+|---|---|---|---|
+| **Kazamizaka** | 風見坂 | weathervane hill | Tenku Line |
+| **Mikazukibashi** | 三日月橋 | crescent moon bridge | Hoshimi Line |
+| **Shiomi** | 汐見 | tide view | |
+| **Kamomegaura** | 鴎ヶ浦 | seagull cove | |
+| **Isonoki** | 磯ノ木 | tree on the rocky shore | |
+| **Todaimae** | 灯台前 | in front of the lighthouse | Yukimi Line |
 
-- **Tenku Line** 天空線: "the sky"
-- **Akariza** 灯座: "seat of lamps"
-- **Shiromi** 城見: "castle view"
-- **Teramachi** 寺町: "temple town"
-- **Karakuricho** からくり町: "clockwork town"
+#### Yukimi Line 雪見線: "snow viewing"
+
+The third line climbs from the sea into the snow, then comes down to the city.
+
+| Station | Japanese | Meaning | Change here for |
+|---|---|---|---|
+| **Todaimae** | 灯台前 | in front of the lighthouse | Shiokaze Line |
+| **Kasumidani** | 霞谷 | misty valley | |
+| **Takinoue** | 滝ノ上 | above the waterfall | |
+| **Yukimi-Onsen** | 雪見温泉 | snow-viewing hot spring | |
+| **Sasamori** | 笹森 | bamboo grass woods | |
+| **Tsukimidai** | 月見台 | moon-viewing heights | Hoshimi Line |
+
+#### Tenku Line 天空線: "the sky"
+
+The fourth line looks down on the city from high above the streets.
+
+| Station | Japanese | Meaning | Change here for |
+|---|---|---|---|
+| **Akariza** | 灯座 | seat of lamps | |
+| **Subarudai** | 昴台 | Pleiades heights | Hoshimi Line |
+| **Shiromi** | 城見 | castle view | |
+| **Teramachi** | 寺町 | temple town | |
+| **Kazamizaka** | 風見坂 | weathervane hill | Shiokaze Line |
+| **Karakuricho** | からくり町 | clockwork town | |
 
 </details>
 
