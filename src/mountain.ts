@@ -3,6 +3,7 @@ import { SEA_Y, buildLighthouse } from "./coast.ts";
 import { size } from "./layout.ts";
 import { block, cityMaterial, leafCard, merge, paint, tube, woodlandGeometry } from "./models.ts";
 import { Crowd, YUKATA } from "./people.ts";
+import { buildFoxShrine } from "./foxsights.ts";
 import type { Site } from "./site.ts";
 import { addWater, buildTunnels, smooth } from "./terrain.ts";
 import { canvasTexture, grainTexture } from "./textures.ts";
@@ -14,6 +15,8 @@ const GORGE = 46;
 const FALLS = { lateral: -116, height: 52 };
 const TERRACE = { from: 1200, to: 1720, start: 8, width: 11, drop: 2.1, steps: 6 };
 const TOWN: Span = { from: 4160, to: 4620 };
+/** Level ground where the line comes down into the city, before it climbs again. */
+const CITY: Span = { from: 6470, to: 8070 };
 /** The sea lies to the right of this line, measured from the first station. */
 const SHORE_X = 17.2;
 
@@ -23,7 +26,7 @@ const within = ({ from, to }: Span, s: number, margin: number) => smooth((s - fr
 
 type Ground = (s: number, lateral: number) => number;
 
-/** Hills on the left and a valley on the right, from the sea up to snow country and down to the city. */
+/** Hills on the left and a valley on the right, from the sea up to snow country and down to the city, then into the hills on its far side. */
 export function buildMountains(site: Site) {
   const { layout, kit, data } = site;
   const end = data.length;
@@ -35,9 +38,9 @@ export function buildMountains(site: Site) {
   const right = [3.2, 5, 8, 13, 24, 36, 38, 46, 48, 50, 57, 68, 84, 96, 110, 126, 145, 165, 190, 220, 255, 295, 340, 400, 460, ...steps].sort((a, b) => a - b);
   const [gorge] = data.bridges;
   for (const [from, to, material, step] of [
-    [0, gorge.from - 40, kit.forestFloor, 10], [gorge.from - 40, gorge.to + 40, rock, 5], [gorge.to + 40, 6470, kit.forestFloor, 10], [6470, end, kit.ground, 20],
+    [0, gorge.from - 40, kit.forestFloor, 10], [gorge.from - 40, gorge.to + 40, rock, 5], [gorge.to + 40, CITY.from, kit.forestFloor, 10], [CITY.from, CITY.to, kit.ground, 20], [CITY.to, end, kit.forestFloor, 10],
   ] as const) layout.surface(from, to, [...left, ...right], land, material, 7, step);
-  for (const { from, to } of site.except([...data.bridges.map((z) => ({ from: z.from - 4, to: z.to + 4 })), { from: 6470, to: end }])) {
+  for (const { from, to } of site.except([...data.bridges.map((z) => ({ from: z.from - 4, to: z.to + 4 })), CITY])) {
     layout.ribbon([[-11, FLAT + 0.04], [7.5, FLAT + 0.04]], from, to, kit.grass, 6);
   }
 
@@ -50,12 +53,14 @@ export function buildMountains(site: Site) {
 
   buildShore(site, rock);
   buildTunnels(site, { crest: 34, names: ["雪見トンネル"] });
-  plantWoods(site, land);
+  const tree = cedar();
+  plantWoods(site, land, tree);
   buildPeaks(site);
   buildTerraces(site);
   buildGorge(site, land);
   buildHotSprings(site);
   buildBamboo(site, land);
+  for (const place of data.places) if (place.kind === "foxes") buildFoxShrine(site, place, land, tree);
   return land;
 }
 
@@ -235,16 +240,16 @@ function cedar() {
 }
 
 /** Cedars on the high ground with leafy trees lower down, thinned out where they would hide the valley. */
-function plantWoods(site: Site, land: Ground) {
+function plantWoods(site: Site, land: Ground, { geometry, material }: ReturnType<typeof cedar>) {
   const { layout, kit, data, route, random } = site;
   const { grove } = data;
   const [gorge] = data.bridges;
-  const { geometry, material } = cedar();
   const woods = [woodlandGeometry(random), woodlandGeometry(random)];
   const leafy = [0xffffff, 0xd6dcc0, 0xc2cfae, 0xe6d9b4].map((c) => new THREE.Color(c));
   const dark = [0xffffff, 0xdfe6d8, 0xc8d4c6, 0xeef0dc].map((c) => new THREE.Color(c));
-  for (let i = 0; i < 26000; i++) {
-    const s = random() * 6500;
+  const [first, second] = [CITY.from + 30, data.length - CITY.to];
+  for (let i = 0; i < 26000 * (1 + second / first); i++) {
+    const s = i < 26000 ? random() * first : CITY.to + random() * second;
     const side = random() < 0.55 ? -1 : 1;
     const away = 15 + random() ** 1.4 * 420;
     const lateral = side * away;
@@ -259,7 +264,7 @@ function plantWoods(site: Site, land: Ground) {
       // Leave the view across the valley open
       if (y > -13 && away < 150 && random() < (away < 30 ? 0.93 : 0.6)) continue;
     }
-    if (s > grove!.from && s < grove!.to && away < 70) continue;
+    if ((s > grove!.from && s < grove!.to && away < 70) || (side < 0 && away < 215 && route.placeAt(s) === "foxes")) continue;
     const high = smooth((height + y - 8) / 50);
     const autumn = route.placeAt(s) === "maples";
     if (random() < (autumn && height + y < 78 ? 0.2 : 0.3 + high * 0.6)) {
@@ -294,7 +299,7 @@ function buildPeaks(site: Site) {
     return g;
   };
   const shapes = [peak(1), peak(3), peak(6)];
-  [[500, -700, 250], [1150, 760, 290], [1750, -760, 340], [2450, 780, 330], [2950, -800, 420], [3600, 760, 380], [4300, -740, 360], [4850, 780, 400], [5400, -800, 300]].forEach(([s, lateral, height], i) => {
+  [[500, -700, 250], [1150, 760, 290], [1750, -760, 340], [2450, 780, 330], [2950, -800, 420], [3600, 760, 380], [4300, -740, 360], [4850, 780, 400], [5400, -800, 300], [8750, -840, 380], [9850, 160, 270]].forEach(([s, lateral, height], i) => {
     layout.add(shapes[i % 3], kit.forestFloor, s, layout.place(s, lateral, -70, i, size(height * 1.25, height, height * 1.25)), new THREE.Color(0.8, 0.86, 0.95));
   });
 }

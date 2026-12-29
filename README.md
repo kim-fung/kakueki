@@ -9,9 +9,9 @@
 
 ![Four scenes from the game: a green commuter train passing a pagoda at sunset, driving along a rainy neon street at night, the cockpit with its uniformed driver beside sunflowers and the sea, and the white and blue Express arriving among red maples](public/collage.jpg)
 
-kakueki is a short train simulator. Close the doors, follow the signals, and bring the train to rest exactly at the platform marker. A trip along one line takes about five to fourteen minutes. Or choose relax mode, and just watch the view.
+kakueki is a short train simulator. Close the doors, follow the signals, and bring the train to rest exactly at the platform marker. A trip along one line takes about five to fifteen minutes. Or choose relax mode, and just watch the view.
 
-kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュレーターです。ドアを閉め、信号に従い、停止位置にぴったり電車を止めましょう。1つの路線の運転は約5分から14分。景色を眺めるだけの「車窓の旅」もあります。
+kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュレーターです。ドアを閉め、信号に従い、停止位置にぴったり電車を止めましょう。1つの路線の運転は約5分から15分。景色を眺めるだけの「車窓の旅」もあります。
 
 The trains, scenery, music and sounds are all made in code. There are no model, texture or sound files.
 
@@ -58,7 +58,7 @@ There are on-screen buttons for touch.
 
 ## Features 特徴
 
-- **Four lines, 21 stations 路線と駅:** a city line, a coast line, a mountain line and one on a viaduct above the streets. Every station has a place of its own, from a neon crossing to a bamboo grove. Where two lines meet, you can change trains and carry on in the same trip if the other line still has stops ahead.
+- **Four lines, 22 stations 路線と駅:** a city line, a coast line, a mountain line and one on a viaduct above the streets. Every station has a place of its own, from a neon crossing to a fox shrine with a trail of red gates. Where two lines meet, you can change trains and carry on in the same trip if the other line still has stops ahead.
 - **Eight trains 車両:** each looks, drives and sounds different, and has its own cab.
 - **Ways to play 運転モード:** drive with hints or without them, sit back with autopilot, watch in relax mode, or try today's challenge, which is the same for everyone.
 - **Nine views 視点:** in the driver's seat, among the passengers, beside the track, from above and more. The cab's instruments follow what the train is doing.
@@ -69,7 +69,7 @@ There are on-screen buttons for touch.
 
 ### Every stop is different 駅ごとに変わる景色
 
-![Twenty-one pictures, one for each station: neon streets, a canal, golden trees, cherry blossom, an observatory, a red-brick terminus, a fairground, glass towers, hillside houses, a beach resort, a fishing port, sea pines, flower fields, thatched farmhouses, scarlet maples, a hot spring town, a bamboo grove, a scramble crossing, a castle, a pagoda and a giant robot](public/places.jpg)
+![Twenty-two pictures, one for each station: neon streets, a canal, golden trees, cherry blossom, an observatory, a red-brick terminus, a fairground, glass towers, hillside houses, a beach resort, a fishing port, sea pines, flower fields, thatched farmhouses, scarlet maples, a hot spring town, a bamboo grove, a fox shrine, a scramble crossing, a castle, a pagoda and a giant robot](public/places.jpg)
 
 ### Eight trains 八つの車両
 
@@ -85,6 +85,10 @@ There are on-screen buttons for touch.
 | Passenger seat 客席 | Along the sea 海沿いの線路 |
 |---|---|
 | ![Sitting inside a commuter train among other passengers, with golden trees outside the windows](public/passenger-seat.jpg) | ![The Express at a beach resort on the Shiokaze Line at sunset, with palm trees and parasols](public/coast.jpg) |
+
+| Fox shrine 狐の神社 | Red gates at night 夜の鳥居 |
+|---|---|
+| ![A train at Kitsunebi on the Yukimi Line, below red gates that climb through cedars to a shrine](public/fox-shrine.jpg) | ![White fox statues beside the great red gate at night, with lanterns lighting the path up the hill](public/fox-gates.jpg) |
 
 | Cockpit 運転室 | Driver's seat 運転台 |
 |---|---|
@@ -161,7 +165,7 @@ The names on the second line belong to the wind and the sea.
 
 #### Yukimi Line 雪見線: "snow viewing"
 
-The third line climbs from the sea into the snow, then comes down to the city.
+The third line climbs from the sea into the snow, comes down to the city, and ends in the hills on the other side.
 
 | Station | Japanese | Meaning | Change here for |
 |---|---|---|---|
@@ -171,6 +175,7 @@ The third line climbs from the sea into the snow, then comes down to the city.
 | **Yukimi-Onsen** | 雪見温泉 | snow-viewing hot spring | |
 | **Sasamori** | 笹森 | bamboo grass woods | |
 | **Tsukimidai** | 月見台 | moon-viewing heights | Hoshimi Line |
+| **Kitsunebi** | 狐火 | fox fire, the ghostly flames that foxes light in old stories | |
 
 #### Tenku Line 天空線: "the sky"
 
@@ -221,7 +226,7 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite. Good p
 
 - **Driving:** `service.ts` and `fleet.ts` (what can be driven, and how other trains behave), `network.ts` (changing trains, and the score for a whole trip), `autopilot.ts` (drives the train by itself, also in the tests)
 - **Along the line:** `railway.ts` (track, signals), `stations.ts` and `platform.ts` (platforms, passengers and screen doors), `interchange.ts` (the other line's platforms and trains), `elevated.ts` (the viaduct and the streets below it)
-- **Scenery:** `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `coast.ts` (the sea and shore), `mountain.ts` (the valley, gorge and hot spring town), `life.ts` (people, the festival)
+- **Scenery:** `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `coast.ts` (the sea and shore), `mountain.ts` (the valley, gorge and hot spring town), `foxsights.ts` (the fox shrine), `life.ts` (people, the festival)
 - **Station districts:** `places.ts` and `sights.ts`, drawn in `citysights.ts`, `centralsights.ts` and `countrysights.ts`
 - **Building blocks:** `site.ts` and `layout.ts` (placing objects beside the track), `kit.ts` (shared materials), `models.ts` and `textures.ts` (shapes and surfaces), `figures.ts` and `people.ts` (people and crowds)
 - **Trains:** `nose.ts` (streamlined noses), `carside.ts` (painted sides), `cabin.ts` (seats and passengers inside), `cab.ts` (the driver's cab and its instruments)

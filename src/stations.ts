@@ -52,6 +52,7 @@ const STATION_LOOKS: Record<Place, StationLook> = {
   castle: { shape: "gable", roof: 0x4d5a63, trim: 0x3d4850, pattern: "tiles", posts: [0xf6f3ea, 0x2f3a44], wall: 0xf3efe4 },
   temple: { shape: "gable", roof: 0x3f4a4c, trim: 0x303a3c, pattern: "tiles", posts: [0xc23f28, 0x7a2418] },
   robot: { shape: "butterfly", roof: 0x2f6fc0, posts: [0xe9edf2, 0xf0c02e] },
+  foxes: { shape: "gable", roof: 0x3f4a46, trim: 0x303a36, pattern: "tiles", posts: [0xd2452a, 0x23262b] },
   bamboo: { shape: "gable", roof: 0x5f7046, trim: 0x4e5e39, pattern: "thatch", posts: [0x8a9a55, 0x6b7a42] },
 };
 

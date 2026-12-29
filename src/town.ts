@@ -10,7 +10,7 @@ import { shrineAt } from "./life.ts";
 import type { Place, Scenery, Span } from "./track.ts";
 
 /** Districts whose buildings are all their own, so the usual streets of offices and houses stay away. */
-const OWN_BUILDINGS: Place[] = ["park", "hillside", "estate", "resort", "pines", "flowers", "thatch", "maples", "temple"];
+const OWN_BUILDINGS: Place[] = ["park", "hillside", "estate", "resort", "pines", "flowers", "thatch", "maples", "foxes", "temple"];
 /** Where the usual street is kept but the front row of buildings is different. */
 const OWN_FRONT: Place[] = ["canal", "tower"];
 

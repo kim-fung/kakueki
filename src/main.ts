@@ -470,8 +470,8 @@ function bindQuality() {
   });
 }
 
-/** The Shiokaze Line's scores start afresh, since it gained two stations. */
-const SCORED: Record<RouteId, string> = { hoshimi: "hoshimi", shiokaze: "shiokaze6", yukimi: "yukimi", tenku: "tenku2" };
+/** A line's scores start afresh when it gains a station. */
+const SCORED: Record<RouteId, string> = { hoshimi: "hoshimi", shiokaze: "shiokaze6", yukimi: "yukimi7", tenku: "tenku2" };
 const bestKey = (service: Service, day?: string) => day ? `daily-${day}` : `best-${SCORED[service.route]}-${service.train}-${service.weather}-${service.expert ? "expert" : "relaxed"}-${service.short ? "short" : "full"}`;
 
 /** Applies one menu choice to the service being set up. */

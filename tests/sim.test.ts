@@ -371,7 +371,7 @@ test("every station has scenery of its own, shared only where lines meet", () =>
       seen.set(place, name);
     }
   }
-  assert.equal(seen.size, 21);
+  assert.equal(seen.size, 22);
 });
 
 test("routes are laid out sensibly", () => {
@@ -453,7 +453,7 @@ test("the announcer says where to change lines", () => {
   assert.match(next(1).english, /Change here for the Hoshimi Line/);
   assert.match(next(1).japanese, /星見線は、お乗り換えです/);
   assert.doesNotMatch(next(2).english, /Change here/);
-  // The Yukimi Line ends at Tsukimidai, so there is nowhere left for it to take anyone
+  // Only where the other line goes any further
   const hoshimi = createAnnouncements(new Sim());
   ROUTES.hoshimi.data.stations.forEach((_, station) => {
     assert.equal(/Change here/.test(hoshimi.next(station).english), connectionAt("hoshimi", station) !== undefined);
@@ -498,7 +498,7 @@ test("every change of trains leads to a line with stops still to come", () => {
     const to = connectionAt(route, i);
     return to ? [`${route} ${i} > ${to.route} ${to.from}`] : [];
   }));
-  assert.deepEqual(found, ["hoshimi 4 > tenku 1", "hoshimi 5 > shiokaze 1", "shiokaze 0 > tenku 4", "shiokaze 1 > hoshimi 5", "shiokaze 5 > yukimi 0", "yukimi 5 > hoshimi 2", "tenku 1 > hoshimi 4", "tenku 4 > shiokaze 0"]);
+  assert.deepEqual(found, ["hoshimi 2 > yukimi 5", "hoshimi 4 > tenku 1", "hoshimi 5 > shiokaze 1", "shiokaze 0 > tenku 4", "shiokaze 1 > hoshimi 5", "shiokaze 5 > yukimi 0", "yukimi 5 > hoshimi 2", "tenku 1 > hoshimi 4", "tenku 4 > shiokaze 0"]);
   for (const train of trains) {
     for (const route of routes) assert.ok(changesOn({ route, train, short: false }).length, `${train} never changes on ${route}`);
   }
@@ -506,7 +506,7 @@ test("every change of trains leads to a line with stops still to come", () => {
 
 test("a train joined partway along a line starts there, and a careful driver still does well", () => {
   for (const train of trains) {
-    for (const [route, from] of [["hoshimi", 2], ["hoshimi", 4], ["hoshimi", 5], ["shiokaze", 1], ["tenku", 1], ["tenku", 4]] as [RouteId, number][]) {
+    for (const [route, from] of [["hoshimi", 2], ["hoshimi", 4], ["hoshimi", 5], ["shiokaze", 1], ["yukimi", 5], ["tenku", 1], ["tenku", 4]] as [RouteId, number][]) {
       for (let seed = 1; seed <= 6; seed++) {
         const { sim, events } = complete({ route, train, from, expert: true, short: false }, seed);
         const label = `${train} ${route} from ${from}, seed ${seed}`;
@@ -526,13 +526,22 @@ test("a train joined partway along a line starts there, and a careful driver sti
   assert.equal(sim.dueAt - sim.clock, allowed);
 });
 
+test("a train that joins a single line past the loop never meets the one coming the other way", () => {
+  const { sim, events } = complete({ route: "yukimi", train: "local", from: 5, expert: true, short: false }, 3);
+  assert.deepEqual(sim.stops, [5, 6]);
+  assert.equal(sim.opposing!.gone, true);
+  assert.equal(sim.opposing!.blocking, false);
+  assert.ok(!events.some((e) => e.type === "red-passed"));
+  for (let seed = 1; seed <= 40; seed++) assert.ok(createPlan({ ...sim.service }, seed).incidents.every((i) => i.kind !== "held"));
+});
+
 test("every station has its own stamp, shared where lines meet", () => {
-  assert.equal(STAMP_STATIONS.length, 21);
+  assert.equal(STAMP_STATIONS.length, 22);
   const pictures = STAMP_STATIONS.map(({ name }) => {
     assert.ok(hasScene(name), `${name} has no picture`);
     return stampPicture(name, { day: "2027-01-05", perfect: false });
   });
-  assert.equal(new Set(pictures).size, 21);
+  assert.equal(new Set(pictures).size, 22);
 });
 
 test("stamps are kept once each and can gain a gold star", () => {

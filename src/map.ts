@@ -19,9 +19,9 @@ const PATHS: Record<RouteId, [x: number, y: number, station?: number][]> = {
   shiokaze: [
     [829, 64, 0], [763, 130], [763, 180, 1], [763, 306], [740, 329, 2], [639, 430], [621, 430, 3], [481, 430, 4], [340, 430, 5],
   ],
-  // From the last stop on the coast, the long way round through the mountains to Tsukimidai
+  // From the last stop on the coast, the long way round through the mountains to Tsukimidai, then north into the hills
   yukimi: [
-    [340, 430, 0], [222, 430, 1], [190, 430], [145, 385], [145, 357, 2], [145, 285], [174, 256, 3], [205, 225], [285, 225, 4], [350, 225], [395, 180, 5],
+    [340, 430, 0], [222, 430, 1], [190, 430], [145, 385], [145, 357, 2], [145, 285], [174, 256, 3], [205, 225], [285, 225, 4], [350, 225], [395, 180, 5], [395, 62, 6],
   ],
   // South to north through the centre, then east over the hills
   tenku: [
@@ -33,7 +33,7 @@ const PATHS: Record<RouteId, [x: number, y: number, station?: number][]> = {
 const LEGENDS: Record<RouteId, [x: number, y: number]> = { hoshimi: [62, -76], shiokaze: [62, -46], yukimi: [62, -16], tenku: [62, 14] };
 type Side = "above" | "below" | "left" | "right";
 const SIDES: Record<RouteId, Partial<Record<number, Side>>> = {
-  hoshimi: { 5: "right" }, shiokaze: { 0: "right", 2: "left", 3: "below" }, yukimi: { 2: "left", 3: "left" }, tenku: { 0: "left", 2: "left", 5: "below" },
+  hoshimi: { 5: "right" }, shiokaze: { 0: "right", 2: "left", 3: "below" }, yukimi: { 2: "left", 3: "left", 6: "right" }, tenku: { 0: "left", 2: "left", 5: "below" },
 };
 
 /** Where a train at a distance along the line sits on the map. */
@@ -147,7 +147,7 @@ export function metroMap(journey?: { service: Pick<Service, "route" | "train">; 
     <path d="${STREETS}" fill="none" stroke="#1d2536" stroke-width="3"/>
     <path d="M22 408 L52 356 L78 392 L118 262 L146 318 L186 190 L222 262 L246 226 L290 330 L312 306 L352 408Z" fill="#222c46"/>
     <path d="M186 190 L171 238 L182 231 L190 243 L206 230Z M118 262 L106 301 L116 294 L128 282Z M52 356 L40 382 L50 378 L62 370Z" fill="#46527a"/>
-    <path d="M212 196 Q262 150 318 152 T372 60 T384 ${top}" fill="none" stroke="#1d4a66" stroke-width="11" stroke-linecap="round"/>
+    <path d="M212 196 Q262 150 318 152 T348 60 T352 ${top}" fill="none" stroke="#1d4a66" stroke-width="11" stroke-linecap="round"/>
     <path d="M60 330 Q100 306 146 318 T260 338 T436 376" fill="none" stroke="#1d4a66" stroke-width="11" stroke-linecap="round"/>
     <path d="M664 ${top} Q640 -40 668 10 T692 180 Q690 300 560 336 T408 430 V480" fill="none" stroke="#1d4a66" stroke-width="20"/>
     <text x="800" y="452" text-anchor="middle" font-size="14" fill="#9cc6da" letter-spacing="3">Shiokaze Bay 潮風湾</text>

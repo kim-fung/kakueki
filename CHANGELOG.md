@@ -1,5 +1,13 @@
 # Changelog 更新履歴
 
+## 3.8.0
+
+- A new last stop on the Yukimi Line, Kitsunebi (狐火, "fox fire"). The line now carries on north from Tsukimidai, through the city and up into the hills. It has seven stations, and there are 22 in all.
+  - Red gates climb through the cedars to a shrine guarded by white foxes, with tea houses along the street and red lilies across the line. After dark the lanterns light up, and pale blue flames wander between the gates.
+  - It has its own stamp, which now counts towards collecting them all.
+- Change to the Yukimi Line at Tsukimidai for a short ride to the shrine, from any train on the Hoshimi Line that stops there.
+- Best scores on the Yukimi Line start again, because the trip is longer.
+
 ## 3.7.0
 
 - Two new camera views, for every train. Press C to step through them, or their number:

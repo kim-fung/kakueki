@@ -5,7 +5,7 @@ import type { Builder } from "./sights.ts";
 import type { Site } from "./site.ts";
 import type { Place } from "./track.ts";
 
-/** The hot spring town and bamboo grove are part of the mountains, so they aren't listed here. */
+/** The hot spring town, bamboo grove and fox shrine are part of the mountains, so they aren't listed here. */
 const BUILDERS: Partial<Record<Place, Builder>> = { ...cityPlaces, ...centralPlaces, ...countryPlaces };
 
 /** Gives each station a district of its own. Call before the ordinary streets and houses fill in the rest. */

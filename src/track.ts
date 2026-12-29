@@ -17,7 +17,7 @@ export type Scenery = "city" | "suburb" | "village" | "wild";
 export type Place =
   | "neon" | "canal" | "tower" | "blossom" | "estate" | "brick" | "park" | "skyline"
   | "hillside" | "resort" | "harbour" | "pines" | "flowers"
-  | "thatch" | "maples" | "spa" | "bamboo"
+  | "thatch" | "maples" | "spa" | "bamboo" | "foxes"
   | "scramble" | "castle" | "temple" | "robot";
 
 /** Passing place on a single-track line, where trains in opposite directions meet. */
@@ -335,7 +335,7 @@ export const ROUTES: Record<RouteId, Route> = {
     kanji: "雪見線",
     kana: "ゆきみせん",
     detail: "Over the snowy mountains, with steep hills",
-    length: 7900,
+    length: 9300,
     otherTrack: 0,
     stations: [
       { name: "Todaimae", kanji: "灯台前", kana: "とうだいまえ", stop: 160 },
@@ -344,6 +344,7 @@ export const ROUTES: Record<RouteId, Route> = {
       { name: "Yukimi-Onsen", kanji: "雪見温泉", kana: "ゆきみおんせん", stop: 4330 },
       { name: "Sasamori", kanji: "笹森", kana: "ささもり", stop: 5720 },
       { name: "Tsukimidai", kanji: "月見台", kana: "つきみだい", stop: 7500 },
+      { name: "Kitsunebi", kanji: "狐火", kana: "きつねび", stop: 8900 },
     ],
     transfers: [{ station: 0, line: "shiokaze", lateral: 12, setting: "shore" }, { station: 5, line: "hoshimi", lateral: 12, setting: "city" }],
     short: 3,
@@ -355,18 +356,21 @@ export const ROUTES: Record<RouteId, Route> = {
       { from: 0, kmh: 50 }, { from: 240, kmh: 55 }, { from: 820, kmh: 60 }, { from: 1340, kmh: 50 }, { from: 1540, kmh: 60 },
       { from: 2640, kmh: 50 }, { from: 2840, kmh: 55 }, { from: 3290, kmh: 60 }, { from: 4150, kmh: 45 }, { from: 4500, kmh: 55 },
       { from: 5560, kmh: 50 }, { from: 5770, kmh: 55 }, { from: 6820, kmh: 60 }, { from: 7340, kmh: 50 },
+      { from: 7560, kmh: 60 }, { from: 8680, kmh: 50 },
     ],
-    signals: [320, 860, 1350, 1535, 2080, 2650, 2835, 3270, 3910, 4140, 4365, 5040, 5570, 5755, 6250, 6815, 7350, 7535],
-    crossings: [1640, 4560, 6600, 7000, 7240],
+    signals: [320, 860, 1350, 1535, 2080, 2650, 2835, 3270, 3910, 4140, 4365, 5040, 5570, 5755, 6250, 6815, 7350, 7535, 8050, 8600, 8935],
+    crossings: [1640, 4560, 6600, 7000, 7240, 7840, 8240, 8560],
     curves: [
       { from: 240, to: 780, angle: -0.6 }, { from: 820, to: 1360, angle: 0.5 }, { from: 1560, to: 2060, angle: -0.45 },
       { from: 2100, to: 2640, angle: 0.55 }, { from: 3290, to: 3530, angle: 0.25 }, { from: 3930, to: 4150, angle: -0.24 },
       { from: 4510, to: 5030, angle: -0.55 }, { from: 5060, to: 5560, angle: 0.5 }, { from: 5770, to: 6230, angle: 0.5 },
       { from: 6270, to: 6800, angle: -0.55 }, { from: 6830, to: 7200, angle: 0.35 },
+      { from: 7580, to: 8000, angle: -0.5 }, { from: 8040, to: 8540, angle: 0.4 },
     ],
     grades: [
       { from: 480, to: 1370, permille: 29 }, { from: 1560, to: 2670, permille: 30.5 }, { from: 2840, to: 3040, permille: 25 },
       { from: 3290, to: 4140, permille: 30 }, { from: 4500, to: 5590, permille: -34 }, { from: 5770, to: 7310, permille: -33 },
+      { from: 7700, to: 8660, permille: 22 },
     ],
     tunnels: [{ from: 3560, to: 3900 }],
     bridges: [{ from: 3060, to: 3250 }],
@@ -374,11 +378,12 @@ export const ROUTES: Record<RouteId, Route> = {
       { from: 0, to: 480, kind: "village" }, { from: 480, to: 1340, kind: "wild" }, { from: 1340, to: 1760, kind: "village" },
       { from: 1760, to: 2660, kind: "wild" }, { from: 2660, to: 2900, kind: "village" }, { from: 2900, to: 4140, kind: "wild" },
       { from: 4140, to: 4640, kind: "village" }, { from: 4640, to: 6180, kind: "wild" }, { from: 6180, to: 6480, kind: "suburb" },
-      { from: 6480, to: 7900, kind: "city" },
+      { from: 6480, to: 8060, kind: "city" }, { from: 8060, to: 8420, kind: "suburb" }, { from: 8420, to: 9300, kind: "village" },
     ],
     places: [
       { from: 0, to: 480, kind: "flowers" }, { from: 1340, to: 1760, kind: "thatch" }, { from: 2480, to: 3040, kind: "maples" },
       { from: 4140, to: 4640, kind: "spa" }, { from: 5470, to: 6160, kind: "bamboo" }, { from: 7060, to: 7900, kind: "tower" },
+      { from: 8640, to: 9160, kind: "foxes" },
     ],
     loop: { from: 4150, to: 4480, station: 3 },
   }),

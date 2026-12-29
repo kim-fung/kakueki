@@ -131,14 +131,21 @@ class Opposing {
   private dwell = 6;
   private passed = false;
 
-  /** `expected` is when the player should reach the loop, so that neither train waits for long. */
-  constructor(route: Route, plan: Plan, expected: number) {
+  /**
+   * `expected` is when the player should reach the loop, so that neither train waits for long.
+   * Leave it out if the player joins the line past the loop, where the two have already met.
+   */
+  constructor(route: Route, plan: Plan, expected?: number) {
     const loop = route.data.loop!;
     this.loop = loop;
     this.waitAt = route.data.stations[loop.station].stop - LONGEST_TRAIN;
-    this.position = route.data.length - 1150;
+    this.position = Math.min(route.data.length - 1150, this.waitAt + 2540);
     const held = plan.incidents.find((i) => i.kind === "held");
-    this.delay = Math.max(expected - 140, 0) + plan.opposingDelay + (held?.seconds ?? 0);
+    this.delay = Math.max((expected ?? 0) - 140, 0) + plan.opposingDelay + (held?.seconds ?? 0);
+    if (expected === undefined) {
+      this.passed = true;
+      this.position = -LONGEST_TRAIN - 100;
+    }
   }
 
   get gone(): boolean {
@@ -259,7 +266,8 @@ export class Sim {
     this.current = this.stops[0];
     this.position = this.route.data.stations[this.current].stop;
     this.weather = this.weatherAt(this.position);
-    if (this.route.data.loop) this.opposing = new Opposing(this.route, this.plan, this.timeToLoop());
+    const { loop } = this.route.data;
+    if (loop) this.opposing = new Opposing(this.route, this.plan, this.current <= loop.station ? this.timeToLoop() : undefined);
     else this.leader = new Leader(this.route, this.train.stops[this.service.route], this.plan);
     this.clock = START_CLOCK[this.service.time];
     this.dueAt = this.clock + BOARDING_TIME + this.legTime(0, 1);
