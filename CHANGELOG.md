@@ -1,5 +1,9 @@
 # Changelog 更新履歴
 
+## 3.9.4
+
+- The picture for Autopilot on the start screen shows the driver at the controls again.
+
 ## 3.9.3
 
 - A new picture for Relax on the start screen: the view from a window seat beside the sea.
