@@ -13,6 +13,7 @@ import { createAnnouncements } from "../src/announcer.ts";
 import { sideOpenings } from "../src/carside.ts";
 import { Collection, MISSION_REWARDS, REWARDS, STAMP_STATIONS, type Saved } from "../src/collection.ts";
 import { Layout } from "../src/layout.ts";
+import { signFor } from "../src/loading.ts";
 import { mapPoint } from "../src/map.ts";
 import { MISSIONS, missionPlan, missionTrip, tripOf, type Mission } from "../src/missions.ts";
 import { changesOn, connectionAt, type Leg } from "../src/network.ts";
@@ -122,6 +123,18 @@ test("every choice on the start screen has a picture", () => {
     ...routes.flatMap((route) => [...seasonCards(route), ...SEASONS.flatMap((season) => [...timeCards(route, season), ...weatherCards(route, season)])]),
   ];
   assert.deepEqual(cards.map(({ picture }) => picture).filter((name) => !existsSync(new URL(`../public/preview/${name}.webp`, import.meta.url))), []);
+});
+
+test("the loading screen shows where a journey starts and stops next", () => {
+  const sign = (service: Partial<Service>) => {
+    const { code, name, next } = signFor({ route: "hoshimi", train: "local", season: "mixed", time: "day", weather: "clear", expert: false, auto: false, short: false, ...service });
+    return [code, name, next.name];
+  };
+  const { stations } = ROUTES.hoshimi.data;
+  assert.deepEqual(sign({}), ["H01", stations[0].name, stations[1].name]);
+  assert.deepEqual(sign({ from: 2 }), ["H03", stations[2].name, stations[3].name]);
+  const [stop] = FLEET.express.stops.hoshimi.filter((station) => station > 0);
+  assert.deepEqual(sign({ train: "express" }), ["H01", stations[0].name, stations[stop].name]);
 });
 
 test("the daily challenge follows the calendar", () => {

@@ -64,7 +64,7 @@ const STREETS = [
   ...[790, 890, 990].map((x) => `M${x} -84 V${290 - (x - 790) / 8}`), "M100 60 H330 M100 140 H330 M150 40 V160 M236 40 V160",
 ].join(" ");
 
-const code = (id: RouteId, station: number) => `${LINE_CODES[id]}${String(station + 1).padStart(2, "0")}`;
+export const stationCode = (id: RouteId, station: number) => `${LINE_CODES[id]}${String(station + 1).padStart(2, "0")}`;
 
 /** A line on the map, with its corners rounded off. */
 function trace(path: [x: number, y: number, station?: number][]) {
@@ -100,7 +100,7 @@ export function metroMap(journey?: { service: Pick<Service, "route" | "train">; 
       const [tx, ty, anchor] = places[SIDES[id][index!] ?? "above"];
       return `<circle cx="${x}" cy="${y}" r="${skipped ? 5 : 9}" fill="${skipped ? color : "#fff"}" stroke="${skipped ? "#141a27" : color}" stroke-width="${skipped ? 2 : 5}"/>
         <text x="${tx}" y="${ty}" text-anchor="${anchor}" font-size="14" font-weight="700" fill="#f8f4ec"${skipped ? ' opacity="0.6"' : ""}>${name}</text>
-        <text x="${tx}" y="${ty + 16}" text-anchor="${anchor}" font-size="13" fill="#c3c8d2"${skipped ? ' opacity="0.6"' : ""}>${kanji} ${code(id, index!)}</text>`;
+        <text x="${tx}" y="${ty + 16}" text-anchor="${anchor}" font-size="13" fill="#c3c8d2"${skipped ? ' opacity="0.6"' : ""}>${kanji} ${stationCode(id, index!)}</text>`;
     }).join("");
     const [bx, by] = LEGENDS[id];
     return `<g${faded ? ' opacity="0.45"' : ""}>
@@ -118,7 +118,7 @@ export function metroMap(journey?: { service: Pick<Service, "route" | "train">; 
     const { stations, transfers } = ROUTES[id].data;
     const met = transfers.filter((t) => t.station === index && ids.indexOf(t.line) > ids.indexOf(id));
     if (!met.length) return [];
-    const codes = [code(id, index!), ...met.map((t) => code(t.line, otherEnd(id, t).station))];
+    const codes = [stationCode(id, index!), ...met.map((t) => stationCode(t.line, otherEnd(id, t).station))];
     const side = SIDES[id][index!];
     const [tx, ty, anchor] = side === "above" ? [x, y - 60, "middle"] : side === "below" ? [x, y + 34, "middle"] : side === "right" ? [x + 26, y - 50, "start"] : [x + 18, y + 27, "start"];
     return [`<circle cx="${x}" cy="${y}" r="15" fill="#141a27"/><circle cx="${x}" cy="${y}" r="11" fill="#fff" stroke="#f8f4ec" stroke-width="5"/><circle cx="${x}" cy="${y}" r="6" fill="#141a27"/>

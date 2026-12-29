@@ -242,7 +242,7 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite. Good p
 - **Trains:** `nose.ts` (streamlined noses), `carside.ts` (painted sides), `cabin.ts` (seats and still passengers inside), `passengers.ts` (people who move about in the car you sit in), `cab.ts` (the driver's cab and its instruments)
 - **Light and weather:** `atmosphere.ts`, `shadows.ts`, `shading.ts` and `detail.ts` (what phones and the lowest graphics leave out)
 - **Sound:** `audio.ts`, `music.ts` and `announcer.ts`
-- **Screen:** `camera.ts` and `director.ts` (views, and which one relax mode picks), `map.ts` (the metro map and the line strip), `setup.ts` (the start screen), `collection.ts` and `stamps.ts` (rewards and the stamp book)
+- **Screen:** `camera.ts` and `director.ts` (views, and which one relax mode picks), `map.ts` (the metro map and the line strip), `setup.ts` (the start screen), `loading.ts` (the station sign shown while loading, drawn in `index.html`), `collection.ts` and `stamps.ts` (rewards and the stamp book)
 
 </details>
 

@@ -1,5 +1,11 @@
 # Changelog 更新履歴
 
+## 3.9.2
+
+- **A loading screen 読み込み画面:** a station sign with a passing train now covers the wait while the game opens and while a journey is made ready. Before a journey it shows the station you start from, the next stop and the colour of the line.
+  - The clock only starts once you can see the track, so slow devices no longer lose time at the first station.
+  - If the game can't load, it says so and offers to try again, instead of staying blank.
+
 ## 3.9.1
 
 - **Much lighter on phones:**

@@ -61,14 +61,16 @@ export class TrainAudio {
   private special?: HornId;
 
   /** Must be called from a click or key press, or browsers keep the sound blocked. */
-  start() {
-    if (this.ctx) {
+  /** Browsers only allow sound straight after a tap or key press. Starting quietly then lets it be heard later on. */
+  start(quiet = false) {
+    if (this.ctx && this.master) {
       void this.ctx.resume();
+      this.master.gain.setTargetAtTime(quiet || this.muted ? 0 : 0.5, this.ctx.currentTime, 0.03);
       return;
     }
     const ctx = (this.ctx = new AudioContext());
     this.master = ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.5;
+    this.master.gain.value = quiet || this.muted ? 0 : 0.5;
     this.master.connect(ctx.destination);
     this.effects = ctx.createGain();
     this.effects.connect(this.master);

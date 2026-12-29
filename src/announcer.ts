@@ -69,6 +69,7 @@ export class Announcer {
   /** Kept so the browser does not discard an utterance before it finishes. */
   private current?: SpeechSynthesisUtterance;
   private muted = false;
+  private unlocked = false;
 
   constructor() {
     this.pickVoice();
@@ -79,6 +80,13 @@ export class Announcer {
   private pickVoice() {
     const voices = (this.synth?.getVoices() ?? []).filter((v) => /^ja\b/i.test(v.lang.replace("_", "-")));
     this.voice = voices.find((v) => /natural/i.test(v.name)) ?? voices.find((v) => v.localService) ?? voices[0];
+  }
+
+  /** Some phones only allow a voice that first spoke straight after a tap, so this says nothing at all. */
+  unlock() {
+    if (this.unlocked) return;
+    this.unlocked = true;
+    this.synth?.speak(new SpeechSynthesisUtterance(""));
   }
 
   speak(text: string) {

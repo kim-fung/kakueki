@@ -12,6 +12,41 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='85' font-size='85'>🚃</text></svg>" />
     <title>kakueki 各駅 – Japanese train simulator</title>
+    <!-- The loading screen has to show before anything else arrives, so it lives here -->
+    <style>
+      html { background: #1d2740; }
+      body { margin: 0; }
+      #loading {
+        --strip: #ff7a5c;
+        position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        padding: 16px; box-sizing: border-box; text-align: center; color: #f8f4ec;
+        background: linear-gradient(#141a2b, #2b3858);
+        font-family: system-ui, "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+      }
+      #loading.gone { opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0s 0.4s; }
+      #loading p { margin: 0; }
+      #loading .sign { position: relative; width: min(440px, 100%); padding-top: 22px; border-radius: 6px; background: #fbfaf6; color: #1b2130; }
+      #loading .code { position: absolute; top: 14px; left: 14px; padding: 3px 8px; border: 3px solid var(--strip); border-radius: 7px; font-weight: 800; font-size: 0.9rem; }
+      #loading .code:empty { display: none; }
+      #loading .kanji { font-size: clamp(2.3rem, 11vw, 3.3rem); font-weight: 800; line-height: 1.15; letter-spacing: 0.08em; text-indent: 0.08em; }
+      #loading .name { margin-top: 2px; font-size: 1.15rem; font-weight: 600; }
+      #loading .strip { position: relative; height: 20px; margin-top: 16px; background: var(--strip); clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%); }
+      #loading .strip::after { content: ""; position: absolute; left: calc(50% - 10px); width: 20px; height: 20px; background: #1b2130; }
+      #loading .next { min-height: 1.4em; padding: 9px 16px 13px; text-align: right; font-size: 0.95rem; font-weight: 600; }
+      #loading .next-name { margin-left: 6px; font-weight: 500; color: #505869; }
+      #loading .posts { width: min(440px, 100%); height: 48px; background: linear-gradient(90deg, transparent 18%, #8d97ab 18% calc(18% + 7px), transparent calc(18% + 7px) calc(82% - 7px), #8d97ab calc(82% - 7px) 82%, transparent 82%); }
+      #loading .track { position: relative; margin-top: -28px; width: min(440px, 100%); overflow: hidden; border-bottom: 3px solid #8d97ab; }
+      #loading .train { display: block; width: 100%; animation: passing 2.8s -0.9s linear infinite; }
+      #loading .train svg { display: block; width: 190px; margin: 0 auto; }
+      #loading .text { margin-top: 20px; font-weight: 600; }
+      #loading .text-ja { margin-top: 3px; font-size: 0.92rem; color: #c3c8d2; }
+      #loading button { display: none; margin-top: 16px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 8px; font: inherit; font-weight: 700; color: #23130e; background: #ff7a5c; cursor: pointer; }
+      #loading button:focus-visible { outline: 3px solid #ffd23e; outline-offset: 2px; }
+      #loading.failed button { display: block; }
+      #loading.failed .train { animation: none; }
+      @keyframes passing { from { transform: translateX(-75%); } to { transform: translateX(75%); } }
+      @media (prefers-reduced-motion: reduce) { #loading .train { animation: none; } #loading.gone { transition: none; } }
+    </style>
   </head>
   <body>
     <canvas id="view" aria-label="View of the train. Drag to look around and scroll to zoom."></canvas>
@@ -61,6 +96,40 @@
 
     <div id="fade" aria-hidden="true"></div>
     <main id="panel"></main>
+
+    <div id="loading">
+      <div class="sign">
+        <span class="code"></span>
+        <p class="kanji" lang="ja">各駅</p>
+        <p class="name">kakueki</p>
+        <div class="strip"></div>
+        <p class="next"><span class="next-ja" lang="ja">まもなく発車</span><span class="next-name">Departing soon</span></p>
+      </div>
+      <div class="posts"></div>
+      <div class="track" aria-hidden="true"><span class="train"><svg viewBox="0 0 190 28">
+        <g fill="#e9ecf0"><rect x="1" y="3" width="60" height="19" rx="2.5"/><rect x="64" y="3" width="60" height="19" rx="2.5"/><path d="M127 5.500q0-2.500 2.500-2.500h48q6 0 8.500 8l2.500 8q.5 3-2.500 3h-59z"/></g>
+        <path fill="var(--strip)" d="M1 15.500h60v3.500H1zM64 15.500h60v3.500H64zM127 15.500h60.600l.9 3.500H127z"/>
+        <path fill="#26304a" d="M6 6.500h11v6.500H6zM25 6.500h11v6.500H25zM44 6.500h11v6.500H44zM69 6.500h11v6.500H69zM88 6.500h11v6.500H88zM107 6.500h11v6.500H107zM132 6.500h11v6.500H132zM151 6.500h11v6.500H151zM172 6.500h6.500q3 0 4.500 6.500h-11z"/>
+        <g fill="#59637a"><circle cx="11" cy="24.500" r="3"/><circle cx="19" cy="24.500" r="3"/><circle cx="43" cy="24.500" r="3"/><circle cx="51" cy="24.500" r="3"/><circle cx="74" cy="24.500" r="3"/><circle cx="82" cy="24.500" r="3"/><circle cx="106" cy="24.500" r="3"/><circle cx="114" cy="24.500" r="3"/><circle cx="137" cy="24.500" r="3"/><circle cx="145" cy="24.500" r="3"/><circle cx="170" cy="24.500" r="3"/><circle cx="178" cy="24.500" r="3"/></g>
+      </svg></span></div>
+      <div role="status"><p class="text">Getting the trains ready…</p><p class="text-ja" lang="ja">電車を準備しています</p></div>
+      <button type="button" onclick="location.reload()">Reload</button>
+    </div>
+    <noscript><style>#loading { display: none !important; }</style><p style="padding: 24px; color: #f8f4ec">kakueki needs JavaScript. Turn it on in your browser settings, then reload the page.</p></noscript>
+    <script>
+      // Says so if the game can't load, instead of leaving the train to go round forever
+      {
+        const fail = () => {
+          const screen = document.getElementById("loading");
+          if (screen.classList.contains("gone")) return;
+          screen.classList.add("failed");
+          screen.querySelector(".text").textContent = "The game couldn't load. Check your connection, then reload the page.";
+          screen.querySelector(".text-ja").textContent = "読み込めませんでした";
+        };
+        addEventListener("error", ({ target }) => (target === window || /^(SCRIPT|LINK)$/.test(target.tagName)) && fail(), true);
+        addEventListener("unhandledrejection", fail);
+      }
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -13,6 +13,7 @@ import { CameraRig, VIEWS, VIEW_NAMES, type Shot, type View } from "./camera.ts"
 import { Autopilot } from "./autopilot.ts";
 import { Director } from "./director.ts";
 import { FLEET, type TrainId } from "./fleet.ts";
+import { hideLoading, isEarly, isLoading, shown, showLoading, signFor } from "./loading.ts";
 import { changesOn, connectionAt, mostPossible, totalScore, type Connection, type Leg } from "./network.ts";
 import { MISSIONS, missionPlan, missionTrip, tripOf, type Goal, type GoalState, type Mission } from "./missions.ts";
 import { LINE_COLORS, LineStrip, MAP, mapPoint, metroMap } from "./map.ts";
@@ -67,7 +68,7 @@ function loadCollection() {
   }
 }
 
-type Mode = "menu" | "playing" | "paused" | "finished";
+type Mode = "menu" | "loading" | "playing" | "paused" | "finished";
 let mode: Mode = "menu";
 let view: View = "cab";
 /** The service set up in the menu. The one being driven is `sim.service`. */
@@ -109,6 +110,15 @@ let quality: Quality = savedQuality ?? (detail.phone ? "medium" : "high");
 let autoQuality = savedQuality === undefined;
 
 const panel = $("panel");
+for (const type of ["keydown", "keyup", "click"]) {
+  addEventListener(type, (event) => {
+    if (!isEarly(event) || (event instanceof KeyboardEvent && !["Enter", "Space", "NumpadEnter"].includes(event.code))) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+}
+// Everything below keeps the page busy, so let the loading screen appear first
+await shown();
 let renderer: THREE.WebGLRenderer;
 try {
   renderer = new THREE.WebGLRenderer({
@@ -117,6 +127,7 @@ try {
 } catch (error) {
   panel.innerHTML = `<section class="card"><h1>3D graphics are unavailable</h1>
     <p>This game needs WebGL. Turn on hardware acceleration in your browser settings, or try another browser.</p></section>`;
+  hideLoading();
   throw error;
 }
 
@@ -144,6 +155,7 @@ function showWorld(id: RouteId) {
   shownNight = NaN;
 }
 showWorld(service.route);
+await shown();
 
 /** Trains are built the first time they are needed, then swapped in and out. */
 const depot = new Map<string, Train>();
@@ -398,11 +410,10 @@ function boardConnection({ route, from }: Connection) {
   // A minute and a half to walk across the platform
   const clock = sim.clock + 90;
   onward = { ...sim.service, route, from, short: false };
-  resetGame();
-  sim.startAt(clock);
-  $("hud").hidden = false;
-  if (mode !== "playing") resume();
-  announceStation(announce.boarding(sim.current));
+  setOff(() => {
+    resetGame();
+    sim.startAt(clock);
+  }, worlds.has(route));
 }
 
 /** Presses the stamp for a station the player drove to, or set off from. */
@@ -1021,9 +1032,12 @@ async function share() {
 /** How full the trains are at each time of day. */
 const BUSY: Record<Time, number> = { sunrise: 0.9, day: 0.62, sunset: 0.85, night: 0.5 };
 
+/** The service about to run. */
+const nextService = (): Service => onward ?? relaxing ?? (challenge ? dailyChallenge(challenge).service : mission?.service) ?? { ...service };
+
 function resetGame() {
   const daily = challenge ? dailyChallenge(challenge) : undefined;
-  const chosen = onward ?? relaxing ?? daily?.service ?? mission?.service ?? { ...service };
+  const chosen = nextService();
   // Other trains and surprises differ every run, except in the daily challenge
   const seed = daily?.seed ?? Math.floor(Math.random() * 2 ** 31);
   sim = new Sim(onEvent, chosen, mission ? missionPlan(mission, chosen, weatherBefore) : createPlan(chosen, seed, !relaxing, weatherBefore));
@@ -1063,12 +1077,42 @@ function newTrip() {
   collected = { stamps: [], rewards: [] };
 }
 
+/** Milliseconds the loading screen stays up for at least, so that it never just flashes past. */
+const LOADING = 800;
+
+/** Gets the next journey ready and begins it. Unless its line is already built, a loading screen covers the wait. */
+function setOff(prepare: () => void, ready = false) {
+  const go = () => {
+    $("hud").hidden = false;
+    if (mode !== "playing") resume();
+    announceStation(announce.boarding(sim.current));
+  };
+  if (ready) {
+    prepare();
+    go();
+    return;
+  }
+  void (async () => {
+    mode = "loading";
+    const since = performance.now();
+    audio.start(true);
+    announcer.unlock();
+    await showLoading(signFor(nextService()));
+    prepare();
+    panel.hidden = true;
+    frameScene();
+    // The first pictures of a new place are the slowest
+    await pictures(2);
+    await new Promise((resolve) => setTimeout(resolve, since + LOADING - performance.now()));
+    go();
+    hideLoading();
+  })();
+}
+
 function startGame() {
+  if (isLoading()) return;
   newTrip();
-  resetGame();
-  $("hud").hidden = false;
-  resume();
-  announceStation(announce.boarding(sim.current));
+  setOff(resetGame);
 }
 
 function leaveGame() {
@@ -1124,8 +1168,7 @@ function updateRelax(dt: number) {
   const next = connectionAt(relaxing.route, sim.current) ?? { route: lines[(lines.indexOf(relaxing.route) + 1) % lines.length], from: undefined };
   relaxing = { ...relaxing, ...next };
   weatherBefore = sim.weather;
-  resetGame();
-  announceStation(announce.boarding(sim.current));
+  setOff(resetGame, worlds.has(relaxing.route));
 }
 
 function wake() {
@@ -1313,6 +1356,13 @@ const slowFrames = {
 
 let previousTime = 0;
 let accumulator = 0;
+let drawn = 0;
+
+/** Resolves once this many more pictures of the scene have been drawn. */
+async function pictures(count: number) {
+  const enough = drawn + count;
+  while (drawn < enough) await new Promise(requestAnimationFrame);
+}
 
 /** Milliseconds between pictures while the game is paused or hidden behind the menu. */
 const RESTING = 100;
@@ -1384,11 +1434,14 @@ function frame(time: number) {
   updateConditions(moving);
   atmosphere.update(clock, dt, route, sim.position, sim.velocity);
   atmosphere.render();
+  drawn++;
 }
 
 document.body.insertAdjacentHTML("beforeend", INK);
 renderer.setAnimationLoop(frame);
 showMenu();
+await pictures(2);
+hideLoading();
 
 if (import.meta.env.DEV) {
   Object.assign(window, { game: { get sim() { return sim; }, get train() { return train; }, director, rig, metroMap, set view(v: View) { view = v; }, get world() { return world; }, renderer, atmosphere, camera, scene: atmosphere.scene } });
