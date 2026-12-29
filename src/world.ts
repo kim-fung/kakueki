@@ -3,6 +3,7 @@ import type { Conditions } from "./kit.ts";
 import { setGroundPlane, setSnow, setSnowLine, setStreetLight, setTunnels, setWet } from "./models.ts";
 import { buildCoast } from "./coast.ts";
 import { buildMountains } from "./mountain.ts";
+import { buildElevated } from "./elevated.ts";
 import { buildInterchange } from "./interchange.ts";
 import { buildPlaces } from "./places.ts";
 import { buildFestival, buildFireworks, buildPavements } from "./life.ts";
@@ -46,20 +47,27 @@ export function createWorld(id: RouteId): World {
     buildLandmark(site, { s: 7470, lateral: -248 });
   }
   else if (route.data.coast !== undefined) buildCoast(site);
-  else {
+  else if (site.deck) {
+    site.street(() => {
+      buildGround(site);
+      buildRivers(site);
+      buildLandmark(site, { s: 900, lateral: -330 });
+    });
+    buildElevated(site);
+  } else {
     buildGround(site);
     buildRivers(site);
     buildTunnels(site, { crest: 34, names: ["月見トンネル"] });
     buildLandmark(site);
   }
   for (const transfer of route.data.transfers) buildInterchange(site, transfer);
-  buildPlaces(site);
-  const updateTraffic = buildTown(site);
+  site.street(() => buildPlaces(site));
+  const updateTraffic = site.street(() => buildTown(site));
   const setSignals = buildSignals(site);
   const setCrossingLights = buildCrossings(site);
   const passengers = buildStations(site);
   const setWorks = buildWorks(site);
-  const updatePavements = buildPavements(site);
+  const updatePavements = site.street(() => buildPavements(site));
   const { festival } = route.data;
   const updateFestival = festival && buildFestival(site, festival);
   const updateFireworks = festival && buildFireworks(site, { s: festival.to + 260, lateral: -190, from: festival.from - 620, to: festival.to + 330 });
@@ -86,10 +94,12 @@ export function createWorld(id: RouteId): World {
       setTunnels(tunnels.filter(({ span }) => span.to > trainPosition - 700 && span.from < trainPosition + reach + 160));
       const { x, z, heading } = route.trackAt(trainPosition + 40);
       const slope = route.gradeAt(trainPosition + 40);
-      setGroundPlane(x, z, route.heightAt(trainPosition + 40), Math.sin(heading) * slope, -Math.cos(heading) * slope);
+      setGroundPlane(x, z, route.heightAt(trainPosition + 40) - site.deck, Math.sin(heading) * slope, -Math.cos(heading) * slope);
       site.kit.updateWater(time);
-      updateTraffic(dt, trainPosition);
-      updatePavements(dt, trainPosition);
+      site.street(() => {
+        updateTraffic(dt, trainPosition);
+        updatePavements(dt, trainPosition);
+      });
       updateFestival?.(dt, trainPosition);
       for (const update of site.updates) update(dt, time, trainPosition);
       return updateFireworks?.(dt, trainPosition) ?? 0;

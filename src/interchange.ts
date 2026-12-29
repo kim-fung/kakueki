@@ -1,14 +1,17 @@
 import * as THREE from "three";
+import { buildViaduct } from "./elevated.ts";
 import { size } from "./layout.ts";
 import { LINE_CODES, LINE_COLORS } from "./map.ts";
 import { buildStations, buildTrack } from "./railway.ts";
 import { PLATFORM_BACK, PLATFORM_FRONT, Site } from "./site.ts";
 import { concourseFront, transferSign } from "./textures.ts";
-import { ROUTES, Route, type Span, type Transfer } from "./track.ts";
+import { ROUTES, Route, otherEnd, type Span, type Transfer } from "./track.ts";
 import { Train } from "./train.ts";
 
 /** How far the short piece of the other line runs past its platform. */
 const REACH = 620;
+/** The same for a line that crosses straight over or under this one. */
+const ACROSS = 420;
 const BEND = 230;
 /** How far from this line another one goes under the hills. */
 const HILL_EDGE = 78;
@@ -22,18 +25,21 @@ export function buildInterchange(site: Site, transfer: Transfer) {
   const side = Math.sign(transfer.lateral);
   const { setting } = transfer;
   // A line that begins here has only a little track behind the platform
-  const stop = setting === "hills" ? line.stations[0].stop : REACH;
-  const length = stop + REACH;
+  const across = setting === "across";
+  const reach = across ? ACROSS : REACH;
+  const stop = setting === "hills" ? line.stations[0].stop : reach;
+  const length = stop + reach;
   const angle = (side * Math.PI) / 2;
   const plan = {
     ...line, length, stations: [{ ...main, stop }], transfers: [], limits: [{ from: 0, kmh: 60 }],
-    signals: [], crossings: [], tunnels: [] as Span[], bridges: [], loop: undefined, festival: undefined, grove: undefined, coast: undefined, inland: undefined, grades: undefined, snowLine: undefined,
+    signals: [], crossings: [], roads: undefined, tunnels: [] as Span[], bridges: [], loop: undefined, festival: undefined, grove: undefined, coast: undefined, inland: undefined, grades: undefined, snowLine: undefined,
     places: [{ from: 0, to: length, kind: site.route.placeAt(main.stop)! }],
     scenery: [{ from: 0, to: length, kind: setting === "city" ? "city" as const : "wild" as const }],
     curves: {
       city: [{ from: stop - 78 - BEND, to: stop - 78, angle }, { from: stop + 20, to: stop + 20 + BEND, angle }],
       hills: [{ from: stop + 30, to: stop + 30 + BEND, angle }],
       shore: [],
+      across: [],
     }[setting],
   };
   const route = new Route(plan);
@@ -45,9 +51,13 @@ export function buildInterchange(site: Site, transfer: Transfer) {
   }
   const beside = new Site(route, 31);
   const { root } = beside.layout;
-  const [here, there] = [site.route.offsetAt(main.stop, transfer.lateral), route.trackAt(stop)];
-  root.rotation.y = there.heading - here.heading;
-  root.position.set(here.x, site.route.heightAt(main.stop), here.z).sub(new THREE.Vector3(there.x, 0, there.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), root.rotation.y));
+  // Where the two lines cross, measured along each of them
+  const at = across ? main.stop + transfer.at! : main.stop;
+  const crossing = across ? stop + otherEnd(data.id, transfer).at! : stop;
+  const there = route.trackAt(crossing);
+  const here = site.route.offsetAt(at, transfer.lateral);
+  root.rotation.y = there.heading - here.heading + (across ? Math.PI / 2 : 0);
+  root.position.set(here.x, site.route.heightAt(main.stop) + beside.deck - site.deck, here.z).sub(new THREE.Vector3(there.x, 0, there.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), root.rotation.y));
   root.updateMatrixWorld(true);
   layout.root.add(root);
 
@@ -58,14 +68,17 @@ export function buildInterchange(site: Site, transfer: Transfer) {
       points.push(beside.layout.point([s, x, 0]).applyMatrix4(root.matrixWorld));
     }
   }
-  site.obstacles.push(...points);
+  // Streets carry on below a line overhead, though nothing tall can stand there
+  if (beside.deck) for (const side of [-1, 1]) site.reserve(at - 11, at + 11, side < 0 ? -length : site.out(1, 24), side < 0 ? -24 : length);
+  else site.obstacles.push(...points);
 
   buildTrack(beside);
   buildStations(beside, line.stations[line.stations.length - 1].kanji);
   for (const { from } of plan.tunnels) buildShed(beside, from);
+  if (beside.deck) buildViaduct(beside, [{ from: crossing - site.other - 15.5, to: crossing + 15.5 + site.other }]);
   beside.finish();
   beside.layout.show(stop, length);
-  joinPlatforms(site, transfer);
+  if (!across) joinPlatforms(site, transfer);
   hangSigns(site, transfer);
   if (setting === "city") buildConcourse(site, transfer);
 

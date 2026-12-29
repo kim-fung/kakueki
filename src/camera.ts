@@ -209,7 +209,9 @@ export class CameraRig {
     const { data } = route;
     let s = standAhead(sim);
     while (blocked(route, s) && s < front + 700) s += 10;
-    const styles: [number, number][] = data.otherTrack
+    const styles: [number, number][] = data.deck
+      ? [[-5.2, 2.2], [data.otherTrack + 14.2, 2.4 - data.deck], [-6.4, 5.6], [-14.2, 2.4 - data.deck], [data.otherTrack + 6.6, 7.2]]
+      : data.otherTrack
       ? [[-5.2, 2.2], [data.otherTrack + 5.1, 1.7], [-6.4, 5.6], [data.otherTrack + 6.6, 7.2]]
       : [[5.4, 2.1], [-4.1, 2], [7.5, 4.6], [6.2, 1.5]];
     const [lateral, y] = styles[Math.floor(s / 37) % styles.length];

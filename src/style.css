@@ -227,11 +227,8 @@ footer { justify-content: space-between; margin-top: auto; }
 /* A tick as well as a colour, so the choice is clear to everyone */
 .picks input:checked + .face::after { content: "✓"; position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; display: grid; place-items: center; font-size: 0.85rem; font-weight: 800; color: #23130e; background: var(--accent); border-radius: 50%; }
 .setup .card > .picks img { aspect-ratio: 14 / 5; }
-.line .picks { --columns: 1 !important; }
-.line .picks .face { flex-direction: row; align-items: center; }
-.line .picks img { width: 44%; }
-.line .picks .text { flex: 1; padding: 10px 40px 10px 16px; }
-.line .picks .ja { display: block; }
+.line .picks { --columns: 2 !important; }
+.line .picks img { aspect-ratio: 2; }
 .line .picks small { margin-top: 4px; }
 .sky .picks .text { padding: 6px 8px 8px; font-size: 0.92rem; }
 .sky .picks label .ja { display: block; }
@@ -338,7 +335,11 @@ footer { justify-content: space-between; margin-top: auto; }
   .actions { margin: 0 -20px -20px; padding: 12px 20px 20px; }
   #panel.setup { padding: 0; place-items: start stretch; }
   .setup .card { min-height: 100dvh; padding: 16px; border-radius: 0; }
-  .line .picks .text { padding: 8px 34px 8px 12px; }
+  .line .picks { --columns: 1 !important; }
+  .line .picks .face { flex-direction: row; align-items: center; }
+  .line .picks img { width: 44%; aspect-ratio: 16 / 9; }
+  .line .picks .text { flex: 1; padding: 8px 34px 8px 12px; }
+  .line .picks .ja { display: block; }
   .setup .actions { margin: auto -16px -16px; padding: 12px 16px 16px; bottom: 0; border-radius: 0; }
   .setup .actions button { padding: 0 11px; font-size: 0.92rem; }
   .setup .actions .more, .setup .actions button:not(.primary) .ja { display: none; }
@@ -362,9 +363,7 @@ footer { justify-content: space-between; margin-top: auto; }
 }
 
 @media (max-height: 500px) {
-  .line .picks { --columns: 3 !important; }
-  .line .picks .face { flex-direction: column; align-items: stretch; }
-  .line .picks img { width: 100%; aspect-ratio: 2; }
+  .line .picks { --columns: 4 !important; }
   .setup .page { margin-top: 4px; }
   header, footer { padding: 6px 12px; }
   header { gap: 6px 12px; flex-wrap: nowrap; white-space: nowrap; }

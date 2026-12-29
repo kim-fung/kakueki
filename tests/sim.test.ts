@@ -5,7 +5,7 @@ import { Autopilot } from "../src/autopilot.ts";
 import { FLEET, type TrainId } from "../src/fleet.ts";
 import { SKIES, WEATHERS, createPlan, dailyChallenge, dayKey, type Service } from "../src/service.ts";
 import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
-import { ROUTES, type RouteId } from "../src/track.ts";
+import { ROUTES, otherEnd, type RouteId } from "../src/track.ts";
 import { VIEWS } from "../src/camera.ts";
 
 import { createAnnouncements } from "../src/announcer.ts";
@@ -351,7 +351,7 @@ test("every station has scenery of its own, shared only where lines meet", () =>
       seen.set(place, name);
     }
   }
-  assert.equal(seen.size, 17);
+  assert.equal(seen.size, 21);
 });
 
 test("routes are laid out sensibly", () => {
@@ -401,12 +401,21 @@ test("the map marker moves steadily from one end of each line to the other", () 
 
 test("lines that meet agree on where, in the world and on the map", () => {
   for (const id of routes) {
-    for (const { station, line, lateral } of ROUTES[id].data.transfers) {
-      const back = ROUTES[line].data.transfers.find((t) => t.line === id);
+    for (const transfer of ROUTES[id].data.transfers) {
+      const { station, line, lateral, setting } = transfer;
+      const back = otherEnd(id, transfer);
       assert.ok(back, `${line} doesn't list ${id}`);
       const [here, there] = [ROUTES[id].data.stations[station], ROUTES[line].data.stations[back.station]];
       assert.deepEqual([here.name, here.kanji, here.kana], [there.name, there.kanji, there.kana]);
-      assert.equal(lateral, -back.lateral);
+      assert.equal(lateral + back.lateral, 0);
+      // Where one line passes over the other, both are straight and clear of their platforms
+      assert.equal(setting === "across", back.setting === "across");
+      if (setting === "across") {
+        assert.ok(ROUTES[id].data.deck || ROUTES[line].data.deck);
+        const at = here.stop + transfer.at!;
+        assert.ok(transfer.at! > 30 || transfer.at! < -90);
+        for (const c of ROUTES[id].data.curves) assert.ok(at < c.from || at > c.to, `${id} bends at ${at}`);
+      }
       assert.deepEqual(mapPoint(id, here.stop), mapPoint(line, there.stop));
     }
   }
@@ -462,7 +471,7 @@ test("every change of trains leads to a line with stops still to come", () => {
     const to = connectionAt(route, i);
     return to ? [`${route} ${i} > ${to.route} ${to.from}`] : [];
   }));
-  assert.deepEqual(found, ["hoshimi 5 > shiokaze 1", "shiokaze 1 > hoshimi 5", "shiokaze 5 > yukimi 0", "yukimi 5 > hoshimi 2"]);
+  assert.deepEqual(found, ["hoshimi 5 > shiokaze 1", "hoshimi 7 > tenku 0", "shiokaze 1 > hoshimi 5", "shiokaze 5 > yukimi 0", "yukimi 5 > hoshimi 2", "tenku 5 > hoshimi 0"]);
   for (const train of trains) {
     for (const route of routes) assert.ok(changesOn({ route, train, short: false }).length, `${train} never changes on ${route}`);
   }
@@ -491,12 +500,12 @@ test("a train joined partway along a line starts there, and a careful driver sti
 });
 
 test("every station has its own stamp, shared where lines meet", () => {
-  assert.equal(STAMP_STATIONS.length, 17);
+  assert.equal(STAMP_STATIONS.length, 21);
   const pictures = STAMP_STATIONS.map(({ name }) => {
     assert.ok(hasScene(name), `${name} has no picture`);
     return stampPicture(name, { day: "2027-01-05", perfect: false });
   });
-  assert.equal(new Set(pictures).size, 17);
+  assert.equal(new Set(pictures).size, 21);
 });
 
 test("stamps are kept once each and can gain a gold star", () => {
@@ -514,12 +523,12 @@ test("every reward can be earned, once, and switched off", () => {
   const book = new Collection();
   assert.deepEqual(book.finish("hoshimi", 0.79, ["hoshimi"]), []);
   const earned = [
-    ...book.finish("hoshimi", 0.8, []), ...book.finish("shiokaze", 1, []), ...book.finish("yukimi", 0.9, []),
-    ...book.finish("hoshimi", 1, ["shiokaze", "yukimi", "hoshimi"]),
+    ...book.finish("hoshimi", 0.8, []), ...book.finish("shiokaze", 1, []), ...book.finish("yukimi", 0.9, []), ...book.finish("tenku", 0.9, []),
+    ...book.finish("hoshimi", 1, ["shiokaze", "yukimi", "hoshimi", "tenku"]),
     ...STAMP_STATIONS.flatMap(({ name }, i) => book.visit(name, "2027-01-05", i < 5).rewards),
   ].map((r) => r.id);
   assert.deepEqual([...earned].sort(), REWARDS.map((r) => r.id).sort());
-  assert.deepEqual((["local", "express", "vintage", "sleeper"] as const).map((train) => book.paintFor(train)), ["starlight", "breeze", "snowfall", "meteor"]);
+  assert.deepEqual((["local", "express", "vintage", "bullet", "sleeper"] as const).map((train) => book.paintFor(train)), ["starlight", "breeze", "snowfall", "bluesky", "meteor"]);
   // Only one horn at a time
   assert.equal(book.horn, "melody");
   book.use("whistle", true);

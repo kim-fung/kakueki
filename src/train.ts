@@ -87,6 +87,10 @@ const PAINTS: Record<PaintId, { livery: Partial<Livery>; lounge?: Partial<Livery
   snowfall: {
     livery: { body: "#f1f4fa", stripes: [[0, 14, "#5f55a8"], [140, 116, "#5f55a8"], [134, 6, "#ffffff"]], flecks: "#ffffff" }, look: { roof: 0x6d7288 },
   },
+  bluesky: {
+    livery: { body: "#f4f9fd", stripes: [[0, 30, "#2f9fe0"], [150, 12, "#2f9fe0"], [165, 4, "#ffd257"]] },
+    look: { roof: 0x2f9fe0, noseColors: [0x2f9fe0, 0xf4f9fd, 0xffd257] },
+  },
   meteor: {
     livery: { body: "#15171c", stripes: [[20, 6, "#dcae45"], [150, 6, "#dcae45"], [236, 6, "#dcae45"]], flecks: "#ffe2a0" },
     lounge: { body: "#15171c", stripes: [[8, 6, "#dcae45"], [236, 6, "#dcae45"]], front: "#dcae45" }, look: { roof: 0x2e3138 },

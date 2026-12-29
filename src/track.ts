@@ -17,7 +17,8 @@ export type Scenery = "city" | "suburb" | "village" | "wild";
 export type Place =
   | "neon" | "canal" | "tower" | "blossom" | "estate" | "brick" | "park" | "skyline"
   | "hillside" | "resort" | "harbour" | "pines" | "flowers"
-  | "thatch" | "maples" | "spa" | "bamboo";
+  | "thatch" | "maples" | "spa" | "bamboo"
+  | "scramble" | "castle" | "temple" | "robot";
 
 /** Passing place on a single-track line, where trains in opposite directions meet. */
 export interface Loop extends Span {
@@ -32,8 +33,11 @@ export interface Transfer {
   /**
    * How the other line's tracks leave: curving away at both ends under a station hall ("city"),
    * straight along the sea ("shore"), or starting here and heading into the hills ("hills").
+   * One at a different height passes straight over or under this one ("across").
    */
-  setting: "city" | "shore" | "hills";
+  setting: "city" | "shore" | "hills" | "across";
+  /** Where a line at a different height crosses, in metres past the stopping point. */
+  at?: number;
 }
 
 /** A slope, in metres climbed per thousand. Negative goes down. */
@@ -50,12 +54,16 @@ export interface RouteData {
   length: number;
   /** Lateral position of the second track, or 0 on a single-track line. */
   otherTrack: number;
+  /** Height of the rails above the street, on a line that runs on a viaduct. */
+  deck?: number;
   stations: Station[];
   /** Speed limits in km/h, each applying from `from` until the next entry. */
   limits: { from: number; kmh: number }[];
   /** Each signal protects the track up to the next one. */
   signals: number[];
   crossings: number[];
+  /** Roads that pass underneath a viaduct. */
+  roads?: number[];
   curves: (Span & { angle: number })[];
   /** Slopes, which ease in and out. Everywhere else is level. */
   grades?: Grade[];
@@ -83,7 +91,7 @@ export interface RouteData {
   coast?: number;
 }
 
-export type RouteId = "hoshimi" | "shiokaze" | "yukimi";
+export type RouteId = "hoshimi" | "shiokaze" | "yukimi" | "tenku";
 
 export interface TrackPoint {
   x: number;
@@ -266,7 +274,10 @@ export const ROUTES: Record<RouteId, Route> = {
       { from: 6230, to: 6900, kind: "park" }, { from: 7330, to: 8200, kind: "skyline" },
     ],
     festival: { from: 3590, to: 3860 },
-    transfers: [{ station: 2, line: "yukimi", lateral: -12, setting: "city" }, { station: 5, line: "shiokaze", lateral: -12, setting: "city" }],
+    transfers: [
+      { station: 0, line: "tenku", lateral: 0, setting: "across", at: 59 }, { station: 2, line: "yukimi", lateral: -12, setting: "city" },
+      { station: 5, line: "shiokaze", lateral: -12, setting: "city" }, { station: 7, line: "tenku", lateral: 0, setting: "across", at: -128 },
+    ],
     short: 3,
     showcase: 0,
   }),
@@ -371,4 +382,53 @@ export const ROUTES: Record<RouteId, Route> = {
     ],
     loop: { from: 4170, to: 4480, station: 3 },
   }),
+  tenku: new Route({
+    id: "tenku",
+    name: "Tenku Line",
+    kanji: "天空線",
+    kana: "てんくうせん",
+    detail: "High above the streets, through the middle of the city",
+    length: 6080,
+    otherTrack: 3.8,
+    deck: 10,
+    stations: [
+      { name: "Shin-Hoshimi", kanji: "新星見", kana: "しんほしみ", stop: 160 },
+      { name: "Akariza", kanji: "灯座", kana: "あかりざ", stop: 1200 },
+      { name: "Shiromi", kanji: "城見", kana: "しろみ", stop: 2250 },
+      { name: "Teramachi", kanji: "寺町", kana: "てらまち", stop: 3350 },
+      { name: "Karakuricho", kanji: "からくり町", kana: "からくりちょう", stop: 4450 },
+      { name: "Hoshimachi", kanji: "星町", kana: "ほしまち", stop: 5480 },
+    ],
+    transfers: [{ station: 0, line: "hoshimi", lateral: 0, setting: "across", at: 75 }, { station: 5, line: "hoshimi", lateral: 0, setting: "across", at: -130 }],
+    short: 3,
+    showcase: 1,
+    limits: [
+      { from: 0, kmh: 60 }, { from: 980, kmh: 55 }, { from: 1240, kmh: 65 }, { from: 2060, kmh: 55 }, { from: 2290, kmh: 70 },
+      { from: 2880, kmh: 60 }, { from: 3200, kmh: 55 }, { from: 3400, kmh: 65 }, { from: 4280, kmh: 55 }, { from: 4490, kmh: 65 }, { from: 5250, kmh: 50 },
+    ],
+    signals: [
+      300, 540, 790, 1010, 1235, 1480, 1700, 1900, 2070, 2285, 2520, 2760, 2980, 3170, 3385, 3620, 3860, 4080, 4270, 4485, 4720, 4960, 5120, 5300, 5515,
+    ],
+    crossings: [],
+    roads: [380, 640, 900, 1090, 1420, 1640, 1960, 2560, 3080, 3560, 3780, 4120, 4600, 4880, 5190, 5640],
+    curves: [
+      { from: 320, to: 620, angle: 0.5 }, { from: 660, to: 960, angle: -0.6 }, { from: 1300, to: 1600, angle: 0.45 },
+      { from: 1830, to: 2080, angle: -0.4 }, { from: 2440, to: 2660, angle: 0.3 }, { from: 2890, to: 3200, angle: 0.55 },
+      { from: 3440, to: 3740, angle: -0.5 }, { from: 3800, to: 4100, angle: 0.4 }, { from: 4580, to: 4860, angle: -0.45 }, { from: 4900, to: 5180, angle: 0.4 },
+    ],
+    tunnels: [{ from: 1720, to: 1789 }],
+    bridges: [{ from: 2710, to: 2860 }],
+    scenery: [{ from: 0, to: 6080, kind: "city" }],
+    places: [
+      { from: 0, to: 640, kind: "skyline" }, { from: 960, to: 1600, kind: "scramble" }, { from: 2020, to: 2600, kind: "castle" },
+      { from: 3090, to: 3770, kind: "temple" }, { from: 4140, to: 4860, kind: "robot" }, { from: 5210, to: 6080, kind: "neon" },
+    ],
+  }),
 };
+
+/** The same meeting of two lines, as the other line sees it. Lines can meet more than once. */
+export function otherEnd(id: RouteId, { station, line }: Transfer): Transfer {
+  const { name } = ROUTES[id].data.stations[station];
+  const { stations, transfers } = ROUTES[line].data;
+  return transfers.find((t) => t.line === id && stations[t.station].name === name)!;
+}

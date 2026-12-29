@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Aspect } from "./sim.ts";
-import { CUTTING, PLATFORM_BACK, PLATFORM_FRONT, type Site } from "./site.ts";
+import { PLATFORM_BACK, PLATFORM_FRONT, type Site } from "./site.ts";
 import { size } from "./layout.ts";
 import { canvasTexture, departureBoard, gradeSign, grainTexture, speedSign, stationSign, stopMarker, vendingMachine, warningSign } from "./textures.ts";
 import type { Place, Span } from "./track.ts";
@@ -17,7 +17,7 @@ export function buildTrack(site: Site) {
   const { loop } = data;
   const shift = (s: number) => route.secondTrackAt(s);
 
-  for (const { from, to } of site.except(data.bridges)) {
+  for (const { from, to } of site.except(site.deck ? [] : data.bridges)) {
     layout.ribbon([[-3.2, -0.62], [-2.1, -0.24], [other + 2.1, -0.24], [other + 3.2, -0.62]], from, to, kit.ballast, 2.2);
   }
   const rails = (from: number, to: number, offset?: (s: number) => number) => {
@@ -87,16 +87,18 @@ export function buildTrack(site: Site) {
   const gaps = [
     ...data.stations.map((st) => ({ from: st.stop - PLATFORM_BACK - 3, to: st.stop + PLATFORM_FRONT + 3 })),
     ...data.crossings.map((c) => ({ from: c - 6, to: c + 6 })),
-    ...data.bridges.map((z) => ({ from: z.from - 1, to: z.to + 1 })),
-    ...data.tunnels.map((z) => ({ from: z.from - CUTTING, to: z.to + CUTTING })),
+    ...(site.deck ? [] : data.bridges.map((z) => ({ from: z.from - 1, to: z.to + 1 }))),
+    ...data.tunnels.map((z) => ({ from: z.from - site.cutting, to: z.to + site.cutting })),
   ];
+  // Taller along the edge of a viaduct
+  const top = site.deck ? 0.55 : 0.15;
   // Where a single line runs through the city, there are streets on its right as well
   const open = site.except([...gaps, ...data.scenery.filter((z) => z.kind !== "city")]);
   for (const { from, to, x } of [
     ...site.except(gaps).flatMap((z) => walls.map((x) => ({ ...z, x }))), ...(other ? [] : open.map((z) => ({ ...z, x: 4.2 }))),
   ]) {
     if (site.blocked((from + to) / 2, x, 5)) continue;
-    layout.ribbon([[x, -0.62], [x, 0.15], [x + 0.2, 0.15], [x + 0.2, -0.62]], from, to, kit.concrete);
+    layout.ribbon([[x, -0.62], [x, top], [x + 0.2, top], [x + 0.2, -0.62]], from, to, kit.concrete);
     for (let s = from; s < to - 2; s += 2) layout.add(fencePost, kit.lowProps, s, layout.place(s, x + 0.1, 0.15));
   }
 
@@ -300,6 +302,10 @@ const STATION_LOOKS: Record<Place, StationLook> = {
   thatch: { shape: "gable", roof: 0x9a8255, trim: 0x7d683f, pattern: "thatch", posts: [0x5a4230, 0x46331f] },
   maples: { shape: "gable", roof: 0x5a3d2e, trim: 0x452d21, pattern: "tiles", posts: [0x7a4a34, 0xb23a24] },
   spa: { shape: "gable", roof: 0x3e4650, trim: 0x2f363e, pattern: "tiles", posts: [0x5a3a28, 0xb8432f] },
+  scramble: { shape: "flat", roof: 0xf2f4f5, trim: 0xe0a53a, pattern: "glass", posts: [0xf2f4f5, 0xe0a53a] },
+  castle: { shape: "gable", roof: 0x4d5a63, trim: 0x3d4850, pattern: "tiles", posts: [0xf6f3ea, 0x2f3a44], wall: 0xf3efe4 },
+  temple: { shape: "gable", roof: 0x3f4a4c, trim: 0x303a3c, pattern: "tiles", posts: [0xc23f28, 0x7a2418] },
+  robot: { shape: "butterfly", roof: 0x2f6fc0, posts: [0xe9edf2, 0xf0c02e] },
   bamboo: { shape: "gable", roof: 0x5f7046, trim: 0x4e5e39, pattern: "thatch", posts: [0x8a9a55, 0x6b7a42] },
 };
 

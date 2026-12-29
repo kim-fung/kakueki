@@ -40,7 +40,7 @@ export function buildGround(site: Site) {
   const { uv } = geometry.attributes;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 6.7, uv.getY(i) / 6.7);
   const mesh = new THREE.Mesh(geometry.rotateX(-Math.PI / 2), kit.ground);
-  mesh.position.y = -0.62;
+  mesh.position.y = layout.base - 0.62;
   mesh.receiveShadow = true;
   layout.root.add(mesh);
 }
@@ -62,7 +62,8 @@ export function buildRivers(site: Site) {
     layout.surface(span.to - shore - 10, span.to, reach, height, kit.grass, 6, 2);
     addWater(site, centre, 0, length - 4, RIVER_REACH * 2, WATER_Y);
 
-    if (wide) trussBridge(site, span);
+    if (site.deck) archBridge(site, span, 150);
+    else if (wide) trussBridge(site, span);
     else girderBridge(site, span);
     archBridge(site, span, -230);
     for (let i = 0; i < (wide ? 4 : 1); i++) {

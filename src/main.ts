@@ -187,7 +187,7 @@ function resize() {
 
 function applyConditions() {
   // The sun sets over the sea on the lines that reach it
-  atmosphere.setService(sim.service.time, sim.weather, sim.service.route !== "hoshimi");
+  atmosphere.setService(sim.service.time, sim.weather, sim.route.data.coast !== undefined || sim.route.data.inland !== undefined);
   cab.clearGlass();
   wiping = 0;
 }
@@ -469,7 +469,7 @@ function bindQuality() {
 }
 
 /** The Shiokaze Line's scores start afresh, since it gained two stations. */
-const SCORED: Record<RouteId, string> = { hoshimi: "hoshimi", shiokaze: "shiokaze6", yukimi: "yukimi" };
+const SCORED: Record<RouteId, string> = { hoshimi: "hoshimi", shiokaze: "shiokaze6", yukimi: "yukimi", tenku: "tenku" };
 const bestKey = (service: Service, day?: string) => day ? `daily-${day}` : `best-${SCORED[service.route]}-${service.train}-${service.weather}-${service.expert ? "expert" : "relaxed"}-${service.short ? "short" : "full"}`;
 
 /** Applies one menu choice to the service being set up. */
@@ -738,8 +738,8 @@ const mapPicture = (svg: string) => `<div class="map" tabindex="0" role="group" 
 
 function showMap() {
   showPanel(`<h1>Metro map ${ja("路線図")}</h1>
-    <p>Three lines that meet at Mikazukibashi, Todaimae and Tsukimidai.
-      ${ja("三つの路線は、三日月橋・灯台前・月見台でつながります。")}</p>
+    <p>Four lines, with five places to change between them.
+      ${ja("四つの路線は、五つの駅でつながります。")}</p>
     ${mapPicture(metroMap())}
     <div class="actions">${Object.values(ROUTES).map(({ data }) =>
       `<button data-route="${data.id}" type="button">Choose ${data.name}</button>`).join("")}

@@ -6,7 +6,7 @@ export const PERFECT = 0.3;
 const GOOD_SHARE = 0.8;
 const PERFECT_STOPS = 5;
 
-export type PaintId = "starlight" | "breeze" | "snowfall" | "meteor";
+export type PaintId = "starlight" | "breeze" | "snowfall" | "meteor" | "bluesky";
 export type HornId = "melody" | "whistle";
 export type RewardId = PaintId | HornId;
 
@@ -25,11 +25,12 @@ export const REWARDS: Reward[] = [
   { id: "starlight", train: "local", name: "Starlight", japanese: "星空塗装", detail: "Livery for the Local", goal: "Score 80% or more on the Hoshimi Line" },
   { id: "breeze", train: "express", name: "Sea breeze", japanese: "潮風塗装", detail: "Livery for the Express", goal: "Score 80% or more on the Shiokaze Line" },
   { id: "snowfall", train: "vintage", name: "Fresh snow", japanese: "新雪塗装", detail: "Livery for the Vintage", goal: "Score 80% or more on the Yukimi Line" },
+  { id: "bluesky", train: "bullet", name: "Blue sky", japanese: "青空塗装", detail: "Livery for the Bullet", goal: "Score 80% or more on the Tenku Line" },
   { id: "meteor", train: "sleeper", name: "Meteor", japanese: "流星塗装", detail: "Livery for the Night train", goal: "Collect every stamp" },
   { id: "melody", name: "Melody horn", japanese: "ミュージックホーン", detail: "Horn for every train", goal: `Get a gold star on ${PERFECT_STOPS} stamps` },
-  { id: "whistle", name: "Steam whistle", japanese: "汽笛", detail: "Horn for every train", goal: "Drive all three lines in one trip" },
+  { id: "whistle", name: "Steam whistle", japanese: "汽笛", detail: "Horn for every train", goal: "Drive all four lines in one trip" },
 ];
-const LINE_REWARDS: Record<RouteId, RewardId> = { hoshimi: "starlight", shiokaze: "breeze", yukimi: "snowfall" };
+const LINE_REWARDS: Record<RouteId, RewardId> = { hoshimi: "starlight", shiokaze: "breeze", yukimi: "snowfall", tenku: "bluesky" };
 
 /** The stations that have a stamp, once each, under the first line that calls there. */
 export const STAMP_STATIONS = Object.values(ROUTES).flatMap(({ data }) => data.stations.map((station) => ({ ...station, line: data.id })))

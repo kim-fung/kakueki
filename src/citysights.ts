@@ -42,7 +42,7 @@ export const neon: Builder = (site, span) => {
   const lights = tints(BRIGHTS);
   for (const side of [-1, 1]) {
     for (let s = span.from + 36; s < span.to - 10; s += 54) {
-      if (site.nearCrossing(s, 12)) continue;
+      if (site.nearCrossing(s, 12) || site.blocked(s, site.out(side, 10.9), 5) || site.across.some((a) => Math.abs(a - s) < 12)) continue;
       const x = site.out(side, 10.9);
       layout.add(gate, kit.props, s, layout.place(s, x, STREET_Y));
       layout.add(star, kit.lit, s, layout.place(s, x, STREET_Y + 9), tint(0xffd034));
@@ -61,7 +61,9 @@ export const neon: Builder = (site, span) => {
   const glowing = kit.bright(new THREE.MeshBasicMaterial({ map: screens }), 0.95, 1.5);
   site.updates.push((_, time) => { screens.offset.x = Math.floor(time / 4) / 4; });
   const casing = merge([block(9.4, 5, 0.3, 0, 0, -0.2, 0x1c1f28), block(0.3, 0.3, 3, -3, 0, -1.6, 0x1c1f28), block(0.3, 0.3, 3, 3, 0, -1.6, 0x1c1f28)]);
-  for (const [s, side, y] of [[112, 1, 13], [196, -1, 11.5], [290, 1, 14], [372, -1, 13], [470, 1, 12], [560, -1, 14], [640, 1, 13]]) {
+  for (const [along, side, y] of [[112, 1, 13], [196, -1, 11.5], [290, 1, 14], [372, -1, 13], [470, 1, 12], [560, -1, 14], [640, 1, 13]]) {
+    const s = span.from + along;
+    if (site.blocked(s, site.out(side, 11.6), 6)) continue;
     const turn = side * -0.75;
     layout.add(screen, glowing, s, layout.place(s, site.out(side, 11.6), y, turn));
     layout.add(casing, kit.props, s, layout.place(s, site.out(side, 11.6), y, turn));
@@ -83,12 +85,16 @@ export const neon: Builder = (site, span) => {
     ]),
   ]);
   const big = slab(starPoints(2.6), 0.7, 0xffffff);
-  layout.add(bowl, kit.props, 238, layout.place(238, site.out(-1, 12.2), 9.5));
-  layout.add(crab, kit.props, 334, layout.place(334, site.out(1, 12), 10, -0.5));
-  layout.add(bowl, kit.props, 520, layout.place(520, site.out(1, 12.2), 9.5));
-  layout.add(crab, kit.props, 60, layout.place(60, site.out(-1, 12), 10, 0.5));
-  layout.add(big, kit.lit, 160, layout.place(160, site.out(1, 12), 17, -0.4), tint(0xffc62e));
-  layout.add(big, kit.lit, 430, layout.place(430, site.out(-1, 12), 16, 0.4), tint(0xff5ab0));
+  const hang = (shape: THREE.BufferGeometry, material: THREE.Material, along: number, side: number, y: number, turn = 0, color?: THREE.Color) => {
+    const [s, x] = [span.from + along, site.out(side, 12.1)];
+    if (!site.blocked(s, x, 5)) layout.add(shape, material, s, layout.place(s, x, y, turn), color);
+  };
+  hang(bowl, kit.props, 238, -1, 9.5);
+  hang(crab, kit.props, 334, 1, 10, -0.5);
+  hang(bowl, kit.props, 520, 1, 9.5);
+  hang(crab, kit.props, 60, -1, 10, 0.5);
+  hang(big, kit.lit, 160, 1, 17, -0.4, tint(0xffc62e));
+  hang(big, kit.lit, 430, -1, 16, 0.4, tint(0xff5ab0));
 };
 
 /** Kawabata: a canal of white-walled storehouses, with carp streamers strung over the water. */
@@ -765,8 +771,10 @@ function buildRingedPlanet(site: Site, s: number, x: number) {
 /** Shin-Hoshimi: glass towers, with the bullet train passing overhead. */
 export const skyline: Builder = (site) => {
   const { layout, kit, data } = site;
-  const stop = data.stations[data.stations.length - 1].stop;
-  const [s, deck, reach] = [stop + 92, 11.4, 430];
+  const { stop } = data.stations.find((st) => st.name === "Shin-Hoshimi")!;
+  // It clears the other viaduct too, where there is one
+  const extra = site.deck ? 13 : 0;
+  const [s, deck, reach] = [stop + (extra ? 132 : 92), 11.4 + extra, 430];
   site.reserve(s - 9, s + 9, -reach, -24);
   site.reserve(s - 9, s + 9, site.out(1, 24), reach);
   const pale = tint(0xc4c6c2);
@@ -776,7 +784,7 @@ export const skyline: Builder = (site) => {
   span(deck - 1.7, 5, 1, tint(0xaeb0ac));
   for (const d of [-5.2, 5.2]) span(deck + 0.5, 0.25, 1.4, tint(0xd5d7d3), d);
   for (const d of [-3.2, -1.8, 1.8, 3.2]) span(deck - 0.06, 0.1, 0.14, tint(0x7a7d80), d);
-  const pier = merge([block(2.4, 11, 3, 0, 4.4, 0, 0xb6b8b4), block(2.8, 1.3, 9, 0, 9.4, 0, 0xb6b8b4)]);
+  const pier = merge([block(2.4, 11 + extra, 3, 0, 4.4 + extra / 2, 0, 0xb6b8b4), block(2.8, 1.3, 9, 0, 9.4 + extra, 0, 0xb6b8b4)]);
   for (let x = -reach + 10; x < reach; x += 26) {
     // The piers stand clear of the tracks and streets
     const clear = x > -20 && x < 24 ? undefined : x;

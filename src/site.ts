@@ -18,6 +18,12 @@ export class Site {
   readonly data: RouteData;
   /** Lateral position of the second track, or 0 on a single line. */
   readonly other: number;
+  /** Height of the rails above the street, or 0 on a line that runs along the ground. */
+  readonly deck: number;
+  /** Every road that crosses the line, on the level or underneath. */
+  readonly roads: number[];
+  /** Places where another line passes over or under this one. */
+  readonly across: number[];
   /** Water beside the line at Kawabata, which must sit on straight track. */
   readonly canal?: Span & { lo: number; hi: number };
   readonly random: () => number;
@@ -35,6 +41,9 @@ export class Site {
     this.data = route.data;
     this.layout = new Layout(route);
     this.other = route.data.otherTrack;
+    this.deck = route.data.deck ?? 0;
+    this.roads = [...route.data.crossings, ...(route.data.roads ?? [])];
+    this.across = route.data.transfers.flatMap(({ station, at }) => (at === undefined ? [] : [route.data.stations[station].stop + at]));
     this.random = seeded(seed);
     const quay = route.data.places.find((z) => z.kind === "canal");
     if (quay) this.canal = { from: quay.from + 30, to: 1322, lo: -24, hi: -8.6 };
@@ -53,12 +62,33 @@ export class Site {
     return side < 0 ? -distance : this.other + distance;
   }
 
+  /** Runs something with its heights measured from the street, and does the same for whatever it goes on to move. */
+  street<T>(run: () => T): T {
+    if (!this.deck) return run();
+    const { layout, updates } = this;
+    const first = updates.length;
+    const before = layout.base;
+    layout.base = -this.deck;
+    const result = run();
+    layout.base = before;
+    for (let i = first; i < updates.length; i++) {
+      const update = updates[i];
+      updates[i] = (...now) => this.street(() => update(...now));
+    }
+    return result;
+  }
+
   inStation(s: number, margin = 0) {
     return this.data.stations.some((st) => s > st.stop - PLATFORM_BACK - margin && s < st.stop + PLATFORM_FRONT + margin);
   }
 
   nearCrossing(s: number, margin: number) {
-    return this.data.crossings.some((c) => Math.abs(c - s) < margin);
+    return this.roads.some((c) => Math.abs(c - s) < margin);
+  }
+
+  /** Room to leave at each end of a tunnel, for its cutting or the front of the building it runs through. */
+  get cutting() {
+    return this.deck ? 4 : CUTTING;
   }
 
   /** How far a building has to sit into a slope so that no gap shows under its lower end. */
@@ -101,7 +131,7 @@ export class Site {
       for (const t of [i / pieces, (i + 1) / pieces]) {
         const s = s0 + (s1 - s0) * t;
         const p = this.route.offsetAt(s, x0 + (x1 - x0) * t);
-        this.wires.push(p.x, y0 + (y1 - y0) * t - sag * 4 * t * (1 - t) + this.route.heightAt(s), p.z);
+        this.wires.push(p.x, y0 + (y1 - y0) * t - sag * 4 * t * (1 - t) + this.layout.heightAt(s), p.z);
       }
     }
   }

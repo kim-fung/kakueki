@@ -1,5 +1,17 @@
 # Changelog 更新履歴
 
+## 3.3.0
+
+- A fourth line, the Tenku Line (天空線). It runs on a viaduct ten metres above the streets, through the middle of the city, with traffic, shops and people below. It has six stations, two of them shared with the Hoshimi Line:
+  - Akariza (灯座): crowds pouring over a scramble crossing, a clock tower, big screens and an enormous beckoning cat.
+  - Shiromi (城見): a white castle on stone walls, with rowing boats and cherry trees along its moat. It is lit up at night.
+  - Teramachi (寺町): tall pagodas and a temple with a great red lantern, in a sea of tiled roofs.
+  - Karakuricho (からくり町): a giant robot that waves at the trains, a clockwork house with turning gears, and delivery drones.
+  - On the way it crosses a river and runs straight through the middle of an office tower.
+- The Hoshimi Line now passes under the Tenku Line at both ends, with trains crossing overhead. Change between them at Hoshimachi or Shin-Hoshimi, so a trip can go round all four lines.
+- Four new stamps, and a new livery for the Bullet: score 80% or more on the Tenku Line to earn it.
+- The horn for driving every line in one trip now takes all four. If you already have it, you keep it.
+
 ## 3.2.0
 
 - Automatic weather (おまかせ): choose it in place of clear, rain, snow or fog, and the weather changes as you drive. Clouds gather before anything falls, streets get wet or white little by little, and snow melts once the sky clears.

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { getVehicle, vehicleColor } from "./railway.ts";
-import { CUTTING, STREET_Y, type Site } from "./site.ts";
+import { STREET_Y, type Site } from "./site.ts";
 import { size } from "./layout.ts";
 import { SHOP_ROWS, type FacadeStyle } from "./textures.ts";
 import {
@@ -10,18 +10,18 @@ import { shrineAt } from "./life.ts";
 import type { Place, Scenery, Span } from "./track.ts";
 
 /** Districts whose buildings are all their own, so the usual streets of offices and houses stay away. */
-const OWN_BUILDINGS: Place[] = ["park", "hillside", "estate", "resort", "pines", "flowers", "thatch", "maples"];
+const OWN_BUILDINGS: Place[] = ["park", "hillside", "estate", "resort", "pines", "flowers", "thatch", "maples", "temple"];
 /** Where the usual street is kept but the front row of buildings is different. */
 const OWN_FRONT: Place[] = ["canal", "tower"];
 
-/** Built-up stretches on one side of the line, clear of rivers and hills. */
-function openSpans(site: Site, side: number): Span[] {
+/** Built-up stretches on one side of the line, clear of rivers and hills. Streets carry on beneath a building that stands over the line. */
+function openSpans(site: Site, side: number, street = false): Span[] {
   const { data } = site;
   return site.except([
     // A single line has the sea on its right once it leaves the city
     ...(side > 0 && !site.other ? data.scenery.filter((z) => z.kind !== "city") : []),
     ...data.bridges.map((z) => ({ from: z.from - 8, to: z.to + 8 })),
-    ...data.tunnels.map((z) => ({ from: z.from - CUTTING, to: z.to + CUTTING })),
+    ...(site.deck && street ? [] : data.tunnels.map((z) => ({ from: z.from - site.cutting, to: z.to + site.cutting }))),
     ...data.scenery.filter((z) => z.kind === "wild"),
   ]);
 }
@@ -29,7 +29,7 @@ function openSpans(site: Site, side: number): Span[] {
 /** Stretches with a street beside the line, which stops wherever another line is in the way. */
 export function streetSpans(site: Site, side: number): Span[] {
   const step = 4;
-  return openSpans(site, side).flatMap(({ from, to }) => {
+  return openSpans(site, side, true).flatMap(({ from, to }) => {
     const clear: Span[] = [];
     let start: number | undefined;
     for (let s = from; s <= to; s += step) {
@@ -98,7 +98,7 @@ export function buildTown(site: Site) {
         layout.add(palm.leaves, kit.props, s, layout.place(s, x, -0.45, spin, size(scale, scale, scale)));
         continue;
       }
-      if (place === "canal") {
+      if (place === "canal" || place === "scramble") {
         layout.add(kit.trunk, kit.props, s, layout.place(s, x, -0.45, spin, size(scale, scale, scale)));
         layout.add(site.pick(crowns), kit.bambooLeaves, s, layout.place(s, x, 2.5 * scale, spin, size(scale * 1.25, scale * 1.5, scale * 1.25)), new THREE.Color(0.8, 0.95, 0.7));
         continue;
@@ -134,8 +134,11 @@ export function buildTown(site: Site) {
         site.glow(s, x(9.65), STREET_Y + 6.15, 0xffd29a);
       }
       for (let s = from + 6; s < to - 3; s += 34) {
+        // Cables go underground in the city centre, and where another line passes overhead
+        const under = (margin: number) => site.deck > 0 || site.across.some((a) => s < a + 10 && s + margin > a - 10);
+        if (under(0)) continue;
         layout.add(utilityPole, kit.props, s, layout.place(s, x(13), STREET_Y));
-        if (s + 34 >= to - 3) continue;
+        if (s + 34 >= to - 3 || under(34)) continue;
         for (const [dx, y] of [[-0.7, 8.9], [0, 8.9], [0.7, 8.9], [-0.7, 8], [0.7, 8], [0.1, 6.4], [0.15, 6], [0.1, 5.7]]) {
           site.cable(s, x(13) + dx, y, s + 34, x(13) + dx, y, 0.35 + random() * 0.4);
         }
@@ -145,6 +148,18 @@ export function buildTown(site: Site) {
   }
   return buildTraffic(site, streets);
 }
+
+/** Shop fronts one metre long, facing both ways. The last kind is shut. */
+export const shopFronts = () => Array.from({ length: SHOP_ROWS }, (_, row) => {
+  const g = paint(new THREE.BoxGeometry(0.4, 3.3, 1), 0xffffff, true);
+  const { uv } = g.attributes;
+  for (let i = 0; i < uv.count; i++) {
+    const face = Math.floor(i / 6);
+    if (face < 2) uv.setXY(i, uv.getX(i), (SHOP_ROWS - 1 - row + 0.01 + uv.getY(i) * 0.98) / SHOP_ROWS);
+    else uv.setXY(i, 0.004, 0.02);
+  }
+  return g;
+});
 
 type IsKind = (s: number, ...kinds: Scenery[]) => boolean;
 
@@ -166,26 +181,21 @@ function buildBuildings(site: Site, sides: number[], isKind: IsKind) {
   const fronts: Partial<Record<Place, typeof frontRow>> = {
     neon: [variant("tile", 10, 8, 3), variant("office", 10, 9, 3), variant("old", 10, 7, 3), variant("glass", 10, 10, 4), variant("tile", 10, 6, 3)],
     brick: [variant("tile", 10, 4, 5), variant("tile", 10, 5, 4), variant("tile", 10, 3, 6)],
+    scramble: [variant("tile", 10, 7, 5), variant("glass", 10, 8, 5), variant("office", 10, 7, 4), variant("old", 10, 6, 5)],
+    castle: [variant("old", 10, 3, 4), variant("tile", 10, 4, 4), variant("old", 10, 4, 3)],
+    robot: [variant("tile", 10, 7, 4), variant("office", 10, 8, 3), variant("old", 10, 6, 4), variant("tile", 10, 5, 5)],
     skyline: [variant("glass", 12, 20, 6), variant("glass", 12, 26, 5), variant("office", 12, 16, 6)],
   };
   const backs: Partial<Record<Place, typeof backRows>> = {
     canal: [variant("old", 11, 4, 5), variant("tile", 11, 5, 4), variant("apartment", 11, 6, 5)],
     brick: [variant("tile", 11, 5, 5), variant("tile", 11, 6, 4), variant("office", 12, 6, 4)],
     skyline: [variant("glass", 14, 24, 6), variant("glass", 14, 32, 6), variant("glass", 16, 38, 5)],
+    castle: [variant("apartment", 11, 5, 5), variant("tile", 11, 6, 4), variant("old", 11, 4, 5)],
     tower: [variant("apartment", 11, 4, 6), variant("old", 11, 3, 5), variant("apartment", 11, 5, 5)],
   };
   const bricks = [0x8f3f2c, 0x9c4a33, 0x7d3526, 0xa85a3e].map((c) => new THREE.Color(c));
   const neon = [0xff3d9a, 0x35d4ff, 0xffd034, 0x9a5cff, 0x4dffa6, 0xff5a34].map((c) => new THREE.Color(c));
-  const shopGeometry = Array.from({ length: SHOP_ROWS }, (_, row) => {
-    const g = paint(new THREE.BoxGeometry(0.4, 3.3, 1), 0xffffff, true);
-    const { uv } = g.attributes;
-    for (let i = 0; i < uv.count; i++) {
-      const face = Math.floor(i / 6);
-      if (face < 2) uv.setXY(i, uv.getX(i), (SHOP_ROWS - 1 - row + 0.01 + uv.getY(i) * 0.98) / SHOP_ROWS);
-      else uv.setXY(i, 0.004, 0.02);
-    }
-    return g;
-  });
+  const shopGeometry = shopFronts();
   const shopLight = [0xe8f4ff, 0xff9a4a, 0xe4fff0, 0x3a2a1a].map((c) => new THREE.Color(c));
   const boardFrame = merge([
     block(9.3, 4.8, 0.2, 0, 0, -0.16, 0x4d5257),
@@ -202,7 +212,7 @@ function buildBuildings(site: Site, sides: number[], isKind: IsKind) {
           const length = v.bays * BAY;
           const s = start + length / 2;
           if (s + length / 2 > span.to - 1) break;
-          const crossing = data.crossings.find((c) => Math.abs(c - s) < length / 2 + 7);
+          const crossing = site.roads.find((c) => Math.abs(c - s) < length / 2 + 7);
           if (crossing) {
             start = crossing + 7.5;
             continue;
@@ -300,7 +310,7 @@ function buildHouses(site: Site, sides: number[], isKind: IsKind) {
         let s = span.from + site.between(6, 14);
         while (s < span.to - 9) {
           const village = isKind(s, "village");
-          const clear = data.crossings.find((c) => Math.abs(c - s) < 15);
+          const clear = site.roads.find((c) => Math.abs(c - s) < 15);
           if (clear) {
             s = clear + 15.5;
             continue;
@@ -479,7 +489,7 @@ export function buildLandmark(site: Site, at = LANDMARK) {
   mast.position.y = 168;
   tower.add(mast);
   const p = route.offsetAt(at.s, at.lateral);
-  tower.position.set(p.x, route.heightAt(at.s) - 0.6, p.z);
+  tower.position.set(p.x, layout.heightAt(at.s) - 0.6, p.z);
   layout.root.add(tower);
   for (const x of [-20, 0, 20]) for (const z of [-20, 0, 20]) site.obstacles.push(new THREE.Vector3(p.x + x, 0, p.z + z));
 }

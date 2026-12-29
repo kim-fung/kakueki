@@ -1,6 +1,6 @@
 import { servedStations, type Service } from "./service.ts";
 import type { StationResult } from "./sim.ts";
-import { ROUTES, type RouteId } from "./track.ts";
+import { ROUTES, otherEnd, type RouteId } from "./track.ts";
 
 /** A place to join another line, partway along it. */
 export interface Connection {
@@ -16,10 +16,11 @@ export interface Leg {
 
 /** The line you can carry on along from a station, if it has stops still to come. */
 export function connectionAt(route: RouteId, station: number): Connection | undefined {
-  for (const { station: here, line } of ROUTES[route].data.transfers) {
-    const { stations, transfers } = ROUTES[line].data;
-    const from = transfers.find((t) => t.line === route)!.station;
-    if (here === station && from < stations.length - 1) return { route: line, from };
+  for (const transfer of ROUTES[route].data.transfers) {
+    if (transfer.station !== station) continue;
+    const { line } = transfer;
+    const from = otherEnd(route, transfer).station;
+    if (from < ROUTES[line].data.stations.length - 1) return { route: line, from };
   }
   return undefined;
 }
