@@ -13,6 +13,12 @@ export interface Span {
 
 export type Scenery = "city" | "suburb" | "village" | "wild";
 
+/** The look of the district around a station. No two stations share one, unless they are the same station. */
+export type Place =
+  | "neon" | "canal" | "tower" | "blossom" | "estate" | "brick" | "park" | "skyline"
+  | "hillside" | "resort" | "harbour" | "pines" | "flowers"
+  | "thatch" | "maples" | "spa" | "bamboo";
+
 /** Passing place on a single-track line, where trains in opposite directions meet. */
 export interface Loop extends Span {
   station: number;
@@ -57,6 +63,8 @@ export interface RouteData {
   tunnels: Span[];
   bridges: Span[];
   scenery: (Span & { kind: Scenery })[];
+  /** The district around each station, in order. */
+  places: (Span & { kind: Place })[];
   festival?: Span;
   /** Woodland that closes in over the track, where outside cameras have to stay low. */
   grove?: Span;
@@ -133,6 +141,10 @@ export class Route {
     let { kmh } = this.data.limits[0];
     for (const zone of this.data.limits) if (s >= zone.from) kmh = zone.kmh;
     return kmh;
+  }
+
+  placeAt(s: number): Place | undefined {
+    return this.data.places.find((z) => s >= z.from && s < z.to)?.kind;
   }
 
   sceneryAt(s: number): Scenery {
@@ -248,6 +260,11 @@ export const ROUTES: Record<RouteId, Route> = {
       { from: 0, to: 2440, kind: "city" }, { from: 2440, to: 2960, kind: "wild" }, { from: 2960, to: 4650, kind: "suburb" },
       { from: 4650, to: 8200, kind: "city" },
     ],
+    places: [
+      { from: 0, to: 700, kind: "neon" }, { from: 880, to: 1640, kind: "canal" }, { from: 1830, to: 2440, kind: "tower" },
+      { from: 2960, to: 3580, kind: "blossom" }, { from: 4090, to: 4650, kind: "estate" }, { from: 4970, to: 5700, kind: "brick" },
+      { from: 6230, to: 6900, kind: "park" }, { from: 7330, to: 8200, kind: "skyline" },
+    ],
     festival: { from: 3590, to: 3860 },
     transfers: [{ station: 2, line: "yukimi", lateral: -12, setting: "city" }, { station: 5, line: "shiokaze", lateral: -12, setting: "city" }],
     short: 3,
@@ -294,6 +311,10 @@ export const ROUTES: Record<RouteId, Route> = {
       { from: 2200, to: 2680, kind: "village" }, { from: 2680, to: 3020, kind: "wild" }, { from: 3020, to: 3700, kind: "village" },
       { from: 3700, to: 4480, kind: "wild" }, { from: 4480, to: 5000, kind: "village" }, { from: 5000, to: 6020, kind: "wild" },
       { from: 6020, to: 6830, kind: "village" }, { from: 6830, to: 7100, kind: "wild" },
+    ],
+    places: [
+      { from: 0, to: 640, kind: "hillside" }, { from: 880, to: 1480, kind: "brick" }, { from: 2200, to: 2680, kind: "resort" },
+      { from: 3020, to: 3700, kind: "harbour" }, { from: 4480, to: 5000, kind: "pines" }, { from: 6020, to: 6830, kind: "flowers" },
     ],
     loop: { from: 4540, to: 4850, station: 4 },
   }),
@@ -343,6 +364,10 @@ export const ROUTES: Record<RouteId, Route> = {
       { from: 1760, to: 2660, kind: "wild" }, { from: 2660, to: 2900, kind: "village" }, { from: 2900, to: 4140, kind: "wild" },
       { from: 4140, to: 4640, kind: "village" }, { from: 4640, to: 6180, kind: "wild" }, { from: 6180, to: 6480, kind: "suburb" },
       { from: 6480, to: 7900, kind: "city" },
+    ],
+    places: [
+      { from: 0, to: 480, kind: "flowers" }, { from: 1340, to: 1760, kind: "thatch" }, { from: 2480, to: 3040, kind: "maples" },
+      { from: 4140, to: 4640, kind: "spa" }, { from: 5470, to: 6160, kind: "bamboo" }, { from: 7060, to: 7900, kind: "tower" },
     ],
     loop: { from: 4170, to: 4480, station: 3 },
   }),

@@ -18,11 +18,15 @@ export class Site {
   readonly data: RouteData;
   /** Lateral position of the second track, or 0 on a single line. */
   readonly other: number;
+  /** Water beside the line at Kawabata, which must sit on straight track. */
+  readonly canal?: Span & { lo: number; hi: number };
   readonly random: () => number;
   /** Called every frame with the seconds passed, a running clock and where the train is. */
   readonly updates: ((dt: number, time: number, trainPosition: number) => void)[] = [];
   /** Points along other lines that buildings and streets have to keep clear of. */
   readonly obstacles: THREE.Vector3[] = [];
+  /** Ground beside the line that is already taken, so nothing else is built there. */
+  private reserved: (Span & { lo: number; hi: number })[] = [];
   private glows: { position: THREE.Vector3; color: THREE.Color }[] = [];
   private wires: number[] = [];
 
@@ -32,6 +36,8 @@ export class Site {
     this.layout = new Layout(route);
     this.other = route.data.otherTrack;
     this.random = seeded(seed);
+    const quay = route.data.places.find((z) => z.kind === "canal");
+    if (quay) this.canal = { from: quay.from + 30, to: 1322, lo: -24, hi: -8.6 };
   }
 
   pick<T>(items: readonly T[]): T {
@@ -60,8 +66,14 @@ export class Site {
     return (Math.abs(this.route.gradeAt(s)) * length) / 2;
   }
 
-  /** Whether another line passes within a distance of this spot. */
+  /** Keeps other builders off the ground between two distances sideways from the track. */
+  reserve(from: number, to: number, lo: number, hi: number) {
+    this.reserved.push({ from, to, lo, hi });
+  }
+
+  /** Whether another line, or something already built, is within a distance of this spot. */
   blocked(s: number, lateral: number, margin: number) {
+    if (this.reserved.some((r) => s > r.from - margin && s < r.to + margin && lateral > r.lo - margin && lateral < r.hi + margin)) return true;
     if (!this.obstacles.length) return false;
     const p = this.route.offsetAt(s, lateral);
     return this.obstacles.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < margin);

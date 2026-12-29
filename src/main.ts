@@ -8,7 +8,7 @@ import {
   STEPS, STEP_NAMES, TIME_NAMES, WEATHER_NAMES, ja, lineCards, picks, pictureButtons, preload, preview, progress, timeCards, trainCards, trainPicture, weatherCards, type Step, type Way,
 } from "./setup.ts";
 import { Cab } from "./cab.ts";
-import { CameraRig, VIEWS, VIEW_NAMES, inCab, type View } from "./camera.ts";
+import { CameraRig, VIEWS, VIEW_NAMES, type Shot, type View } from "./camera.ts";
 import { Autopilot } from "./autopilot.ts";
 import { Director } from "./director.ts";
 import { FLEET, type TrainId } from "./fleet.ts";
@@ -512,8 +512,8 @@ function setWay(next: Way) {
 }
 
 /** What the scene beside the start screen looks at on each page. */
-const MENU_VIEWS: Record<Step | "home", View> = { home: "chase", line: "aerial", train: "front", sky: "chase", ready: "cab" };
-let menuView: View = "chase";
+const MENU_VIEWS: Record<Step | "home", Shot> = { home: "chase", line: "aerial", train: "front", sky: "chase", ready: "cab" };
+let menuView: Shot = "chase";
 
 /** Where a journey with the current choices ends, and how long it takes. */
 function journey(short: boolean) {
@@ -1062,7 +1062,7 @@ const keys: Record<string, keyof typeof actions> = {
 
 addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
-  // Number keys jump straight to one of the first views, and Shift+C goes back one
+  // Number keys jump straight to a view, and Shift+C goes back one
   const direct = VIEWS[Number(/^Digit([1-9])$/.exec(event.code)?.[1]) - 1];
   if (mode === "playing" && !event.repeat && (direct || (event.code === "KeyC" && event.shiftKey))) {
     if (direct) setView(direct);
@@ -1111,10 +1111,9 @@ document.addEventListener("visibilitychange", () => document.hidden && pause());
 function updateCamera(dt: number) {
   const { route, position: front } = sim;
   const shown = mode === "menu" ? menuView : relaxing ? director.view : view;
-  const inside = inCab(shown);
+  const inside = shown === "cab";
   train.setLeadingCarVisible(!inside);
   cab.root.visible = inside;
-  cab.driver.visible = shown === "cabin";
   if (inside) {
     cab.update(sim, dt, atmosphere.conditions.night, selfDriving());
     const p = route.trackAt(front - 1);

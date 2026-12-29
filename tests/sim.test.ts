@@ -6,6 +6,7 @@ import { FLEET, type TrainId } from "../src/fleet.ts";
 import { WEATHERS, createPlan, dailyChallenge, dayKey, type Service } from "../src/service.ts";
 import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
 import { ROUTES, type RouteId } from "../src/track.ts";
+import { VIEWS } from "../src/camera.ts";
 
 import { createAnnouncements } from "../src/announcer.ts";
 import { Collection, REWARDS, STAMP_STATIONS, type Saved } from "../src/collection.ts";
@@ -283,6 +284,26 @@ test("running through every station scores zero and still ends", () => {
   assert.equal(sim.finished, true);
   assert.ok(sim.results.every((r) => r.missed));
   assert.equal(sim.score, 0);
+});
+
+test("there are seven camera views, each on its own number key", () => {
+  assert.deepEqual(VIEWS, ["cab", "window", "chase", "trackside", "platform", "aerial", "orbit"]);
+});
+
+test("every station has scenery of its own, shared only where lines meet", () => {
+  const seen = new Map<string, string>();
+  for (const id of routes) {
+    const { data } = ROUTES[id];
+    for (const { name, stop } of data.stations) {
+      const place = ROUTES[id].placeAt(stop);
+      assert.ok(place, `${name} has no scenery of its own`);
+      // The whole platform is inside it
+      assert.ok(ROUTES[id].placeAt(stop - 72) === place && ROUTES[id].placeAt(stop + 14) === place, name);
+      assert.equal(seen.get(place) ?? name, name, `${name} looks like ${seen.get(place)}`);
+      seen.set(place, name);
+    }
+  }
+  assert.equal(seen.size, 17);
 });
 
 test("routes are laid out sensibly", () => {

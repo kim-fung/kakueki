@@ -4,6 +4,7 @@ import { setGroundPlane, setSnow, setSnowLine, setStreetLight, setTunnels, setWe
 import { buildCoast } from "./coast.ts";
 import { buildMountains } from "./mountain.ts";
 import { buildInterchange } from "./interchange.ts";
+import { buildPlaces } from "./places.ts";
 import { buildFestival, buildFireworks, buildPavements } from "./life.ts";
 import { buildCrossings, buildSignals, buildStations, buildTrack, buildWorks, type Passengers } from "./railway.ts";
 import type { Aspect } from "./sim.ts";
@@ -39,7 +40,11 @@ export function createWorld(id: RouteId): World {
   const route = ROUTES[id];
   const site = new Site(route, 20);
   buildTrack(site);
-  if (route.data.grades) buildMountains(site);
+  if (route.data.grades) {
+    buildMountains(site);
+    // The tower at Tsukimidai, seen from this line's platforms
+    buildLandmark(site, { s: 7470, lateral: -248 });
+  }
   else if (route.data.coast !== undefined) buildCoast(site);
   else {
     buildGround(site);
@@ -48,6 +53,7 @@ export function createWorld(id: RouteId): World {
     buildLandmark(site);
   }
   for (const transfer of route.data.transfers) buildInterchange(site, transfer);
+  buildPlaces(site);
   const updateTraffic = buildTown(site);
   const setSignals = buildSignals(site);
   const setCrossingLights = buildCrossings(site);

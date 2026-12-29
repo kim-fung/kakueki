@@ -159,6 +159,11 @@ function createKit() {
   ].map(leaves);
   const bambooLeaves = leaves(leafTexture(["#7d9a45", "#92ad55", "#64823a", "#a9bf68"], { narrow: true, twig: "#8a9a55" }));
 
+  const maple = leaves(leafTexture(["#c4361f", "#d9542a", "#a82a1c", "#e2803a", "#e8a13c"]));
+  const ginkgo = leaves(leafTexture(["#e0b832", "#ecca4e", "#c99f28", "#f2d96a"]));
+  /** Lit panels and strips, tinted one by one. */
+  const lit = bright(new THREE.MeshBasicMaterial(), 0.8, 2);
+
   const wire = new THREE.LineBasicMaterial({ color: 0x15171b });
   const post = tube(0.045, 1, 0, 0.5, 0, 0x5b6066, 7);
   const plate = new THREE.PlaneGeometry(0.8, 0.8);
@@ -179,7 +184,7 @@ function createKit() {
   return {
     changes, glowing, bright, wettable, props, lowProps, box, flat, glow, pool, streak, points,
     asphalt, ground, paving, line, grass, forestFloor, ballast, railSide, railTop, concrete, concreteMap, lining, steel, water,
-    facades, palettes, shop, signs, board, boards, foliage, bambooLeaves, wire, post, plate, trunk, lampPost, lampHead, lampLight,
+    facades, palettes, shop, signs, board, boards, foliage, bambooLeaves, maple, ginkgo, lit, wire, post, plate, trunk, lampPost, lampHead, lampLight,
     /** Drifts the ripples so water keeps moving. */
     updateWater(time: number) {
       ripples.offset.set(time * 0.008, time * 0.013);

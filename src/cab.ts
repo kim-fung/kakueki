@@ -151,8 +151,6 @@ function flatten(group: THREE.Object3D) {
 
 export class Cab {
   root = new THREE.Group();
-  /** The driver, seen only from the seat behind. */
-  readonly driver = new THREE.Group();
   private single = new THREE.Group();
   private double = new THREE.Group();
   private lever = new THREE.Group();
@@ -258,7 +256,6 @@ export class Cab {
     add(panel, new THREE.PlaneGeometry(0.044, 0.022), inside({ map: doorPlate }), 0.275, 0.052, 0.006);
     add(root, this.switchgear(), fittings);
     this.buildHandles(part, add, metal, rubber);
-    this.buildDriver(add, fittings);
 
     // Vintage cabs cool the driver with a small fan
     this.fan.position.set(0.98, 3.12, -1.22);
@@ -291,6 +288,8 @@ export class Cab {
     part(this.wiper, rubber, 0, 0.4, 0, 0.018, 0.84, 0.018);
     this.wiper.rotation.z = -this.angle;
     root.add(this.wiper);
+    // Nothing solid is ever in front of the cab, and it hides a lot of the view
+    root.traverse((o) => { if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) o.renderOrder = -1; });
     for (const group of [root, panel, this.fan, this.blades, this.single, ...this.double.children]) flatten(group);
   }
 
@@ -446,45 +445,6 @@ export class Cab {
     drum(this.controller, -0.72, 0.1);
     drum(this.brake, 0.06, 0.12);
     this.root.add(this.double);
-  }
-
-  private buildDriver(
-    add: (parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, x?: number, y?: number, z?: number) => THREE.Mesh,
-    fittings: THREE.Material,
-  ) {
-    const navy = 0x1c2740;
-    const limb = (a: [number, number, number], b: [number, number, number], r: number, color: number) => {
-      const [from, to] = [new THREE.Vector3(...a), new THREE.Vector3(...b)];
-      const axis = to.clone().sub(from);
-      const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.clone().normalize());
-      return paint(new THREE.CapsuleGeometry(r, axis.length(), 6, 14).applyQuaternion(turn).translate(...from.add(to).multiplyScalar(0.5).toArray()), color);
-    };
-    add(this.driver, merge([
-      // Seat
-      block(0.5, 0.1, 0.46, 0, 1.55, 0.08, 0x2a3d52), block(0.48, 0.62, 0.09, 0, 1.9, 0.33, 0x2a3d52), tube(0.05, 0.5, 0, 1.3, 0.08, 0x777d82, 14),
-      // Jacket, collar and arms
-      paint(new THREE.CapsuleGeometry(0.17, 0.32, 8, 20).scale(1.18, 1, 0.78).translate(0, 1.98, 0.1), navy),
-      paint(new THREE.CapsuleGeometry(0.085, 0.27, 6, 16).rotateZ(Math.PI / 2).translate(0, 2.19, 0.1), navy),
-      paint(new THREE.CylinderGeometry(0.058, 0.075, 0.07, 16).translate(0, 2.3, 0.09), 0xf4f3ee),
-      limb([-0.21, 2.17, 0.08], [-0.33, 1.98, -0.32], 0.052, navy), limb([-0.33, 1.98, -0.32], [-0.36, 2.09, -0.84], 0.043, navy),
-      limb([0.21, 2.17, 0.08], [0.29, 1.97, -0.32], 0.052, navy), limb([0.29, 1.97, -0.32], [0.36, 2.06, -0.82], 0.043, navy),
-      paint(new THREE.SphereGeometry(0.05, 14, 10).scale(0.85, 0.75, 1.3).translate(-0.37, 2.11, -0.92), 0xf6f5f0),
-      paint(new THREE.SphereGeometry(0.05, 14, 10).scale(0.85, 0.75, 1.3).translate(0.37, 2.08, -0.9), 0xf6f5f0),
-      // Head, hair and peaked cap
-      paint(new THREE.CylinderGeometry(0.047, 0.05, 0.1, 14).translate(0, 2.36, 0.085), 0xd9a883),
-      paint(new THREE.SphereGeometry(0.1, 22, 18).scale(0.86, 1.14, 1).translate(0, 2.48, 0.07), 0xdfae89),
-      paint(new THREE.SphereGeometry(0.1, 22, 14, 0, 7, 0, 1.9).rotateX(0.35).scale(0.92, 1.08, 1.05).translate(0, 2.49, 0.08), 0x17130f),
-      ...[-0.088, 0.088].map((x) => paint(new THREE.SphereGeometry(0.022, 10, 8).scale(0.5, 1.3, 0.9).translate(x, 2.47, 0.075), 0xdfae89)),
-      paint(new THREE.CylinderGeometry(0.102, 0.098, 0.05, 28).translate(0, 2.565, 0.07), 0x11182a),
-      paint(new THREE.CylinderGeometry(0.135, 0.104, 0.045, 28).translate(0, 2.61, 0.065), navy),
-      paint(new THREE.CylinderGeometry(0.103, 0.103, 0.012, 28).translate(0, 2.55, 0.07), 0xc9a24a),
-      paint(new THREE.CylinderGeometry(0.1, 0.1, 0.008, 24, 1, false, Math.PI / 2, Math.PI).rotateX(0.2).translate(0, 2.545, -0.0), 0x0d0f14),
-    ]), fittings);
-    this.driver.position.x = -0.35;
-    this.driver.visible = false;
-    this.root.add(this.driver);
-    // Nothing solid is ever in front of the cab, and it hides a lot of the view
-    this.root.traverse((o) => { if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) o.renderOrder = -1; });
   }
 
   /** Fits out the cab to match the train. */

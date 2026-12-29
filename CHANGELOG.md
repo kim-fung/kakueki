@@ -1,5 +1,13 @@
 # Changelog 更新履歴
 
+## 3.0.0
+
+- Every station now has scenery of its own, and a platform roof to match:
+  - Hoshimi Line: neon streets at Hoshimachi, a canal with carp streamers at Kawabata, golden ginkgo trees and a full moon at Tsukimidai, cherry blossom and fireflies at Hotarugaoka, an observatory above the flats at Subarudai, a red-brick terminus at Mikazukibashi, a fairground and swan lake at Gingakoen, and glass towers with a bullet train overhead at Shin-Hoshimi.
+  - Shiokaze Line: colourful houses climbing the hill at Kazamizaka, a beach resort at Shiomi, a market and squid drying at Kamomegaura, wind-bent pines at Isonoki, and flower fields by the lighthouse at Todaimae.
+  - Yukimi Line: thatched farmhouses at Kasumidani and scarlet maples at Takinoue, before the hot spring town and the bamboo grove.
+- Seven camera views in place of thirteen, each on its own number key: driver's seat, passenger window, behind the train, trackside, platform, from above and free camera.
+
 ## 2.9.0
 
 - Fuller trees everywhere: finer leaves, visible branches, deeper shade inside, and cherry blossom with real petals.

@@ -4,10 +4,15 @@ import { CUTTING, STREET_Y, type Site } from "./site.ts";
 import { size } from "./layout.ts";
 import { SHOP_ROWS, type FacadeStyle } from "./textures.ts";
 import {
-  BAY, FLOOR, block, buildingGeometry, cityMaterial, crownGeometry, houseGeometry, merge, paint, tube,
+  BAY, FLOOR, block, buildingGeometry, cityMaterial, crownGeometry, houseGeometry, merge, paint, palmGeometry, tube,
 } from "./models.ts";
 import { shrineAt } from "./life.ts";
-import type { Scenery, Span } from "./track.ts";
+import type { Place, Scenery, Span } from "./track.ts";
+
+/** Districts whose buildings are all their own, so the usual streets of offices and houses stay away. */
+const OWN_BUILDINGS: Place[] = ["park", "hillside", "estate", "resort", "pines", "flowers", "thatch", "maples"];
+/** Where the usual street is kept but the front row of buildings is different. */
+const OWN_FRONT: Place[] = ["canal", "tower"];
 
 /** Built-up stretches on one side of the line, clear of rivers and hills. */
 function openSpans(site: Site, side: number): Span[] {
@@ -76,8 +81,9 @@ export function buildTown(site: Site) {
 
   // Trees along the verge
   const crowns = [crownGeometry(random), crownGeometry(random)];
+  const palm = palmGeometry();
   for (const { from, to } of openSpans(site, -1)) {
-    for (let s = from + 6; s < to - 4; s += site.between(7, 19)) {
+    for (let s = from + 6; s < to - 4; s += route.placeAt(s) === "blossom" ? site.between(3, 5) : site.between(7, 19)) {
       if (site.inStation(s, 6) || site.nearCrossing(s, 12)) continue;
       const side = site.pick(sides);
       if (!streets.get(side)!.some((z) => s > z.from && s < z.to)) continue;
@@ -85,6 +91,24 @@ export function buildTown(site: Site) {
       const scale = site.between(0.75, 1.2);
       const spin = random() * 6;
       const kind = random() < 0.45 ? 1 : 0;
+      const place = route.placeAt(s);
+      if (place === "neon") continue;
+      if (place === "resort") {
+        layout.add(palm.trunk, kit.props, s, layout.place(s, x, -0.45, spin, size(scale, scale, scale)));
+        layout.add(palm.leaves, kit.props, s, layout.place(s, x, -0.45, spin, size(scale, scale, scale)));
+        continue;
+      }
+      if (place === "canal") {
+        layout.add(kit.trunk, kit.props, s, layout.place(s, x, -0.45, spin, size(scale, scale, scale)));
+        layout.add(site.pick(crowns), kit.bambooLeaves, s, layout.place(s, x, 2.5 * scale, spin, size(scale * 1.25, scale * 1.5, scale * 1.25)), new THREE.Color(0.8, 0.95, 0.7));
+        continue;
+      }
+      if (place === "blossom" || place === "tower") {
+        const wide = scale * (place === "blossom" ? 1.45 : 1.1);
+        layout.add(kit.trunk, kit.props, s, layout.place(s, x, -0.45, spin, size(wide, wide, wide)));
+        layout.add(site.pick(crowns), place === "blossom" ? kit.foliage[1] : kit.ginkgo, s, layout.place(s, x, 2.75 * wide - 0.1, spin, place === "blossom" ? size(wide, wide, wide) : size(wide * 0.9, wide * 1.5, wide * 0.9)));
+        continue;
+      }
       layout.add(kit.trunk, kit.props, s, layout.place(s, x, -0.45, spin, size(scale, scale, scale)));
       layout.add(site.pick(crowns), kit.foliage[kind], s, layout.place(s, x, 2.75 * scale - 0.1, spin, size(scale, scale, scale)));
     }
@@ -138,6 +162,20 @@ function buildBuildings(site: Site, sides: number[], isKind: IsKind) {
     variant("apartment", 11, 9, 5), variant("office", 12, 10, 5), variant("glass", 13, 14, 5),
     variant("tile", 11, 8, 4), variant("apartment", 11, 13, 4), variant("office", 12, 7, 4), variant("glass", 14, 18, 5),
   ];
+  // Districts with a skyline of their own
+  const fronts: Partial<Record<Place, typeof frontRow>> = {
+    neon: [variant("tile", 10, 8, 3), variant("office", 10, 9, 3), variant("old", 10, 7, 3), variant("glass", 10, 10, 4), variant("tile", 10, 6, 3)],
+    brick: [variant("tile", 10, 4, 5), variant("tile", 10, 5, 4), variant("tile", 10, 3, 6)],
+    skyline: [variant("glass", 12, 20, 6), variant("glass", 12, 26, 5), variant("office", 12, 16, 6)],
+  };
+  const backs: Partial<Record<Place, typeof backRows>> = {
+    canal: [variant("old", 11, 4, 5), variant("tile", 11, 5, 4), variant("apartment", 11, 6, 5)],
+    brick: [variant("tile", 11, 5, 5), variant("tile", 11, 6, 4), variant("office", 12, 6, 4)],
+    skyline: [variant("glass", 14, 24, 6), variant("glass", 14, 32, 6), variant("glass", 16, 38, 5)],
+    tower: [variant("apartment", 11, 4, 6), variant("old", 11, 3, 5), variant("apartment", 11, 5, 5)],
+  };
+  const bricks = [0x8f3f2c, 0x9c4a33, 0x7d3526, 0xa85a3e].map((c) => new THREE.Color(c));
+  const neon = [0xff3d9a, 0x35d4ff, 0xffd034, 0x9a5cff, 0x4dffa6, 0xff5a34].map((c) => new THREE.Color(c));
   const shopGeometry = Array.from({ length: SHOP_ROWS }, (_, row) => {
     const g = paint(new THREE.BoxGeometry(0.4, 3.3, 1), 0xffffff, true);
     const { uv } = g.attributes;
@@ -159,7 +197,8 @@ function buildBuildings(site: Site, sides: number[], isKind: IsKind) {
       for (const span of openSpans(site, side)) {
         let start = span.from + 2 + random() * 5;
         while (start < span.to - 14) {
-          const v = site.pick(rowIndex === 0 ? frontRow : backRows);
+          const place = route.placeAt(start);
+          const v = site.pick(rowIndex === 0 ? fronts[place!] ?? frontRow : backs[place!] ?? backRows);
           const length = v.bays * BAY;
           const s = start + length / 2;
           if (s + length / 2 > span.to - 1) break;
@@ -169,10 +208,11 @@ function buildBuildings(site: Site, sides: number[], isKind: IsKind) {
             continue;
           }
           start += length + 0.7 + random() * 1.6;
-          if (!isKind(s, "city")) continue;
-          const lateral = site.out(side, row);
+          if (!isKind(s, "city") || OWN_BUILDINGS.includes(route.placeAt(s)!) || (rowIndex === 0 && OWN_FRONT.includes(route.placeAt(s)!))) continue;
+          // Deeper buildings in the front row stand further back, clear of the pavement
+          const lateral = site.out(side, row + (rowIndex ? 0 : (v.depth - 10) / 2));
           if (site.blocked(s, lateral, v.depth / 2 + 8)) continue;
-          layout.add(v.geometry, kit.facades[v.style], s, layout.place(s, lateral, STREET_Y - site.sink(s, length), random() < 0.5 ? 0 : Math.PI), site.pick(kit.palettes[v.style]));
+          layout.add(v.geometry, kit.facades[v.style], s, layout.place(s, lateral, STREET_Y - site.sink(s, length), random() < 0.5 ? 0 : Math.PI), site.pick(place === "brick" && v.style === "tile" ? bricks : kit.palettes[v.style]));
           const face = lateral - side * (v.depth / 2);
           if (rowIndex === 0) {
             const shop = Math.floor(random() * SHOP_ROWS);
@@ -181,7 +221,27 @@ function buildBuildings(site: Site, sides: number[], isKind: IsKind) {
               layout.add(kit.flat, kit.pool, s, layout.place(s, face - side * 3, STREET_Y + 0.17, 0, size(7, 1, length * 1.25)), shopLight[shop]);
               layout.add(kit.flat, kit.streak, s, layout.place(s, face - side * 3.6, STREET_Y + 0.03, 0, size(3.4, 1, 20)), shopLight[shop]);
             }
-            const count = v.floors > 3 ? 1 + Math.floor(random() * 2) : random() < 0.6 ? 1 : 0;
+            if (place === "neon") {
+              // Tubes of light up both corners, and signs stacked right up the building
+              const height = v.floors * FLOOR;
+              for (const end of [-1, 1]) {
+                const color = site.pick(neon);
+                layout.add(kit.box, kit.lit, s, layout.place(s + end * (length / 2 - 0.12), face - side * 0.14, STREET_Y + 3.6 + (height - 3.6) / 2, 0, size(0.16, height - 3.6, 0.16)), color);
+                for (let y = 6.1; y < height - 3 && y < 24; y += 5) {
+                  if (random() < 0.3) continue;
+                  const sign = site.pick(kit.signs);
+                  const z = s + end * (length / 2 - 0.7);
+                  layout.add(sign.geometry, sign.material, z, layout.place(z, face - side * 0.8, y, 0, size(1.25, 1, 1)));
+                  if (y < 12) site.glow(z, face - side * 0.8, y, sign.light.getHex(), 0.4);
+                }
+              }
+              layout.add(kit.box, kit.lit, s, layout.place(s, face - side * 0.14, STREET_Y + height, 0, size(0.16, 0.16, length)), site.pick(neon));
+              layout.add(kit.flat, kit.streak, s, layout.place(s, face - side * 3.2, STREET_Y + 0.035, 0, size(2.6, 1, 24)), site.pick(neon));
+              continue;
+            }
+            // Offices and brick fronts are quieter
+            const quiet = place === "skyline" || place === "brick";
+            const count = quiet ? (random() < 0.25 ? 1 : 0) : v.floors > 3 ? 1 + Math.floor(random() * 2) : random() < 0.6 ? 1 : 0;
             for (let i = 0; i < count; i++) {
               const sign = site.pick(kit.signs);
               const z = s + (i ? -1 : 1) * (length / 2 - 0.7);
@@ -190,7 +250,7 @@ function buildBuildings(site: Site, sides: number[], isKind: IsKind) {
               layout.add(kit.flat, kit.streak, z, layout.place(z, face - side * 3.2, STREET_Y + 0.035, 0, size(1.8, 1, 22)), sign.light);
               site.glow(z, face - side * reach, 6, sign.light.getHex(), 0.35);
             }
-          } else if (rowIndex === 1 && random() < 0.14) {
+          } else if (rowIndex === 1 && random() < (place === "neon" ? 0.5 : place === "tower" || place === "brick" || place === "canal" ? 0 : 0.14)) {
             const y = v.floors * FLOOR + 3.9;
             const turn = side * -0.7;
             layout.add(site.pick(kit.boards), kit.board, s, layout.place(s, face, y, turn));
@@ -231,6 +291,8 @@ function buildHouses(site: Site, sides: number[], isKind: IsKind) {
   const crown = crownGeometry(random);
   const hedge = paint(new THREE.BoxGeometry(0.7, 1.15, 1), 0xffffff);
   const greens = [0x44592f, 0x55693a, 0x3a4d2b].map((c) => new THREE.Color(c));
+  /** Boards bleached by salt wind. */
+  const weathered = [0x8d8a80, 0x6f7f86, 0xa39a86, 0x5f6e74].map((c) => new THREE.Color(c));
 
   for (const side of sides) {
     [19, 33, 47, 62, 80].forEach((row, rowIndex) => {
@@ -243,7 +305,7 @@ function buildHouses(site: Site, sides: number[], isKind: IsKind) {
             s = clear + 15.5;
             continue;
           }
-          if (!isKind(s, "suburb", "village") || (village && (rowIndex > 2 || random() < 0.12 + rowIndex * 0.2))) {
+          if (!isKind(s, "suburb", "village") || OWN_BUILDINGS.includes(site.route.placeAt(s)!) || (village && (rowIndex > 2 || random() < 0.12 + rowIndex * 0.2))) {
             s += 12;
             continue;
           }
@@ -266,7 +328,8 @@ function buildHouses(site: Site, sides: number[], isKind: IsKind) {
           }
           const geometry = site.pick(village && random() < 0.6 ? cottages : houses);
           const quarter = random() < 0.35 ? Math.PI / 2 : 0;
-          layout.add(geometry, kit.facades.old, s, layout.place(s, lateral, STREET_Y - site.sink(s, 12), turn + quarter), site.pick(kit.palettes.house));
+          const tints = site.route.placeAt(s) === "harbour" ? weathered : kit.palettes.house;
+          layout.add(geometry, kit.facades.old, s, layout.place(s, lateral, STREET_Y - site.sink(s, 12), turn + quarter), site.pick(tints));
           if (rowIndex === 0) {
             const edge = lateral - side * 5.1;
             layout.add(hedge, kit.lowProps, s, layout.place(s + 2, edge, STREET_Y + 0.72, 0, size(1, site.between(0.8, 1.2), 7)), site.pick(greens));
@@ -371,7 +434,7 @@ function buildTraffic(site: Site, streets: Map<number, Span[]>) {
 const LANDMARK = { s: 2170, lateral: -260 };
 
 /** A red and white broadcasting tower standing over the city. */
-export function buildLandmark(site: Site) {
+export function buildLandmark(site: Site, at = LANDMARK) {
   const { layout, kit, route } = site;
   const tower = new THREE.Group();
   const red = cityMaterial({ color: 0xd8482a, emissive: 0xff5a24, roughness: 0.6 });
@@ -415,8 +478,8 @@ export function buildLandmark(site: Site) {
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 1, 38, 8), red);
   mast.position.y = 168;
   tower.add(mast);
-  const p = route.offsetAt(LANDMARK.s, LANDMARK.lateral);
-  tower.position.set(p.x, -0.6, p.z);
+  const p = route.offsetAt(at.s, at.lateral);
+  tower.position.set(p.x, route.heightAt(at.s) - 0.6, p.z);
   layout.root.add(tower);
   for (const x of [-20, 0, 20]) for (const z of [-20, 0, 20]) site.obstacles.push(new THREE.Vector3(p.x + x, 0, p.z + z));
 }

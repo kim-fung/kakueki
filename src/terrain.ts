@@ -31,6 +31,11 @@ export function buildGround(site: Site) {
     const corners = [[from, -1], [to, -1], [to, 1], [from, 1]].map(([s, side]) => site.route.offsetAt(s, side * RIVER_REACH));
     shape.holes.push(new THREE.Path(corners.map((p) => new THREE.Vector2(p.x, -p.z))));
   }
+  if (site.canal) {
+    const { from, to, lo, hi } = site.canal;
+    const corners = [[from, lo], [to, lo], [to, hi], [from, hi]].map(([s, lateral]) => site.route.offsetAt(s, lateral));
+    shape.holes.push(new THREE.Path(corners.map((p) => new THREE.Vector2(p.x, -p.z))));
+  }
   const geometry = new THREE.ShapeGeometry(shape);
   const { uv } = geometry.attributes;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 6.7, uv.getY(i) / 6.7);

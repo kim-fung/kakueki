@@ -4,13 +4,13 @@ import type { Route, Span } from "./track.ts";
 
 /** Every view, in the order the camera button steps through them. */
 export const VIEW_NAMES = {
-  cab: "Driver's seat", cabin: "Behind the driver", window: "Right window", "window-left": "Left window", front: "Front", side: "Side",
-  chase: "Behind the train", roof: "Roof", wheels: "Wheels", trackside: "Trackside", platform: "Platform", aerial: "From above", orbit: "Free camera",
+  cab: "Driver's seat", window: "Passenger window", chase: "Behind the train", trackside: "Trackside",
+  platform: "Platform", aerial: "From above", orbit: "Free camera",
 };
 export type View = keyof typeof VIEW_NAMES;
 export const VIEWS = Object.keys(VIEW_NAMES) as View[];
-/** Views from the driver's cab, where the front car itself is hidden. */
-export const inCab = (view: View) => view === "cab" || view === "cabin";
+/** The start screen also looks at the front of the train. */
+export type Shot = View | "front";
 
 const MAX_ZOOM = 2.8;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -90,11 +90,11 @@ export class CameraRig {
     if (now) this.look = { ...this.aim };
   }
 
-  private applyLook(view: View, dt: number) {
+  private applyLook(view: Shot, dt: number) {
     const { aim, look, camera, frame } = this;
     const { clamp } = THREE.MathUtils;
-    if (view.startsWith("window")) aim.yaw = clamp(aim.yaw, -0.6, 0.6);
-    aim.pitch = clamp(aim.pitch, view === "orbit" ? -0.38 : view.startsWith("window") ? -0.3 : -1, view.startsWith("window") ? 0.3 : 0.9);
+    if (view === "window") aim.yaw = clamp(aim.yaw, -0.6, 0.6);
+    aim.pitch = clamp(aim.pitch, view === "orbit" ? -0.38 : view === "window" ? -0.3 : -1, view === "window" ? 0.3 : 0.9);
     const ease = 1 - Math.exp(-dt * 16);
     for (const key of ["yaw", "pitch", "zoom"] as const) look[key] += (aim[key] - look[key]) * ease;
     const fov = view === "orbit" ? this.fov : THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.fov / 2)) / look.zoom));
@@ -110,7 +110,7 @@ export class CameraRig {
       frame.scale.set((half * camera.aspect) / 0.95, half / 0.42, 1);
     }
     if (view === "orbit") return;
-    if (inCab(view)) {
+    if (view === "cab") {
       // The driver's head moves as well as turns
       camera.translateX(-Math.sin(clamp(look.yaw, -1.5, 1.5)) * 0.2);
       camera.translateZ(clamp(look.pitch, -0.7, 0) * 0.22);
@@ -119,7 +119,7 @@ export class CameraRig {
     camera.rotateX(look.pitch);
   }
 
-  update(view: View, sim: Sim, sway: number, dt: number) {
+  update(view: Shot, sim: Sim, sway: number, dt: number) {
     const { route, position: front } = sim;
     const { length } = sim.train;
     const { camera, frame } = this;
@@ -127,7 +127,7 @@ export class CameraRig {
       const p = route.offsetAt(s, lateral);
       point.set(p.x, y + route.heightAt(s), p.z);
     };
-    frame.visible = view.startsWith("window");
+    frame.visible = view === "window";
     const underground = closeness(front - length / 2, route.data.tunnels) > 0.4;
     if (view === "platform" && !this.platformStop(sim)) view = "trackside";
     if (view === "orbit" && underground) view = "front";
@@ -138,9 +138,6 @@ export class CameraRig {
     if (view === "cab") {
       set(eye, front - 1, -0.35 + Math.sin(front * 0.21) * sway, 2.6 + Math.sin(front * 0.5) * sway);
       set(target, front + 29, -0.35, 0.75);
-    } else if (view === "cabin") {
-      set(eye, front - 1.74, 0.62 + Math.sin(front * 0.21) * sway, 2.86 + Math.sin(front * 0.5) * sway);
-      set(target, front + 1.5, -0.42, 2.2);
     } else if (view === "chase") {
       const back = front - length - 22;
       const low = near(back);
@@ -151,22 +148,10 @@ export class CameraRig {
       const low = near(s);
       set(eye, s, 4.7 - low * 1.2, 3.1 - low * 0.3);
       set(target, front - 9, 0.6, 2.2);
-    } else if (view === "side") {
-      const s = front + 7;
-      const low = near(s);
-      set(eye, s, 7.4 - low * 3, 4.4 - low * 1.2);
-      set(target, front - 32, 0.2, 1.9);
-    } else if (view === "window" || view === "window-left") {
-      const side = view === "window" ? 1 : -1;
+    } else if (view === "window") {
       const s = front - length * 0.6;
-      set(eye, s, side * 1.42, 2.62 + Math.sin(front * 0.5) * sway);
-      set(target, s + 9, side * 14, 2.3);
-    } else if (view === "roof") {
-      set(eye, front - 13, 1.05, 4.72 + Math.sin(front * 0.5) * sway);
-      set(target, front + 24, 0.1, 3);
-    } else if (view === "wheels") {
-      set(eye, front - 8.2, 1.98, 0.62 + Math.sin(front * 0.9) * sway);
-      set(target, front + 4, 1.05, 0.5);
+      set(eye, s, 1.42, 2.62 + Math.sin(front * 0.5) * sway);
+      set(target, s + 9, 14, 2.3);
     } else if (view === "platform") {
       const stop = this.platformStop(sim)!;
       set(eye, stop + 4.5, -3.5, 2.85);

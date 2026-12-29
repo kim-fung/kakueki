@@ -261,13 +261,14 @@ function plantWoods(site: Site, land: Ground) {
     }
     if (s > grove!.from && s < grove!.to && away < 70) continue;
     const high = smooth((height + y - 8) / 50);
-    if (random() < 0.3 + high * 0.6) {
+    const autumn = route.placeAt(s) === "maples";
+    if (random() < (autumn && height + y < 78 ? 0.2 : 0.3 + high * 0.6)) {
       const scale = site.between(0.7, 1.45);
       layout.add(geometry, material, s, layout.place(s, lateral, y - 0.5, random() * 6, size(scale, scale * site.between(0.85, 1.25), scale)), site.pick(dark));
-    } else if (random() < 0.6) {
+    } else if (random() < (autumn ? 0.95 : 0.6)) {
       const scale = site.between(2, 3.8);
       const blossom = height < 40 && random() < 0.08;
-      layout.add(site.pick(woods), kit.foliage[blossom ? 1 : 2], s, layout.place(s, lateral, y + scale * 0.5, random() * 6, size(scale, scale * site.between(0.9, 1.3), scale)), site.pick(leafy));
+      layout.add(site.pick(woods), autumn ? kit.maple : kit.foliage[blossom ? 1 : 2], s, layout.place(s, lateral, y + scale * 0.5, random() * 6, size(scale, scale * site.between(0.9, 1.3), scale)), site.pick(leafy));
     }
   }
 }
@@ -404,7 +405,7 @@ interface Vent {
 }
 
 /** Soft puffs that drift upwards and fade, for hot springs and spray. */
-function addSteam(site: Site, vents: Vent[], puff: number, strength: number) {
+export function addSteam(site: Site, vents: Vent[], puff: number, strength: number) {
   const { layout, kit, random } = site;
   const puffs = vents.flatMap((v) => Array.from({ length: v.count }, () => {
     const start = layout.point([v.s + (random() - 0.5) * v.spread * 2, v.lateral + (random() - 0.5) * v.spread, v.y]);

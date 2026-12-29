@@ -370,6 +370,33 @@ function treetop(random: () => number, near: Treetop, far: Pick<Treetop, "cards"
 export const crownGeometry = (random: () => number) =>
   treetop(treeRandom(random, 322), { lobes: 8, cards: 84, size: 1.05, spread: [1.12, 0.85, 1.12], lobe: 0.72 }, { cards: 26, size: 1.65 });
 
+/** A tall palm with a slightly leaning trunk and drooping fronds. */
+export function palmGeometry() {
+  const lean = (y: number) => 0.012 * y * y;
+  const trunk = merge(Array.from({ length: 7 }, (_, i) => {
+    const y = i * 1.05;
+    return paint(new THREE.CylinderGeometry(0.15 - i * 0.008, 0.18 - i * 0.008, 1.1, 7, 1, true).rotateZ(-0.024 * y).translate(lean(y + 0.5), y + 0.5, 0), i % 2 ? 0x8a7358 : 0x7a654c);
+  }));
+  const top = new THREE.Vector3(lean(7.3), 7.3, 0);
+  const frond = (turn: number, droop: number, color: number) => {
+    const g = new THREE.PlaneGeometry(0.95, 3.4, 2, 6).translate(0, 1.7, 0);
+    const { position } = g.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const along = position.getY(i) / 3.4;
+      const across = position.getX(i) * Math.sin(Math.PI * (0.12 + along * 0.86)) ** 0.7;
+      position.setXYZ(i, across, 0.9 * Math.sin(along * 1.9) - droop * along * along - Math.abs(across) * 0.55, -along * 3.1);
+    }
+    g.computeVertexNormals();
+    const back = g.clone();
+    const index = back.index!.array;
+    for (let i = 0; i < index.length; i += 3) [index[i], index[i + 1]] = [index[i + 1], index[i]];
+    back.computeVertexNormals();
+    return [g, back].map((side) => paint(side.rotateY(turn).translate(top.x, top.y, top.z), color));
+  };
+  const leaves = merge(Array.from({ length: 13 }, (_, i) => frond(i * 2.4, 1 + (i % 3) * 0.75, [0x4f7a3a, 0x5f8d42, 0x3f6a32][i % 3])).flat());
+  return { trunk, leaves };
+}
+
 function carProfile(points: [number, number][], width: number, color: number) {
   const shape = new THREE.Shape(points.map(([a, y]) => new THREE.Vector2(a, y)));
   const g = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false });

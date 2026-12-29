@@ -28,6 +28,7 @@ export function buildInterchange(site: Site, transfer: Transfer) {
   const plan = {
     ...line, length, stations: [{ ...main, stop }], transfers: [], limits: [{ from: 0, kmh: 60 }],
     signals: [], crossings: [], tunnels: [] as Span[], bridges: [], loop: undefined, festival: undefined, grove: undefined, coast: undefined, inland: undefined, grades: undefined, snowLine: undefined,
+    places: [{ from: 0, to: length, kind: site.route.placeAt(main.stop)! }],
     scenery: [{ from: 0, to: length, kind: setting === "city" ? "city" as const : "wild" as const }],
     curves: {
       city: [{ from: stop - 78 - BEND, to: stop - 78, angle }, { from: stop + 20, to: stop + 20 + BEND, angle }],

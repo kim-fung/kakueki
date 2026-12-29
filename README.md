@@ -25,7 +25,11 @@ kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュ�
 
 | Changing lines のりかえ | In the cab 運転台 |
 |---|---|
-| ![Trains of both lines side by side at Mikazukibashi](public/interchange.jpg) | ![Inside the driver's cab, with the driver at the controls and the sea outside](public/cab.jpg) |
+| ![Trains of both lines side by side at Mikazukibashi](public/interchange.jpg) | ![Inside the driver's cab at sunset, with the sea outside](public/cab.jpg) |
+
+### Every stop is different 駅ごとに変わる景色
+
+![Seventeen pictures, one for each station: neon streets, a canal, golden trees, cherry blossom, an observatory, a red-brick terminus, a fairground, glass towers, hillside houses, a beach resort, a fishing port, sea pines, flower fields, thatched farmhouses, scarlet maples, a hot spring town and a bamboo grove](public/places.jpg)
 
 | Stamp book 駅スタンプ |
 |---|
@@ -91,6 +95,8 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 ## Features 特徴
 
 - **Three lines 路線:** the Hoshimi Line (星見線) crosses the city, with eight stations, two river bridges, a tunnel and a quiet suburb. The Shiokaze Line (潮風線) starts in the city and comes out of a tunnel beside the sea, where its single track passes a fishing harbour, a shrine gate in the water and two more tunnels on the way to a lighthouse. The Yukimi Line (雪見線) climbs from the lighthouse past rice terraces and over a gorge to a snowy hot spring town, then drops through a bamboo grove back to the city.
+- **17 stations, 17 places 駅ごとの景色:** each station has its own district and a platform roof to match. Hoshimachi (星町) glows with neon, Kawabata (川端) has a canal under carp streamers, a full moon hangs over Tsukimidai (月見台), and you pull into Gingakoen (銀河公園) beside a turning Ferris wheel and a roller coaster.
+- **Seven views 視点:** sit in the driver's seat or by a passenger window, follow behind, watch from the trackside, a platform or above, or move the camera freely.
 - **Hills 坂道:** the Yukimi Line rises and falls by about 85 metres. Hold the brake before you set off uphill or the train rolls back, and brake early on the way down. The display shows how steep the track is.
 - **Interchanges 乗換駅:** the lines meet at Mikazukibashi (三日月橋), Todaimae (灯台前) and Tsukimidai (月見台), where you can see the other line's trains beside yours.
 - **Change trains のりかえ:** carry on along another line in the same trip. When you stop at Mikazukibashi, or reach the end of the Shiokaze or Yukimi line, press T to change. Your score, the clock and the sky all carry over, so you can go right round the loop.
@@ -125,8 +131,8 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 | N | Neutral |
 | X | Emergency brake |
 | D | Doors |
-| C / Shift + C | Next or previous camera, out of 13 |
-| 1 to 9 | Jump straight to one of the first nine cameras |
+| C / Shift + C | Next or previous camera |
+| 1 to 7 | Driver's seat, passenger window, behind, trackside, platform, above, free camera |
 | Drag / Q, E | Look around |
 | Scroll | Zoom in or out |
 | R / double-click | Look straight ahead again |
@@ -167,7 +173,7 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite.
 - `src/network.ts`: where you can change trains, and the score for a whole trip
 - `src/collection.ts` and `src/stamps.ts`: the stamp book and rewards, and the drawing on each stamp
 - `src/autopilot.ts`: drives the train by itself, for autopilot, relax mode and the tests
-- `src/world.ts`: puts a line together from `railway.ts` (track, signals, stations), `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `interchange.ts` (the other line's platforms and trains), `coast.ts` (the sea and shore), `mountain.ts` (the valley, gorge and hot spring town) and `life.ts` (people, the festival)
+- `src/world.ts`: puts a line together from `railway.ts` (track, signals, stations), `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `interchange.ts` (the other line's platforms and trains), `coast.ts` (the sea and shore), `mountain.ts` (the valley, gorge and hot spring town), `places.ts` (the district around each station, drawn in `citysights.ts` and `countrysights.ts`) and `life.ts` (people, the festival)
 - `src/site.ts`, `src/layout.ts` and `src/kit.ts`: placing objects beside the track, and shared materials
 - `src/models.ts` and `src/textures.ts`: shapes and surfaces
 - `src/atmosphere.ts`, `src/shadows.ts` and `src/shading.ts`: sky, sunlight, shadows, weather and graphics quality
