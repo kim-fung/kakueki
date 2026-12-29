@@ -11,6 +11,8 @@ export interface Conditions {
   night: number;
   wet: number;
   snow: number;
+  /** 1 when wet ground mirrors the street, so that fewer painted streaks of light are needed. */
+  mirrored: number;
 }
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -45,7 +47,7 @@ function createKit() {
   changes.push((c) => {
     pool.opacity = 0.2 * c.night;
     pool.visible = c.night > 0.05;
-    streak.opacity = 0.24 * c.night * c.wet;
+    streak.opacity = mix(0.24, 0.1, c.mirrored) * c.night * c.wet;
     streak.visible = streak.opacity > 0.02;
     points.opacity = mix(0.12, 0.75, c.night);
   });
@@ -62,8 +64,8 @@ function createKit() {
     ctx.fillStyle = "rgba(45,45,48,0.35)";
     ctx.fillRect(300, 180, 120, 210);
   });
-  const asphalt = wettable(cityMaterial({ map: asphaltMap, side: THREE.DoubleSide }, 0.6, 0.55), 0.92, 0.24, 0.45);
-  const ground = wettable(cityMaterial({ map: asphaltMap, color: 0xaaa9a6, side: THREE.DoubleSide }, 0.4, 0.9), 0.95, 0.35);
+  const asphalt = wettable(cityMaterial({ map: asphaltMap, side: THREE.DoubleSide }, 0.6, 0.55, 1), 0.92, 0.24, 0.45);
+  const ground = wettable(cityMaterial({ map: asphaltMap, color: 0xaaa9a6, side: THREE.DoubleSide }, 0.4, 0.9, 0.7), 0.95, 0.35);
   const paving = wettable(cityMaterial({
     map: grainTexture("#a9a49b", ["#9b968d", "#b5b0a7", "#a09b92"], 5000, 2, (ctx) => {
       ctx.fillStyle = "rgba(60,55,50,0.35)";
@@ -72,7 +74,7 @@ function createKit() {
         ctx.fillRect(0, i, 512, 2);
       }
     }), side: THREE.DoubleSide,
-  }, 0.8), 0.9, 0.3);
+  }, 0.8, 1, 0.8), 0.9, 0.3);
   const line = cityMaterial({ color: 0xe6e4dc, side: THREE.DoubleSide }, 0.7, 0.4);
   const grass = cityMaterial({ map: grainTexture("#5d6440", ["#4d5735", "#6f7549", "#7a7350", "#46502f"], 9000, 3), side: THREE.DoubleSide }, 0.5);
   const forestFloor = cityMaterial({ map: grainTexture("#4a5733", ["#3b4728", "#5b6a3c", "#6b6a40", "#34401f"], 9000, 5), side: THREE.DoubleSide }, 0.25);

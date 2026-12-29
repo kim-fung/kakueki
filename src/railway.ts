@@ -281,7 +281,7 @@ function createStationKit(site: Site) {
         ctx.fillRect(0, i, 512, 2);
       }
     }), emissive: 0xffe3b8, side: THREE.DoubleSide,
-  }, 1, 0.12);
+  }, 1, 0.12, 0.5);
   platform.emissiveMap = platform.map;
   glowing(platform, 0.02, 0.2);
   wettable(platform, 0.75, 0.42, 0.85);
@@ -296,7 +296,7 @@ function createStationKit(site: Site) {
         ctx.fill();
       }
     }), emissive: 0x6b5010, side: THREE.DoubleSide,
-  }, 1, 0.12);
+  }, 1, 0.12, 0.4);
   glowing(tactile, 0.05, 0.7);
   const canopy = cityMaterial({ color: 0xb4b8b3, emissive: 0xffe3b8, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
   canopy.userData.castShadow = true;

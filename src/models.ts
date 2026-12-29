@@ -8,6 +8,7 @@ const shared = {
   /** Warm light that street lamps spill onto anything near the ground. */
   streetLight: { value: new THREE.Color(0, 0, 0) },
   snow: { value: 0 },
+  wet: { value: 0 },
   /** Start and end of each tunnel as x, z, x, z. */
   tunnels: { value: Array.from({ length: MAX_TUNNELS }, () => new THREE.Vector4()) },
   /** How many of the tunnels are near enough to matter. */
@@ -36,6 +37,10 @@ export function setStreetLight(color: THREE.Color) {
 
 export function setSnow(amount: number) {
   shared.snow.value = amount;
+}
+
+export function setWet(amount: number) {
+  shared.wet.value = amount;
 }
 
 /** Tells materials which tunnels are in view, so that nothing is worked out for the others. */
@@ -74,11 +79,27 @@ const placeVertex = `#include <project_vertex>
   #endif
   vPlace = (modelMatrix * placed).xyz;`;
 
-/** Standard material that also knows about street glow, tunnels and snow. */
-export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow = 1, snow = 1) {
+/** Uneven patches, from 0 to 1. */
+const patchCode = `
+  float dots(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+  float patches(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(dots(i), dots(i + vec2(1, 0)), f.x), mix(dots(i + vec2(0, 1)), dots(i + vec2(1, 1)), f.x), f.y);
+  }`;
+
+/**
+ * Standard material that also knows about street glow, tunnels, snow and rain.
+ * Its transparency channel goes above 1 on surfaces wet enough to mirror what is around them.
+ */
+export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow = 1, snow = 1, puddles = 0) {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.85, ...options });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, shared, { streetAmount: { value: glow }, snowAmount: { value: snow } });
+    Object.assign(shader.uniforms, shared, { streetAmount: { value: glow }, snowAmount: { value: snow }, puddleAmount: { value: puddles } });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vPlace;\nvarying float vUp;")
       .replace("#include <project_vertex>", `${placeVertex}
@@ -95,8 +116,11 @@ export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow
         uniform float streetAmount;
         uniform float snow;
         uniform float snowAmount;
+        uniform float wet;
+        uniform float puddleAmount;
         uniform vec3 groundPlane;
         uniform vec2 snowLine;
+        ${patchCode}
         ${tunnelCode}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec2 tunnel = tunnelAt(vPlace);
@@ -107,7 +131,15 @@ export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow
           float cover = smoothstep(0.3, 0.75, vUp * (gl_FrontFacing ? 1.0 : -1.0) + drift);
           // Settled snow in sunshine would dazzle at the brightness falling snow needs under cloud
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.84, 0.9) * mix(0.62, 1.0, snow), cover * lying * snowAmount * (1.0 - smoothstep(0.0, 6.0, tunnel.x)));
+        }
+        float soaked = wet * puddleAmount * (1.0 - lying) * (1.0 - inside) * smoothstep(0.85, 0.97, vUp * (gl_FrontFacing ? 1.0 : -1.0));
+        float puddle = 0.0;
+        if (soaked > 0.0) {
+          puddle = smoothstep(0.48, 0.64, patches(vPlace.xz * 0.24) * 0.65 + patches(vPlace.xz * 0.9) * 0.35);
+          diffuseColor.rgb *= 1.0 - 0.35 * puddle * soaked;
         }`)
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.07, puddle * soaked);`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * streetLight * streetAmount * exp(-max(vPlace.y - dot(vec3(vPlace.xz, 1.0), groundPlane), 0.0) / 6.0) * (1.0 - inside);
         float lamp = pow(0.5 + 0.5 * cos(tunnel.y * 0.314159), 3.0);
@@ -120,7 +152,8 @@ export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow
         reflectedLight.indirectSpecular *= daylight;`)
       .replace("#include <fog_fragment>", `#ifdef USE_FOG
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * mix(1.0, 0.04, inside), smoothstep(fogNear, fogFar, vFogDepth));
-      #endif`);
+      #endif
+      gl_FragColor.a += soaked * mix(0.4, 1.0, puddle);`);
   };
   material.customProgramCacheKey = () => "city";
   return material;
@@ -130,7 +163,12 @@ export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow
 export function lightFog<T extends THREE.Material>(material: T): T {
   material.transparent = true;
   material.depthWrite = false;
-  material.blending = THREE.AdditiveBlending;
+  // Leaves the transparency channel alone, as that says how wet the surface behind is
+  material.blending = THREE.CustomBlending;
+  material.blendSrc = THREE.SrcAlphaFactor;
+  material.blendDst = THREE.OneFactor;
+  material.blendSrcAlpha = THREE.ZeroFactor;
+  material.blendDstAlpha = THREE.OneFactor;
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <fog_fragment>",

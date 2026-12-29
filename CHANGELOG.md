@@ -1,5 +1,10 @@
 # Changelog 更新履歴
 
+## 2.8.0
+
+- In the rain, wet streets and platforms on High now mirror the signs, shop windows and trains around them.
+- Puddles form on roads and pavements when it rains, on every graphics setting.
+
 ## 2.7.0
 
 - Soft shading on High: places where things meet, such as under trains, platforms and eaves and around the cab controls, are now gently darker.

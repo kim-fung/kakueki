@@ -4,7 +4,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import type { Conditions } from "./kit.ts";
 import type { Time, Weather } from "./service.ts";
-import { FinishPass, SoftShading } from "./shading.ts";
+import { FinishPass, Reflections, SoftShading } from "./shading.ts";
 import { keepShadows } from "./shadows.ts";
 import type { Route } from "./track.ts";
 
@@ -260,7 +260,7 @@ const nearestFirst = (a: THREE.RenderItem, b: THREE.RenderItem) =>
 export class Atmosphere {
   readonly scene = new THREE.Scene();
   /** How lit, wet and snowy the world should look right now. */
-  readonly conditions: Conditions = { night: 0, wet: 0, snow: 0 };
+  readonly conditions: Conditions = { night: 0, wet: 0, snow: 0, mirrored: 0 };
   private renderer: THREE.WebGLRenderer;
   private camera: THREE.PerspectiveCamera;
   private light = new THREE.DirectionalLight(0xffffff, 1);
@@ -275,6 +275,7 @@ export class Atmosphere {
   private shadows: ReturnType<typeof keepShadows>;
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
+  private reflections: Reflections;
   private quality: Quality = "high";
   private time: Time = "sunset";
   private weather: Weather = "clear";
@@ -317,10 +318,12 @@ export class Atmosphere {
     const filter = this.bloom.materialHighPassFilter;
     filter.fragmentShader = filter.fragmentShader.replace("texture2D( tDiffuse, vUv )", "min( texture2D( tDiffuse, vUv ), vec4( 4.0 ) )");
     const shading = new SoftShading(camera);
+    this.reflections = new Reflections(camera, shading);
     this.composer.addPass(new RenderPass(scene, camera));
     this.composer.addPass(shading);
+    this.composer.addPass(this.reflections);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new FinishPass(camera, shading, this.fog));
+    this.composer.addPass(new FinishPass(camera, shading, this.reflections, this.fog));
   }
 
   setQuality(quality: Quality) {
@@ -414,6 +417,8 @@ export class Atmosphere {
     const night = clamp01(clear.lamps + overcast * 0.3 * (1 - clear.lamps));
     this.conditions.night = night;
     this.conditions.wet = effect.wet;
+    this.reflections.enabled = effect.wet > 0;
+    this.conditions.mirrored = SETTINGS[this.quality].bloom ? 1 : 0;
     this.conditions.snow = effect.snow;
     headlight.intensity = 38 * clamp01((night - 0.2) / 0.6);
 

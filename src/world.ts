@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Conditions } from "./kit.ts";
-import { setGroundPlane, setSnow, setSnowLine, setStreetLight, setTunnels } from "./models.ts";
+import { setGroundPlane, setSnow, setSnowLine, setStreetLight, setTunnels, setWet } from "./models.ts";
 import { buildCoast } from "./coast.ts";
 import { buildMountains } from "./mountain.ts";
 import { buildInterchange } from "./interchange.ts";
@@ -31,6 +31,7 @@ const lampColor = new THREE.Color();
 export function setConditions(site: Site, conditions: Conditions) {
   setStreetLight(lampColor.setRGB(0.2, 0.135, 0.08).multiplyScalar(conditions.night ** 1.5));
   setSnow(conditions.snow);
+  setWet(conditions.wet);
   for (const change of site.kit.changes) change(conditions);
 }
 

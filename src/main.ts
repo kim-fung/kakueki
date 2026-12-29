@@ -198,7 +198,7 @@ function journeyShare() {
 function updateConditions() {
   atmosphere.setProgress(skyBefore + (1 - skyBefore) * journeyShare());
   const { conditions } = atmosphere;
-  const state = conditions.night + conditions.wet * 10 + conditions.snow * 100;
+  const state = conditions.night + conditions.wet * 10 + conditions.snow * 100 + conditions.mirrored * 1000;
   if (Math.abs(state - shownNight) < 0.004) return;
   shownNight = state;
   setConditions(world.site, conditions);
