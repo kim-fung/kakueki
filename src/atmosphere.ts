@@ -5,6 +5,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import type { Conditions } from "./kit.ts";
 import type { Time, Weather } from "./service.ts";
+import { keepShadows } from "./shadows.ts";
 import type { Route } from "./track.ts";
 
 export const QUALITIES = ["low", "medium", "high"] as const;
@@ -13,7 +14,7 @@ export type Quality = (typeof QUALITIES)[number];
 const SETTINGS: Record<Quality, { pixelRatio: number; shadows: number; bloom: boolean; drops: number; distance: number }> = {
   low: { pixelRatio: 1, shadows: 0, bloom: false, drops: 1500, distance: 600 },
   medium: { pixelRatio: 1.25, shadows: 1024, bloom: false, drops: 4000, distance: 1000 },
-  high: { pixelRatio: 1.5, shadows: 2048, bloom: true, drops: 7000, distance: 1200 },
+  high: { pixelRatio: 1.5, shadows: 3072, bloom: true, drops: 7000, distance: 1200 },
 };
 
 /** How high the sun is at the start and end of a journey, in degrees, and its compass bearing. */
@@ -180,12 +181,13 @@ function createSky() {
     ...Object.fromEntries(numbers.map((name) => [name, { value: 0 }])) as Record<(typeof numbers)[number], { value: number }>,
   };
   const material = new THREE.ShaderMaterial({
-    uniforms, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.BackSide, depthWrite: false, depthTest: false,
+    uniforms, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.BackSide, depthWrite: false,
   });
   const geometry = new THREE.IcosahedronGeometry(10, 4);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
-  mesh.renderOrder = -1000;
+  // Drawn after everything solid, so that only the sky still showing has to be worked out
+  mesh.renderOrder = 1000;
   /** A second copy on its own, used to light the scene with the sky. */
   const surroundings = new THREE.Scene();
   const copy = new THREE.Mesh(geometry, material);
@@ -250,6 +252,10 @@ function createPrecipitation(snow: boolean) {
   return { object, material, geometry, ends };
 }
 
+/** Draws solid things nearest first, so that whatever they hide is never coloured in. */
+const nearestFirst = (a: THREE.RenderItem, b: THREE.RenderItem) =>
+  a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || Math.abs(a.z) - Math.abs(b.z) || a.id - b.id;
+
 /** Owns the sky, lighting, rain, snow and final image, which all change with the time and weather. */
 export class Atmosphere {
   readonly scene = new THREE.Scene();
@@ -266,6 +272,7 @@ export class Atmosphere {
   private snow = createPrecipitation(true);
   private generator: THREE.PMREMGenerator;
   private environment?: THREE.WebGLRenderTarget;
+  private shadows: ReturnType<typeof keepShadows>;
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
   private quality: Quality = "high";
@@ -283,6 +290,8 @@ export class Atmosphere {
     this.renderer = renderer;
     this.camera = camera;
     this.generator = new THREE.PMREMGenerator(renderer);
+    this.shadows = keepShadows(renderer, this.light, camera);
+    renderer.setOpaqueSort(nearestFirst);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     const { scene, light } = this;
@@ -290,8 +299,8 @@ export class Atmosphere {
     light.shadow.normalBias = 0.12;
     light.shadow.bias = -0.0004;
     const area = light.shadow.camera;
-    area.left = area.bottom = -95;
-    area.right = area.top = 95;
+    area.left = area.bottom = -110;
+    area.right = area.top = 110;
     area.near = 1;
     area.far = 420;
     scene.add(
@@ -331,6 +340,7 @@ export class Atmosphere {
     this.weather = weather;
     this.flipped = flipped;
     this.height = this.litHeight = NaN;
+    this.shadows.refresh();
   }
 
   /** Moves the sun to match how much of the journey is done, from 0 to 1. */

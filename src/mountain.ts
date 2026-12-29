@@ -572,11 +572,10 @@ function buildHotSprings(site: Site) {
 function buildBamboo(site: Site, land: Ground) {
   const { layout, kit, data, random } = site;
   const { from, to } = data.grove!;
-  const cane = (color: number) => merge([
-    paint(new THREE.CylinderGeometry(0.045, 0.075, 11, 5, 1, true).translate(0, 5.5, 0), color),
-    // Only the joints near eye level are close enough to see
-    ...Array.from({ length: 5 }, (_, i) => paint(new THREE.CylinderGeometry(0.085, 0.085, 0.05, 5, 1, true).translate(0, 0.8 + i * 1.15, 0), 0xc9d3a0)),
-  ]);
+  const cane = (color: number) => paint(new THREE.CylinderGeometry(0.045, 0.075, 11, 5, 1, true).translate(0, 5.5, 0), color);
+  // Only the joints near eye level are close enough to see
+  const joints = merge(Array.from({ length: 5 }, (_, i) => paint(new THREE.CylinderGeometry(0.085, 0.085, 0.05, 5, 1, true).translate(0, 0.8 + i * 1.15, 0), 0xc9d3a0)));
+  joints.userData.reach = 120;
   const canes = [cane(0x6f9a48), cane(0x88a855), cane(0x5a8a45)];
   const leaves = [woodlandGeometry(random), woodlandGeometry(random)];
   const fresh = [0xd9f2a8, 0xc6e693, 0xe8f7bd].map((c) => new THREE.Color(c));
@@ -589,7 +588,9 @@ function buildBamboo(site: Site, land: Ground) {
     const lateral = side * away;
     const y = land(s, lateral) - 0.3;
     const scale = site.between(0.8, 1.2);
-    layout.add(site.pick(canes), kit.props, s, layout.place(s, lateral, y, random() * 6, size(1, scale, 1)));
+    const stem = layout.place(s, lateral, y, random() * 6, size(1, scale, 1));
+    layout.add(site.pick(canes), kit.props, s, stem);
+    layout.add(joints, kit.lowProps, s, stem);
     if (i % 4) continue;
     const width = site.between(1.4, 2.2);
     layout.add(site.pick(leaves), kit.foliage[0], s, layout.place(s, lateral, y + site.between(8.4, 11.4) * scale, random() * 6, size(width, width * 1.1, width)), site.pick(fresh));

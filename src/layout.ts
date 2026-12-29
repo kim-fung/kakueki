@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { STILL } from "./shadows.ts";
 import type { Route } from "./track.ts";
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -6,36 +7,58 @@ const ONE = new THREE.Vector3(1, 1, 1);
 /** Small objects are grouped in short stretches and long surfaces in longer ones. */
 const SHORT = 160;
 const LONG = 640;
+/** How far away parts of different sizes stay in view, in metres. */
+const REACHES = [120, 220, 420, 800, Infinity];
+/** Metres of view for each metre of thickness, beyond which a part is under half a pixel wide. */
+const VIEW_PER_METRE = 3600;
+/** Repeated objects with fewer corners than this are joined to their neighbours, which is quicker to draw but takes more memory. */
+const JOINED = 1536;
+/** Beyond this many metres, shapes that have a simpler version use it. */
+const SIMPLER = 300;
 
 export const size = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 type Point = [s: number, lateral: number, y: number];
 
+interface Batch {
+  s: number;
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+  matrices: THREE.Matrix4[];
+  colors: THREE.Color[];
+}
+
+interface Stretch {
+  group: THREE.Group;
+  from: number;
+  to: number;
+  reach: number;
+  /** Meshes that have a simpler shape for the distance. */
+  shapes: { mesh: THREE.Mesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry }[];
+}
+
 /** Places objects along a route, with heights measured from the rails, and hides the stretches that are too far away to see. */
 export class Layout {
   readonly root = new THREE.Group();
   readonly route: Route;
-  private groups = new Map<string, { group: THREE.Group; from: number; to: number }>();
-  private batches = new Map<string, {
-    s: number; geometry: THREE.BufferGeometry; material: THREE.Material;
-    matrices: THREE.Matrix4[]; colors: THREE.Color[];
-  }>();
+  private groups = new Map<string, Stretch>();
+  private batches = new Map<string, Batch>();
   private ids = new Map<object, number>();
 
   constructor(route: Route) {
     this.route = route;
   }
 
-  private group(s: number, length: number) {
+  private stretch(s: number, length: number, reach = Infinity) {
     const index = Math.floor(s / length);
-    const key = `${length}:${index}`;
+    const key = `${length}:${index}:${reach}`;
     let entry = this.groups.get(key);
     if (!entry) {
-      entry = { group: new THREE.Group(), from: index * length, to: (index + 1) * length };
+      entry = { group: new THREE.Group(), from: index * length, to: (index + 1) * length, reach, shapes: [] };
       this.groups.set(key, entry);
       this.root.add(entry.group);
     }
-    return entry.group;
+    return entry;
   }
 
   private id(item: object) {
@@ -73,7 +96,7 @@ export class Layout {
   }
 
   addMesh<T extends THREE.Object3D>(mesh: T, s: number): T {
-    this.group(s, SHORT).add(mesh);
+    this.stretch(s, SHORT).group.add(mesh);
     return mesh;
   }
 
@@ -167,20 +190,45 @@ export class Layout {
     const mesh = new THREE.Mesh(grid.build(), material);
     mesh.receiveShadow = material instanceof THREE.MeshStandardMaterial;
     mesh.castShadow = material.userData.castShadow === true;
-    this.group(s, LONG).add(mesh);
+    this.stretch(s, LONG).group.add(mesh);
   }
 
-  /** Turns the repeated objects into instanced meshes. Call once everything is placed. */
+  /** Turns the repeated objects into as few meshes as possible. Call once everything is placed. */
   build() {
-    for (const b of this.batches.values()) {
+    const joined = new Map<string, Batch[]>();
+    const add = (mesh: THREE.Mesh, { s, material }: Batch, reach: number, far?: THREE.BufferGeometry) => {
+      const solid = material instanceof THREE.MeshStandardMaterial;
+      mesh.receiveShadow = solid;
+      mesh.castShadow = solid && material.userData.castShadow !== false;
+      if (mesh.castShadow) mesh.layers.set(STILL);
+      const { group, shapes } = this.stretch(s, SHORT, reach);
+      group.add(mesh);
+      if (far) shapes.push({ mesh, near: mesh.geometry, far });
+    };
+    const addInstanced = (b: Batch) => {
       const mesh = new THREE.InstancedMesh(b.geometry, b.material, b.matrices.length);
       b.matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
       b.colors.forEach((c, i) => mesh.setColorAt(i, c));
       mesh.computeBoundingSphere();
-      const solid = b.material instanceof THREE.MeshStandardMaterial;
-      mesh.receiveShadow = solid;
-      mesh.castShadow = solid && b.material.userData.castShadow !== false;
-      this.group(b.s, SHORT).add(mesh);
+      add(mesh, b, reachOf(b), b.geometry.userData.far);
+    };
+    for (const b of this.batches.values()) {
+      if (!canJoin(b)) {
+        addInstanced(b);
+        continue;
+      }
+      const key = `${this.id(b.material)}:${Math.floor(b.s / SHORT)}:${reachOf(b)}`;
+      if (!joined.has(key)) joined.set(key, []);
+      joined.get(key)!.push(b);
+    }
+    for (const parts of joined.values()) {
+      if (parts.length === 1) {
+        addInstanced(parts[0]);
+        continue;
+      }
+      const simpler = parts.some(({ geometry }) => geometry.userData.far);
+      const far = simpler ? join(parts.map((b) => ({ ...b, geometry: b.geometry.userData.far ?? b.geometry }))) : undefined;
+      add(new THREE.Mesh(join(parts), parts[0].material), parts[0], reachOf(parts[0]), far);
     }
     this.batches.clear();
     this.root.updateMatrixWorld(true);
@@ -189,8 +237,72 @@ export class Layout {
 
   /** Shows only the stretches near the train. */
   show(position: number, reach: number) {
-    for (const { group, from, to } of this.groups.values()) group.visible = to > position - 420 && from < position + reach;
+    for (const { group, from, to, reach: own, shapes } of this.groups.values()) {
+      group.visible = to > position - Math.min(own, 420) && from < position + Math.min(own, reach);
+      if (!group.visible || !shapes.length) continue;
+      const distant = Math.max(from - position, position - to) > SIMPLER;
+      for (const { mesh, near, far } of shapes) mesh.geometry = distant ? far : near;
+    }
   }
+}
+
+const corner = new THREE.Vector3();
+
+/** How far away a batch can be before its parts are too thin to see. A geometry can set its own limit. */
+function reachOf({ geometry, matrices }: Batch): number {
+  const own = geometry.userData.reach as number | undefined;
+  if (own) return own;
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const { x, y, z } = geometry.boundingBox!.getSize(corner);
+  let thickness = 0;
+  for (const { elements: e } of matrices) {
+    const sides = [x * Math.hypot(e[0], e[1], e[2]), y * Math.hypot(e[4], e[5], e[6]), z * Math.hypot(e[8], e[9], e[10])].sort((a, b) => a - b);
+    thickness = Math.max(thickness, sides[1]);
+  }
+  return REACHES.find((reach) => reach >= thickness * VIEW_PER_METRE)!;
+}
+
+/** Joined parts share one set of corners, so their colours have to be kept there. */
+function canJoin({ geometry, material, matrices, colors }: Batch): boolean {
+  const { position, normal, uv, color } = geometry.attributes;
+  if (!normal || !uv || (geometry.index?.count ?? position.count) * matrices.length > JOINED) return false;
+  return material.vertexColors ? color !== undefined : colors.every((c) => c.r === 1 && c.g === 1 && c.b === 1);
+}
+
+/** Makes one shape out of every copy of several objects. */
+function join(parts: Batch[]) {
+  const count = parts.reduce((sum, { geometry, matrices }) => sum + (geometry.index?.count ?? geometry.attributes.position.count) * matrices.length, 0);
+  const [positions, normals, colors] = [0, 1, 2].map(() => new Float32Array(count * 3));
+  const uvs = new Float32Array(count * 2);
+  const tinted = parts[0].material.vertexColors;
+  const turn = new THREE.Matrix3();
+  let at = 0;
+  for (const { geometry, matrices, colors: tints } of parts) {
+    const { position, normal, uv, color } = geometry.attributes;
+    const { index } = geometry;
+    const corners = index?.count ?? position.count;
+    matrices.forEach((matrix, copy) => {
+      turn.getNormalMatrix(matrix);
+      const { r, g, b } = tints[copy];
+      for (let i = 0; i < corners; i++, at++) {
+        const from = index ? index.getX(i) : i;
+        corner.fromBufferAttribute(position, from).applyMatrix4(matrix).toArray(positions, at * 3);
+        corner.fromBufferAttribute(normal, from).applyMatrix3(turn).normalize().toArray(normals, at * 3);
+        uvs[at * 2] = uv.getX(from);
+        uvs[at * 2 + 1] = uv.getY(from);
+        if (!tinted) continue;
+        colors[at * 3] = color.getX(from) * r;
+        colors[at * 3 + 1] = color.getY(from) * g;
+        colors[at * 3 + 2] = color.getZ(from) * b;
+      }
+    });
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  if (tinted) geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  return geometry;
 }
 
 /** Builds strips of quads out of rows of [x, y, z, u, v] points. */

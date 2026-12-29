@@ -1,3 +1,4 @@
+import { connectionAt } from "./network.ts";
 import type { Incident } from "./service.ts";
 import type { Sim } from "./sim.ts";
 import { ROUTES } from "./track.ts";
@@ -10,8 +11,8 @@ export interface Announcement {
 }
 
 /** What the announcer says on one particular service. */
-export function createAnnouncements({ route, train, stops, opposing }: Sim) {
-  const { stations, transfers, name, kanji: lineKanji, kana: lineKana } = route.data;
+export function createAnnouncements({ route, service, train, stops, opposing }: Sim) {
+  const { stations, name, kanji: lineKanji, kana: lineKana } = route.data;
   const isTerminus = (station: number) => station === stops[stops.length - 1];
   const announcement = (template: string, station: number, english: string): Announcement => {
     const fill = (station: string, line: string, service: string) =>
@@ -19,14 +20,15 @@ export function createAnnouncements({ route, train, stops, opposing }: Sim) {
     const { kana, kanji } = stations[station];
     return { speech: fill(kana, lineKana, train.kana), japanese: fill(kanji, lineKanji, train.kanji), english };
   };
-  /** Adds the lines you can change to at a station. */
+  /** Adds the line you can change to at a station, if it goes any further. */
   const withTransfers = (station: number, said: Announcement): Announcement => {
-    const lines = transfers.filter((t) => t.station === station).map((t) => ROUTES[t.line].data);
-    if (!lines.length) return said;
-    const change = (names: string[]) => `${names.join("、")}は、お乗り換えです。`;
+    const connection = connectionAt(service.route, station);
+    if (!connection) return said;
+    const line = ROUTES[connection.route].data;
+    const change = (name: string) => `${name}は、お乗り換えです。`;
     return {
-      speech: said.speech + change(lines.map((l) => l.kana)), japanese: said.japanese + change(lines.map((l) => l.kanji)),
-      english: `${said.english} Change here for the ${lines.map((l) => l.name).join(" and the ")}.`,
+      speech: said.speech + change(line.kana), japanese: said.japanese + change(line.kanji),
+      english: `${said.english} Change here for the ${line.name}.`,
     };
   };
   return {

@@ -1,5 +1,12 @@
 # Changelog 更新履歴
 
+## 2.6.0
+
+- The graphics take about a quarter less work to draw, for the same picture. This leaves room for more detail later.
+- Shadows of buildings, trees and scenery are kept from one moment to the next, so only moving things are redrawn.
+- Shadows on High are sharper and reach further.
+- The announcer on the Hoshimi Line no longer offers a change to the Yukimi Line at Tsukimidai, where that line ends.
+
 ## 2.5.0
 
 - Change trains: at Mikazukibashi, Todaimae and Tsukimidai you can carry on along another line in the same trip, with your score, the clock and the sky carried over.

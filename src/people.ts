@@ -13,7 +13,9 @@ function umbrellaGeometry() {
   return merge([canopy, tube(0.014, 0.95, 0.12, 1.5, -0.06, 0x8a8d90, 5)]);
 }
 
-let shapes: (ReturnType<typeof personGeometry> & { umbrella: THREE.BufferGeometry }) | undefined;
+let shapes: (ReturnType<typeof personGeometry> & { umbrella: THREE.BufferGeometry; far: ReturnType<typeof personGeometry> }) | undefined;
+/** Beyond this many metres people are small enough to draw more simply. */
+const FAR = 90;
 
 /** A group of people drawn together, each of whom can be moved or hidden. */
 export class Crowd {
@@ -23,7 +25,7 @@ export class Crowd {
 
   constructor(site: Site, count: number, options: { s?: number; umbrellas?: boolean; coats?: THREE.Color[] } = {}) {
     this.site = site;
-    shapes ??= { ...personGeometry(), umbrella: umbrellaGeometry() };
+    shapes ??= { ...personGeometry(), umbrella: umbrellaGeometry(), far: personGeometry(true) };
     const { props } = site.kit;
     const make = (geometry: THREE.BufferGeometry, palette?: THREE.Color[]) => {
       const mesh = new THREE.InstancedMesh(geometry, props, count);
@@ -37,6 +39,15 @@ export class Crowd {
       return mesh;
     };
     this.meshes = [make(shapes.coat, options.coats ?? COATS), make(shapes.rest)];
+    const { s } = options;
+    if (s !== undefined) {
+      const { coat, rest, far } = shapes;
+      site.updates.push((_, __, position) => {
+        const distant = Math.abs(position - s) > FAR + 40;
+        this.meshes[0].geometry = distant ? far.coat : coat;
+        this.meshes[1].geometry = distant ? far.rest : rest;
+      });
+    }
     if (options.umbrellas) {
       this.umbrellas = make(shapes.umbrella, UMBRELLAS);
       site.kit.changes.push((c) => { this.umbrellas!.visible = c.wet > 0.6 || c.snow > 0; });

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import {
-  billboard, facadeTextures, glowTexture, grainTexture, leafTexture, rippleTexture, shopTextures, streakTexture,
-  verticalSign, type FacadeStyle,
+  billboard, facadeTextures, glowTexture, grainTexture, leafTexture, rippleTexture, shopTextures, showing, sideBySide,
+  streakTexture, verticalSign, type FacadeStyle,
 } from "./textures.ts";
 import { block, cityMaterial, lightFog, merge, paint, tube } from "./models.ts";
 
@@ -125,25 +125,29 @@ function createKit() {
   const shopMaps = shopTextures();
   const shop = cityMaterial({ map: shopMaps.map, emissiveMap: shopMaps.glow, emissive: 0xffffff, roughness: 0.4, vertexColors: true }, 0.5, 0.5);
   glowing(shop, 0.12, 0.72);
-  const signs = ([
+  const signDesigns = [
     ["ラーメン", "#c5281c", "#fff4d6", 0xff4a32], ["カラオケ", "#3a1d7d", "#ff9ee0", 0xc05aff],
     ["居酒屋", "#1c1513", "#ffb84a", 0xffa040], ["喫茶店", "#1d5a4a", "#eafff2", 0x4affc0],
     ["本と文具", "#1b4f9c", "#ffffff", 0x4a90ff], ["くすり", "#f4f7f2", "#1f8d4d", 0xd8ffe6],
     ["歯科", "#f7fbff", "#2873b8", 0xcfe6ff], ["焼肉", "#7d1414", "#ffd9a0", 0xff5030],
     ["銭湯", "#1a4c86", "#ffffff", 0x5aa8ff], ["パン", "#f6ead2", "#8a4a1d", 0xffe0a0],
     ["将棋", "#2c2620", "#f0dcb0", 0xffc878], ["花屋", "#e87da0", "#ffffff", 0xff8ab4],
-  ] as const).map(([text, background, color, light]) => {
-    const material = new THREE.MeshBasicMaterial({ map: verticalSign(text, background, color) });
-    // Pale signs would wash out at the brightness coloured ones need
-    bright(material, 0.75, background.startsWith("#f") ? 0.75 : 1.35);
-    return { material, light: new THREE.Color(light) };
-  });
-  const boards = [
+  ] as const;
+  const signMap = sideBySide(signDesigns.map(([text, background, color]) => verticalSign(text, background, color)));
+  const signShapes = showing(new THREE.BoxGeometry(1.1, 4.4, 0.22), signDesigns.length);
+  // Pale signs would wash out at the brightness coloured ones need
+  const [paleSign, colouredSign] = [0.75, 1.35].map((night) => bright(new THREE.MeshBasicMaterial({ map: signMap }), 0.75, night));
+  const signs = signDesigns.map(([, background, , light], i) => ({
+    geometry: signShapes[i], material: background.startsWith("#f") ? paleSign : colouredSign, light: new THREE.Color(light),
+  }));
+  const boardMaps = [
     billboard("星見ビール", "きょうも、おつかれさま", "#d98b1d", "#8c3d12"),
     billboard("月見温泉", "都心から40分", "#1f6f8b", "#123a5c"),
     billboard("ほしみ銀行", "あしたを、かなえる", "#2a7d56", "#103d3a"),
     billboard("昴カメラ", "一瞬を、星のように", "#4a3b8f", "#1d1846"),
-  ].map((map) => bright(new THREE.MeshBasicMaterial({ map }), 0.8, 1.2));
+  ];
+  const board = bright(new THREE.MeshBasicMaterial({ map: sideBySide(boardMaps) }), 0.8, 1.2);
+  const boards = showing(new THREE.PlaneGeometry(9, 4.5), boardMaps.length);
 
   const foliage = [
     leafTexture(["#4f6b35", "#5f7d3f", "#3d5529", "#75904d"]),
@@ -169,7 +173,7 @@ function createKit() {
   return {
     changes, glowing, bright, wettable, props, lowProps, box, flat, glow, pool, streak, points,
     asphalt, ground, paving, line, grass, forestFloor, ballast, railSide, railTop, concrete, concreteMap, lining, steel, water,
-    facades, palettes, shop, signs, boards, foliage, wire, post, plate, trunk, lampPost, lampHead, lampLight,
+    facades, palettes, shop, signs, board, boards, foliage, wire, post, plate, trunk, lampPost, lampHead, lampLight,
     /** Drifts the ripples so water keeps moving. */
     updateWater(time: number) {
       ripples.offset.set(time * 0.008, time * 0.013);

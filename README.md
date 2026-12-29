@@ -170,7 +170,7 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite.
 - `src/world.ts`: puts a line together from `railway.ts` (track, signals, stations), `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `interchange.ts` (the other line's platforms and trains), `coast.ts` (the sea and shore), `mountain.ts` (the valley, gorge and hot spring town) and `life.ts` (people, the festival)
 - `src/site.ts`, `src/layout.ts` and `src/kit.ts`: placing objects beside the track, and shared materials
 - `src/models.ts` and `src/textures.ts`: shapes and surfaces
-- `src/atmosphere.ts`: sky, sunlight, weather and graphics quality
+- `src/atmosphere.ts` and `src/shadows.ts`: sky, sunlight, shadows, weather and graphics quality
 - `src/train.ts` and `src/cab.ts`: how the trains look, and the driver's cab with its instruments
 - `src/map.ts`: the metro map and the line strip
 - `src/audio.ts`, `src/music.ts` and `src/announcer.ts`: sounds, music and announcements

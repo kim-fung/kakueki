@@ -10,6 +10,8 @@ const shared = {
   snow: { value: 0 },
   /** Start and end of each tunnel as x, z, x, z. */
   tunnels: { value: Array.from({ length: MAX_TUNNELS }, () => new THREE.Vector4()) },
+  /** How many of the tunnels are near enough to matter. */
+  tunnelCount: { value: 0 },
   /** Height of the rails at the start and end of each tunnel. */
   tunnelLevels: { value: Array.from({ length: MAX_TUNNELS }, () => new THREE.Vector2()) },
   /** Ground around the train as a sloping plane: rise per metre in x and z, then the height at the origin. */
@@ -36,21 +38,26 @@ export function setSnow(amount: number) {
   shared.snow.value = amount;
 }
 
+/** Tells materials which tunnels are in view, so that nothing is worked out for the others. */
 export function setTunnels(tunnels: { ends: THREE.Vector4; levels: THREE.Vector2 }[]) {
-  shared.tunnels.value.forEach((v, i) => v.copy(tunnels[i]?.ends ?? new THREE.Vector4()));
-  shared.tunnelLevels.value.forEach((v, i) => v.copy(tunnels[i]?.levels ?? new THREE.Vector2()));
+  tunnels.forEach(({ ends, levels }, i) => {
+    shared.tunnels.value[i].copy(ends);
+    shared.tunnelLevels.value[i].copy(levels);
+  });
+  shared.tunnelCount.value = tunnels.length;
 }
 
 /** Finds how deep a point is inside a tunnel, and how far along it is. */
 const tunnelCode = `
   uniform vec4 tunnels[${MAX_TUNNELS}];
   uniform vec2 tunnelLevels[${MAX_TUNNELS}];
+  uniform int tunnelCount;
   vec2 tunnelAt(vec3 p) {
     vec2 found = vec2(0.0);
     for (int i = 0; i < ${MAX_TUNNELS}; i++) {
+      if (i >= tunnelCount) break;
       vec2 axis = tunnels[i].zw - tunnels[i].xy;
       float len = length(axis);
-      if (len < 1.0) continue;
       axis /= len;
       vec2 q = p.xz - tunnels[i].xy;
       float along = dot(q, axis);
@@ -150,6 +157,10 @@ export function block(w: number, h: number, d: number, x: number, y: number, z: 
   return paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), color);
 }
 
+/** A flat upright panel facing one way. */
+const panel = (w: number, h: number, turn: number, x: number, y: number, z: number, color: number) =>
+  paint(new THREE.PlaneGeometry(w, h).rotateY(turn).translate(x, y, z), color);
+
 export function tube(radius: number, height: number, x: number, y: number, z: number, color: number, segments = 10) {
   return paint(new THREE.CylinderGeometry(radius, radius, height, segments).translate(x, y, z), color);
 }
@@ -188,17 +199,28 @@ export function buildingGeometry(shape: BuildingShape, random: () => number) {
   }
 
   const parts = [base];
+  /** What can still be made out from a long way off. */
+  const far = [base];
   const edge = 0xd9d9d9;
-  for (const x of [-1, 1]) parts.push(block(0.25, 0.9, length, x * (depth / 2 - 0.12), height + 0.45, 0, edge));
-  for (const z of [-1, 1]) parts.push(block(depth, 0.9, 0.25, 0, height + 0.45, z * (length / 2 - 0.12), edge));
+  const edges = [-1, 1].flatMap((side) => [
+    block(0.25, 0.9, length, side * (depth / 2 - 0.12), height + 0.45, 0, edge),
+    block(depth, 0.9, 0.25, 0, height + 0.45, side * (length / 2 - 0.12), edge),
+  ]);
+  parts.push(...edges);
 
   if (balconies) {
     for (let floor = 1; floor < floors; floor++) {
       for (const side of [-1, 1]) {
         const x = side * (depth / 2 + 0.55);
         const y = floor * FLOOR;
+        const shade = floor % 2 ? 0xf4f4f4 : 0xe6e6e6;
+        far.push(
+          panel(length - 0.3, 1.02, side * Math.PI / 2, side * (depth / 2 + 1.1), y + 0.55, 0, shade),
+          ...[-1, 1].map((z) => panel(1.1, 1.02, z > 0 ? 0 : Math.PI, x, y + 0.55, z * (length / 2 - 0.15), 0xdddddd)),
+          paint(new THREE.PlaneGeometry(1.1, length - 0.3).rotateX(Math.PI / 2).translate(x, y - 0.08, 0), 0xc8c8c8),
+        );
         parts.push(block(1.1, 0.16, length - 0.3, x, y, 0, 0xc8c8c8));
-        parts.push(block(0.09, 1.02, length - 0.3, side * (depth / 2 + 1.06), y + 0.55, 0, floor % 2 ? 0xf4f4f4 : 0xe6e6e6));
+        parts.push(block(0.09, 1.02, length - 0.3, side * (depth / 2 + 1.06), y + 0.55, 0, shade));
         for (const z of [-1, 1]) parts.push(block(1.1, 1.02, 0.09, x, y + 0.55, z * (length / 2 - 0.19), 0xdddddd));
       }
     }
@@ -210,14 +232,18 @@ export function buildingGeometry(shape: BuildingShape, random: () => number) {
 
   // Rooftop stair tower, water tank, air conditioning and antenna
   const roof = height;
-  parts.push(block(3.2, 2.7, 3.4, -depth * 0.18, roof + 1.35, length * 0.22, 0xc9c9c9));
+  const tower = block(3.2, 2.7, 3.4, -depth * 0.18, roof + 1.35, length * 0.22, 0xc9c9c9);
+  parts.push(tower);
+  far.push(...edges, tower, tube(0.95, 1.7, -depth * 0.18, roof + 3.7, length * 0.22, 0xe3e6e6, 6));
   parts.push(tube(0.95, 1.7, -depth * 0.18, roof + 3.7, length * 0.22, 0xe3e6e6, 12));
   for (let i = 0; i < 3; i++) {
     parts.push(block(1, 1.1, 0.9, depth * 0.24, roof + 0.7, -length * 0.3 + i * 1.5, 0x9ea2a4));
   }
   parts.push(tube(0.035, 4, depth * 0.1, roof + 2, length * 0.05, 0x4c4f52, 5));
   parts.push(block(0.03, 0.03, 1.3, depth * 0.1, roof + 3.7, length * 0.05, 0x4c4f52));
-  return merge(parts);
+  const geometry = merge(parts);
+  if (balconies) geometry.userData.far = merge(far);
+  return geometry;
 }
 
 /** A crown of leaf cards whose normals point outwards, so it shades like one volume. */
@@ -267,14 +293,15 @@ export function carGeometry() {
   return { body, trim, lamps };
 }
 
-/** Standing passenger, split into coat (tinted per person) and everything else. */
-export function personGeometry() {
+/** Standing passenger, split into coat (tinted per person) and everything else. A simpler one does for the distance. */
+export function personGeometry(simple = false) {
+  const [caps, around] = simple ? [1, 4] : [3, 8];
   const ball = (r: number, y: number, z: number, color: number) =>
-    paint(new THREE.SphereGeometry(r, 12, 9).translate(0, y, z), color);
+    paint(new THREE.SphereGeometry(r, simple ? 6 : 12, simple ? 4 : 9).translate(0, y, z), color);
   const limb = (x: number, y: number, length: number, r: number, color: number) =>
-    paint(new THREE.CapsuleGeometry(r, length, 3, 8).translate(x, y, 0), color);
+    paint(new THREE.CapsuleGeometry(r, length, caps, around).translate(x, y, 0), color);
   const coat = merge([
-    paint(new THREE.CapsuleGeometry(0.17, 0.36, 4, 10).scale(1.15, 1, 0.8).translate(0, 1.13, 0), 0xffffff),
+    paint(new THREE.CapsuleGeometry(0.17, 0.36, simple ? 1 : 4, simple ? 6 : 10).scale(1.15, 1, 0.8).translate(0, 1.13, 0), 0xffffff),
     limb(-0.24, 1.08, 0.42, 0.055, 0xf2f2f2),
     limb(0.24, 1.08, 0.42, 0.055, 0xf2f2f2),
   ]);
@@ -284,7 +311,7 @@ export function personGeometry() {
     block(0.11, 0.07, 0.25, -0.09, 0.035, -0.04, 0x121314),
     block(0.11, 0.07, 0.25, 0.09, 0.035, -0.04, 0x121314),
     ball(0.108, 1.56, 0, 0xe0b592),
-    paint(new THREE.SphereGeometry(0.122, 12, 8, 0, Math.PI * 2, 0, 1.75).rotateX(0.55).translate(0, 1.575, 0.012), 0x1b1716),
+    paint(new THREE.SphereGeometry(0.122, simple ? 6 : 12, simple ? 3 : 8, 0, Math.PI * 2, 0, 1.75).rotateX(0.55).translate(0, 1.575, 0.012), 0x1b1716),
     block(0.09, 0.26, 0.3, 0.33, 0.78, 0, 0x3a2c22),
   ]);
   return { coat, rest };

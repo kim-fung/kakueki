@@ -1216,5 +1216,5 @@ renderer.setAnimationLoop(frame);
 showMenu();
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { game: { get sim() { return sim; }, director, rig, metroMap, set view(v: View) { view = v; }, get world() { return world; }, renderer, scene: atmosphere.scene } });
+  Object.assign(window, { game: { get sim() { return sim; }, director, rig, metroMap, set view(v: View) { view = v; }, get world() { return world; }, renderer, atmosphere, camera, scene: atmosphere.scene } });
 }

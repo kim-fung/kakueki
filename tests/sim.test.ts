@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import * as THREE from "three";
 import { Autopilot } from "../src/autopilot.ts";
 import { FLEET, type TrainId } from "../src/fleet.ts";
 import { WEATHERS, createPlan, dailyChallenge, dayKey, type Service } from "../src/service.ts";
@@ -8,6 +9,7 @@ import { ROUTES, type RouteId } from "../src/track.ts";
 
 import { createAnnouncements } from "../src/announcer.ts";
 import { Collection, REWARDS, STAMP_STATIONS, type Saved } from "../src/collection.ts";
+import { Layout } from "../src/layout.ts";
 import { mapPoint } from "../src/map.ts";
 import { changesOn, connectionAt } from "../src/network.ts";
 import { hasScene, stampPicture } from "../src/stamps.ts";
@@ -346,6 +348,32 @@ test("the announcer says where to change lines", () => {
   assert.match(next(1).english, /Change here for the Hoshimi Line/);
   assert.match(next(1).japanese, /星見線は、お乗り換えです/);
   assert.doesNotMatch(next(2).english, /Change here/);
+  // The Yukimi Line ends at Tsukimidai, so there is nowhere left for it to take anyone
+  const hoshimi = createAnnouncements(new Sim());
+  ROUTES.hoshimi.data.stations.forEach((_, station) => {
+    assert.equal(/Change here/.test(hoshimi.next(station).english), connectionAt("hoshimi", station) !== undefined);
+  });
+});
+
+test("repeated objects are joined, simplified far away and hidden once too small to see", () => {
+  const layout = new Layout(ROUTES.hoshimi);
+  const material = new THREE.MeshStandardMaterial();
+  const add = (geometry: THREE.BufferGeometry, s: number) => layout.add(geometry, material, s, layout.place(s, 5, 0));
+  const wall = new THREE.BoxGeometry(5, 5, 5, 2, 2, 2);
+  wall.userData.far = new THREE.BoxGeometry(5, 5, 5);
+  const pin = new THREE.BoxGeometry(0.02, 1, 0.02);
+  for (const s of [10, 20]) [wall, new THREE.BoxGeometry(4, 4, 4), pin].forEach((geometry) => add(geometry, s));
+  layout.build();
+  const seen = (position: number) => {
+    layout.show(position, 1200);
+    const meshes: THREE.Mesh[] = [];
+    layout.root.traverseVisible((o) => { if (o instanceof THREE.Mesh) meshes.push(o); });
+    return meshes.map(({ geometry }) => geometry.attributes.position.count).sort((a, b) => a - b);
+  };
+  // Two walls of 48 triangles with two boxes of 12, and the pins on their own
+  assert.deepEqual(seen(0), [24, 2 * (48 + 12) * 3]);
+  assert.deepEqual(seen(-350), [2 * (12 + 12) * 3]);
+  assert.deepEqual(seen(-1300), []);
 });
 
 test("short trips stop somewhere along the way and never promise a train they won't meet", () => {

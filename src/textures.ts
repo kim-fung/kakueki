@@ -25,6 +25,20 @@ export function canvasTexture(width: number, height: number, draw: (ctx: Ctx) =>
   return toTexture(canvas);
 }
 
+/** Puts several pictures of the same size next to each other in one, so that things showing different ones can be drawn together. */
+export function sideBySide(maps: THREE.CanvasTexture[]) {
+  const { width, height } = maps[0].image as HTMLCanvasElement;
+  return canvasTexture(width * maps.length, height, (ctx) => maps.forEach((map, i) => ctx.drawImage(map.image as HTMLCanvasElement, i * width, 0)));
+}
+
+/** Copies of a shape, each showing one of the pictures that are side by side. */
+export const showing = (geometry: THREE.BufferGeometry, count: number) => Array.from({ length: count }, (_, picture) => {
+  const copy = geometry.clone();
+  const { uv } = copy.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, (picture + uv.getX(i)) / count);
+  return copy;
+});
+
 /** Speckled surface such as asphalt, ballast or concrete. */
 export function grainTexture(base: string, specks: string[], count: number, size: number, extra?: (ctx: Ctx) => void) {
   const random = seeded(count);

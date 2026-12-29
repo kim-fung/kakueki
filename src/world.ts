@@ -61,7 +61,7 @@ export function createWorld(id: RouteId): World {
   const centre = route.data.otherTrack / 2;
   const tunnels = route.data.tunnels.map((z) => {
     const [a, b] = [route.offsetAt(z.from, centre), route.offsetAt(z.to, centre)];
-    return { ends: new THREE.Vector4(a.x, a.z, b.x, b.z), levels: new THREE.Vector2(route.heightAt(z.from), route.heightAt(z.to)) };
+    return { span: z, ends: new THREE.Vector4(a.x, a.z, b.x, b.z), levels: new THREE.Vector2(route.heightAt(z.from), route.heightAt(z.to)) };
   });
 
   return {
@@ -72,11 +72,11 @@ export function createWorld(id: RouteId): World {
     setCrossingLights,
     setSignals,
     activate() {
-      setTunnels(tunnels);
       setSnowLine(route.data.snowLine);
     },
     update(dt, time, trainPosition, reach) {
       site.layout.show(trainPosition, reach);
+      setTunnels(tunnels.filter(({ span }) => span.to > trainPosition - 700 && span.from < trainPosition + reach + 160));
       const { x, z, heading } = route.trackAt(trainPosition + 40);
       const slope = route.gradeAt(trainPosition + 40);
       setGroundPlane(x, z, route.heightAt(trainPosition + 40), Math.sin(heading) * slope, -Math.cos(heading) * slope);

@@ -149,8 +149,6 @@ function buildBuildings(site: Site, sides: number[], isKind: IsKind) {
     return g;
   });
   const shopLight = [0xe8f4ff, 0xff9a4a, 0xe4fff0, 0x3a2a1a].map((c) => new THREE.Color(c));
-  const signGeometry = new THREE.BoxGeometry(1.1, 4.4, 0.22);
-  const boardGeometry = new THREE.PlaneGeometry(9, 4.5);
   const boardFrame = merge([
     block(9.3, 4.8, 0.2, 0, 0, -0.16, 0x4d5257),
     ...[-3.5, 0, 3.5].map((x) => block(0.18, 3, 0.18, x, -3, -0.6, 0x4d5257)),
@@ -188,14 +186,14 @@ function buildBuildings(site: Site, sides: number[], isKind: IsKind) {
               const sign = site.pick(kit.signs);
               const z = s + (i ? -1 : 1) * (length / 2 - 0.7);
               const reach = v.balconies ? 1.8 : 0.7;
-              layout.add(signGeometry, sign.material, z, layout.place(z, face - side * reach, 6.1));
+              layout.add(sign.geometry, sign.material, z, layout.place(z, face - side * reach, 6.1));
               layout.add(kit.flat, kit.streak, z, layout.place(z, face - side * 3.2, STREET_Y + 0.035, 0, size(1.8, 1, 22)), sign.light);
               site.glow(z, face - side * reach, 6, sign.light.getHex(), 0.35);
             }
           } else if (rowIndex === 1 && random() < 0.14) {
             const y = v.floors * FLOOR + 3.9;
             const turn = side * -0.7;
-            layout.add(boardGeometry, site.pick(kit.boards), s, layout.place(s, face, y, turn));
+            layout.add(site.pick(kit.boards), kit.board, s, layout.place(s, face, y, turn));
             layout.add(boardFrame, kit.props, s, layout.place(s, face, y, turn));
           }
           if (v.floors > 12) site.glow(s, lateral, v.floors * FLOOR + 3.5, 0xff2010, 1.2);

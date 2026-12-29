@@ -483,6 +483,8 @@ export class Cab {
     this.driver.position.x = -0.35;
     this.driver.visible = false;
     this.root.add(this.driver);
+    // Nothing solid is ever in front of the cab, and it hides a lot of the view
+    this.root.traverse((o) => { if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) o.renderOrder = -1; });
   }
 
   /** Fits out the cab to match the train. */
