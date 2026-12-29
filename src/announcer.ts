@@ -13,6 +13,8 @@ export interface Announcement {
 /** What the announcer says on one particular service. */
 export function createAnnouncements({ route, service, train, stops, opposing }: Sim) {
   const { stations, name, kanji: lineKanji, kana: lineKana } = route.data;
+  /** "Densha" is only for electric trains. */
+  const vehicle = train.engine ? "列車" : "電車";
   const isTerminus = (station: number) => station === stops[stops.length - 1];
   const announcement = (template: string, station: number, english: string): Announcement => {
     const fill = (station: string, line: string, service: string) =>
@@ -33,14 +35,14 @@ export function createAnnouncements({ route, service, train, stops, opposing }: 
   };
   return {
     boarding: (station: number) => announcement(
-      "{name}、{name}です。この電車は、{line}、{service}です。", station,
+      `{name}、{name}です。この${vehicle}は、{line}、{service}です。`, station,
       `This is ${stations[station].name}. ${name} ${train.name.toLowerCase()} service.`,
     ),
     doorsClosing: (station: number) => announcement(
       "ドアを閉めます。ご注意ください。", station, "The doors are closing. Please take care.",
     ),
     next: (station: number) => withTransfers(station, announcement(
-      isTerminus(station) ? "次は、{name}、{name}。この電車の終点です。" : "次は、{name}、{name}です。", station,
+      isTerminus(station) ? `次は、{name}、{name}。この${vehicle}の終点です。` : "次は、{name}、{name}です。", station,
       `Next stop, ${stations[station].name}${isTerminus(station) ? ", where this train terminates" : ""}.`,
     )),
     incident: (kind: Incident["kind"], station: number) => announcement(...({

@@ -31,6 +31,10 @@ kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュ�
 
 ![Seventeen pictures, one for each station: neon streets, a canal, golden trees, cherry blossom, an observatory, a red-brick terminus, a fairground, glass towers, hillside houses, a beach resort, a fishing port, sea pines, flower fields, thatched farmhouses, scarlet maples, a hot spring town and a bamboo grove](public/places.jpg)
 
+### Eight trains 八つの車両
+
+![The eight trains: local, express, purple bullet train, green sightseeing train, red and cream diesel railcar, vintage electric train, blue night train and black steam engine](public/fleet.jpg)
+
 | Stamp book 駅スタンプ |
 |---|
 | ![The stamp book, with a rubber stamp for every station visited](public/stamp-book.jpg) |
@@ -107,7 +111,15 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 - **Autopilot 自動運転:** stay in the cab, with every display on, while the train drives itself.
 - **Relax mode 車窓の旅:** the train drives itself while the camera moves between views and quiet music plays. At the last stop it changes to the next line.
 - **Working signals 信号:** on the Hoshimi Line a train runs ahead of you. On the single track of the Shiokaze and Yukimi lines, longer trips pass one coming the other way. Slow to 45 km/h after a yellow signal and stop before a red one, or lose 50 points.
-- **Four trains 車両:** the all-stops local (各駅停車), the express (急行) that skips stations, a vintage two-car set (旧型電車) with slow brakes, and a heavy night train (寝台特急) led by a lounge car with tall windows. Each drives and sounds different.
+- **Eight trains 車両:** each looks, drives and sounds different, and has its own cab.
+  - Local 各駅停車: stops everywhere and responds quickly
+  - Express 急行: skips stations and pulls strongly at speed
+  - Bullet 超特急: the quickest, with a long nose and very few stops
+  - Sightseeing 観光列車: sofas, tall windows and a glass roof
+  - Country railcar 気動車: a single car with a rumbling diesel engine
+  - Vintage 旧型電車: two old cars with slow brakes
+  - Night train 寝台特急: heavy, and led by a lounge car
+  - Steam 蒸気機関車: turning wheels, clouds of smoke, and a view along the boiler
 - **Driving styles 運転モード:** Guided (ガイド付き) shows how hard to brake. Expert (本格) hides the hints and tightens the timetable and stopping distance.
 - **Time and weather 時間と天気:** start at sunrise (朝焼け), in daylight (昼), at sunset (夕暮れ) or at night (夜), in clear weather, rain, snow or fog. The sky changes as you drive, so a sunset journey ends under the stars.
 - **A city that is busy 街のにぎわい:** passengers get on and off, people cross town under umbrellas, and Hotarugaoka holds a summer festival (夏祭り) with lanterns, food stalls and fireworks on clear evenings.

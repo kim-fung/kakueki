@@ -1,6 +1,6 @@
 import type { RouteId } from "./track.ts";
 
-export type TrainId = "local" | "express" | "vintage" | "sleeper";
+export type TrainId = "local" | "express" | "bullet" | "scenic" | "railcar" | "vintage" | "sleeper" | "steam";
 
 export interface TrainSpec {
   id: TrainId;
@@ -20,6 +20,10 @@ export interface TrainSpec {
   response: number;
   /** Distance of each passenger door behind the front of the train. */
   doors: number[];
+  /** What drives it, if not electricity. */
+  engine?: "diesel" | "steam";
+  /** Where the driver sits, compared with the usual seat at the very front. */
+  seat?: { back: number; lateral: number; height: number };
   /** Stations served on each line. */
   stops: Record<RouteId, number[]>;
 }
@@ -42,6 +46,27 @@ export const FLEET: Record<TrainId, TrainSpec> = {
     doors: doorsPerCar(3, [4, 16]),
     stops: { hoshimi: [0, 2, 5, 7], shiokaze: [0, 1, 4, 5], yukimi: [0, 2, 3, 5] },
   },
+  bullet: {
+    id: "bullet", name: "Bullet", kanji: "超特急", kana: "ちょうとっきゅう",
+    detail: "Quickest of all, with few stops",
+    length: 60, accel: 1.15, baseSpeed: 18, brakeStep: 0.26, emergency: 1.7, response: 1.4,
+    doors: [17.5, 22.5, 37.5, 42.5],
+    stops: { hoshimi: [0, 5, 7], shiokaze: [0, 1, 4, 5], yukimi: [0, 3, 5] },
+  },
+  scenic: {
+    id: "scenic", name: "Sightseeing", kanji: "観光列車", kana: "かんこうれっしゃ",
+    detail: "Glass roof, smooth and unhurried",
+    length: 60, accel: 0.72, baseSpeed: 10.5, brakeStep: 0.2, emergency: 1.4, response: 0.7,
+    doors: doorsPerCar(3, [1.2, 18.8]),
+    stops: { hoshimi: [0, 1, 2, 3, 5, 6, 7], shiokaze: [0, 1, 2, 3, 4, 5], yukimi: [0, 1, 2, 3, 4, 5] },
+  },
+  railcar: {
+    id: "railcar", name: "Country railcar", kanji: "気動車", kana: "きどうしゃ",
+    detail: "One small car with a diesel engine",
+    length: 20, accel: 0.56, baseSpeed: 8.5, brakeStep: 0.21, emergency: 1.4, response: 0.6, engine: "diesel",
+    doors: doorsPerCar(1, [3, 17]),
+    stops: { hoshimi: [0, 1, 2, 3, 4, 5, 6, 7], shiokaze: [0, 1, 2, 3, 4, 5], yukimi: [0, 1, 2, 3, 4, 5] },
+  },
   vintage: {
     id: "vintage", name: "Vintage", kanji: "旧型電車", kana: "きゅうがたでんしゃ",
     detail: "Two old cars with slow brakes",
@@ -55,5 +80,13 @@ export const FLEET: Record<TrainId, TrainSpec> = {
     length: 77, accel: 0.46, baseSpeed: 11, brakeStep: 0.16, emergency: 1.15, response: 0.38,
     doors: doorsPerCar(3, [2, 18], 17),
     stops: { hoshimi: [0, 5, 7], shiokaze: [0, 1, 4, 5], yukimi: [0, 3, 5] },
+  },
+  steam: {
+    id: "steam", name: "Steam", kanji: "蒸気機関車", kana: "じょうききかんしゃ",
+    detail: "Slow to start and slow to stop",
+    length: 60, accel: 0.5, baseSpeed: 9, brakeStep: 0.17, emergency: 1.2, response: 0.42, engine: "steam",
+    seat: { back: 11.8, lateral: -0.6, height: 0.32 },
+    doors: doorsPerCar(2, [2, 18], 20),
+    stops: { hoshimi: [0, 1, 3, 5, 6, 7], shiokaze: [0, 1, 3, 4, 5], yukimi: [0, 1, 2, 3, 5] },
   },
 };

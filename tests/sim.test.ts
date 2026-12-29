@@ -248,8 +248,11 @@ test("each train stops in a noticeably different distance", () => {
     while (sim.velocity > 0) sim.step(DT);
     return sim.position;
   });
-  const [local, express, vintage, sleeper] = distances;
-  assert.ok(express < local && local < vintage && vintage < sleeper, String(distances));
+  const shortest = ["bullet", "express", "local", "railcar", "scenic", "vintage", "steam", "sleeper"];
+  const order = [...trains].sort((a, b) => distances[trains.indexOf(a)] - distances[trains.indexOf(b)]);
+  assert.deepEqual(order, shortest);
+  const sorted = [...distances].sort((a, b) => a - b);
+  sorted.slice(1).forEach((d, i) => assert.ok(d - sorted[i] > 2, String(sorted)));
 });
 
 test("power is refused while the doors are open", () => {
@@ -284,6 +287,19 @@ test("running through every station scores zero and still ends", () => {
   assert.equal(sim.finished, true);
   assert.ok(sim.results.every((r) => r.missed));
   assert.equal(sim.score, 0);
+});
+
+test("there are eight trains, each fitting the platforms and starting and ending every line", () => {
+  assert.equal(trains.length, 8);
+  assert.equal(new Set(trains.map((id) => FLEET[id].kanji)).size, 8);
+  for (const id of trains) {
+    const { length, doors, stops } = FLEET[id];
+    assert.ok(doors.every((d) => d > 0 && d < Math.min(length, 80)), id);
+    for (const route of routes) {
+      assert.equal(stops[route][0], 0);
+      assert.equal(stops[route].at(-1), ROUTES[route].data.stations.length - 1);
+    }
+  }
 });
 
 test("there are seven camera views, each on its own number key", () => {
@@ -471,7 +487,7 @@ test("every reward can be earned, once, and switched off", () => {
     ...STAMP_STATIONS.flatMap(({ name }, i) => book.visit(name, "2027-01-05", i < 5).rewards),
   ].map((r) => r.id);
   assert.deepEqual([...earned].sort(), REWARDS.map((r) => r.id).sort());
-  assert.deepEqual(trains.map((train) => book.paintFor(train)), ["starlight", "breeze", "snowfall", "meteor"]);
+  assert.deepEqual((["local", "express", "vintage", "sleeper"] as const).map((train) => book.paintFor(train)), ["starlight", "breeze", "snowfall", "meteor"]);
   // Only one horn at a time
   assert.equal(book.horn, "melody");
   book.use("whistle", true);

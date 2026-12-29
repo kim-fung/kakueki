@@ -105,7 +105,7 @@ export const dayKey = (date: Date) =>
 
 /** Lines and trains that can come up as the daily challenge. */
 export const DAILY_ROUTES: RouteId[] = ["hoshimi", "shiokaze", "yukimi"];
-export const DAILY_TRAINS: TrainId[] = ["local", "express", "vintage", "sleeper"];
+export const DAILY_TRAINS: TrainId[] = ["local", "express", "bullet", "scenic", "railcar", "vintage", "sleeper", "steam"];
 
 /** The same service and surprises for everyone on a given day. */
 export function dailyChallenge(day: string): { service: Service; seed: number } {

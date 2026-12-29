@@ -20,6 +20,10 @@ const THEMES: Record<TrainId, Theme> = {
   express: { shell: 0x4c586b, desk: 0x1e2530, grip: 0xb8862f, dials: false },
   vintage: { shell: 0x7f9a80, desk: 0x4d5f50, grip: 0xc99a3c, dials: true },
   sleeper: { shell: 0x6f8794, desk: 0x3a4a54, grip: 0x1b1d20, dials: true },
+  bullet: { shell: 0x565a72, desk: 0x191c28, grip: 0x8f7fd0, dials: false },
+  scenic: { shell: 0x7a5a3e, desk: 0x3a2a1e, grip: 0xc99a3c, dials: false },
+  railcar: { shell: 0xa9b39a, desk: 0x54604f, grip: 0x9a3a28, dials: true },
+  steam: { shell: 0x3a3d40, desk: 0x202326, grip: 0xc08a34, dials: true },
 };
 
 const GLASS_WIDTH = 640;
@@ -453,7 +457,7 @@ export class Cab {
     for (const key of ["shell", "desk", "grip"] as const) this[key].color.setHex(theme[key]);
     this.single.visible = !theme.dials;
     this.double.visible = theme.dials;
-    this.fan.visible = id === "vintage";
+    this.fan.visible = id === "vintage" || id === "railcar";
     this.sinceMain = this.sinceOther = 1;
   }
 
@@ -489,8 +493,13 @@ export class Cab {
     const { cylinder, reservoir, amps } = readings(sim);
     drawDial(ctx, { x: 480, y: 262, r: 205, max: TOP_SPEED, step: 20, label: "速度計", unit: "km/h", needles: [[sim.kmh, "#b3261a"]] }, night);
     drawDial(ctx, { x: 140, y: 300, r: 108, max: 1000, step: 200, label: "圧力", unit: "kPa", needles: [[reservoir, "#b3261a"], [cylinder, "#17191b"]] }, night);
-    drawDial(ctx, { x: 820, y: 300, r: 108, max: 600, step: 100, label: "電流", unit: "A", needles: [[Math.abs(amps), "#17191b"]] }, night);
-    for (const [x, name] of [[140, "ブレーキ"], [820, "主電動機"]] as const) {
+    const { engine } = sim.train;
+    // Steam pressure sinks a little while the engine works hard, and a diesel engine never quite stops turning
+    const right = engine === "steam" ? { max: 2000, step: 400, label: "蒸気圧", unit: "kPa", value: 1520 - Math.max(sim.notch, 0) * 45 + 20 * Math.sin(sim.clock * 0.2) }
+      : engine === "diesel" ? { max: 2500, step: 500, label: "回転数", unit: "rpm", value: 640 + Math.max(sim.notch, 0) * 310 + 12 * Math.sin(sim.clock * 5) }
+        : { max: 600, step: 100, label: "電流", unit: "A", value: Math.abs(amps) };
+    drawDial(ctx, { x: 820, y: 300, r: 108, max: right.max, step: right.step, label: right.label, unit: right.unit, needles: [[right.value, "#17191b"]] }, night);
+    for (const [x, name] of [[140, "ブレーキ"], [820, engine === "steam" ? "ボイラー" : engine === "diesel" ? "機関" : "主電動機"]] as const) {
       ctx.fillStyle = "#e9e6dc";
       ctx.fillRect(x - 78, 104, 156, 42);
       text(ctx, name, x, 135, 28, "#17191b", "center");

@@ -545,10 +545,14 @@ export interface Livery {
   stripes: [y: number, height: number, color: string][];
   /** Door centres in metres from the front of a 20 m car. */
   doors: number[];
-  windows: "wide" | "band" | "small" | "berths" | "lounge";
+  windows: "wide" | "band" | "small" | "ports" | "berths" | "lounge";
   label: string;
   mask: string;
   front?: string;
+  /** Round headboard on the front of trains with a lounge. */
+  badge?: string;
+  /** Lettering under the lounge windows. */
+  motto?: string;
   ribs?: boolean;
   rivets?: boolean;
   vintage?: boolean;
@@ -626,14 +630,14 @@ export function carSide(livery: Livery, doorsOpen: boolean, glow = false) {
         for (let i = 0; i < pieces; i++) pane(from + 20 + i * (w + gap), w, y, h);
         return;
       }
-      const pitch = livery.windows === "small" ? 96 : 128;
+      const pitch = { small: 96, ports: 104, berths: 128 }[livery.windows as "small" | "ports" | "berths"];
       const pieces = Math.floor((width - 16) / pitch);
       const start = from + (width - pieces * pitch) / 2;
       for (let i = 0; i < pieces; i++) {
-        const w = livery.windows === "small" ? 70 : 84;
+        const w = pitch === 128 ? 84 : pitch - 34 + (livery.windows === "small" ? 8 : 0);
         const x = start + i * pitch + (pitch - w) / 2;
         // Some sleeping berths already have their curtains drawn
-        const awake = livery.windows === "small" || random() < 0.5;
+        const awake = livery.windows !== "berths" || random() < 0.5;
         pane(x, w, 48, livery.windows === "small" ? 78 : 62, awake);
         if (livery.windows === "small" && !glow) {
           ctx.fillStyle = "#6d4a2c";
@@ -643,7 +647,7 @@ export function carSide(livery: Livery, doorsOpen: boolean, glow = false) {
     };
 
     if (livery.windows === "lounge") {
-      for (const x of [56, 1888]) pane(x, 104, 40, 84, false);
+      if (!livery.doors.length) for (const x of [56, 1888]) pane(x, 104, 40, 84, false);
       const [count, width, gap] = [5, 306, 14];
       for (let i = 0; i < count; i++) {
         const x = 1024 - (count * (width + gap) - gap) / 2 + i * (width + gap);
@@ -683,19 +687,17 @@ export function carSide(livery: Livery, doorsOpen: boolean, glow = false) {
         ctx.fillRect(0, 184, 2048, 5);
         ctx.font = `bold 34px ${JP_FONT}`;
         ctx.textAlign = "center";
-        ctx.fillText("★ すばる 展望ラウンジ ★", 1024, 224);
+        ctx.fillText(livery.motto ?? "★ すばる 展望ラウンジ ★", 1024, 224);
       }
-      return;
     }
 
     const half = livery.doors.length > 3 ? 68 : 56;
     const centres = livery.doors.map((d) => d * metre);
     let cursor = 0;
-    for (const x of centres) {
+    for (const x of livery.windows === "lounge" ? [] : [...centres, 2048 + half]) {
       windows(cursor, x - half);
       cursor = x + half;
     }
-    windows(cursor, 2048);
     for (const x of centres) {
       if (doorsOpen) {
         ctx.fillStyle = glow ? "#ffedc6" : "#d9cfb8";
@@ -776,7 +778,7 @@ export function carFront(livery: Livery, glow = false) {
     ctx.textAlign = "center";
     if (lounge) {
       // Round headboard carried on named night trains
-      ctx.fillStyle = glow ? "#4a4433" : "#1c2f66";
+      ctx.fillStyle = glow ? "#4a4433" : livery.badge ?? "#1c2f66";
       ctx.beginPath();
       ctx.arc(256, 356, 78, 0, 7);
       ctx.fill();

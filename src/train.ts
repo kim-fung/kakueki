@@ -1,14 +1,14 @@
 import * as THREE from "three";
 import type { PaintId } from "./collection.ts";
-import type { TrainId } from "./fleet.ts";
+import { FLEET, type TrainId } from "./fleet.ts";
+import { canvasTexture, carFront, carSide, type Livery } from "./textures.ts";
 import type { Route } from "./track.ts";
-import { carFront, carSide, type Livery } from "./textures.ts";
 import { block, cityMaterial, merge, paint, tube } from "./models.ts";
 
 interface CarPlan {
   length: number;
   /** Which side texture to use, or the plain body colour. */
-  side: "coach" | "lounge";
+  side: "coach" | "lounge" | "engine";
   pantographs?: number[];
 }
 
@@ -22,6 +22,10 @@ interface Look {
   metal: number;
   /** Length of a streamlined nose at each end of the train. */
   nose?: number;
+  /** A long, low nose like a bullet train's. */
+  sleek?: boolean;
+  /** How far the lamps sit behind the very tip. */
+  lampBack?: number;
   /** Colours of the nose: roof, lower band, and the thin line between them. */
   noseColors?: [upper: number, band: number, line: number];
   headlamps: [x: number, y: number, r: number][];
@@ -37,6 +41,26 @@ const LOOKS: Record<TrainId, Look> = {
     livery: { body: "#f1f0ea", stripes: [[0, 26, "#1d3f7a"], [152, 40, "#1d3f7a"], [196, 7, "#e0a33a"]], doors: [4, 16], windows: "band", label: "急行", mask: "#10161e" },
     cars: [{ length: 20, side: "coach" }, { length: 20, side: "coach", pantographs: [-8, 8] }, { length: 20, side: "coach" }],
     roof: 0x7e8790, metal: 0.2, nose: 2.7, noseColors: [0xf1f0ea, 0x1d3f7a, 0xe0a33a], headlamps: [[-0.72, 1.62, 0], [0.72, 1.62, 0]],
+  },
+  bullet: {
+    livery: { body: "#f3f5f8", stripes: [[0, 30, "#6a3f9c"], [150, 12, "#6a3f9c"], [165, 4, "#e58ab4"]], doors: [2.5, 17.5], windows: "ports", label: "超特急", mask: "#10141e" },
+    cars: [{ length: 20, side: "coach" }, { length: 20, side: "coach", pantographs: [-7] }, { length: 20, side: "coach" }],
+    roof: 0x6a3f9c, metal: 0.15, nose: 6.6, sleek: true, lampBack: 0.9, noseColors: [0x6a3f9c, 0xf3f5f8, 0xe58ab4], headlamps: [[-0.74, 1.44, 0], [0.74, 1.44, 0]],
+  },
+  scenic: {
+    livery: { body: "#1d4a3a", stripes: [[0, 12, "#c9a24a"], [240, 8, "#c9a24a"]], doors: [1.2, 18.8], windows: "lounge", label: "四季", mask: "#141a18", front: "#efe3c2", badge: "#1d4a3a", motto: "✿ 四季 展望列車 ✿" },
+    cars: [{ length: 20, side: "coach" }, { length: 20, side: "coach", pantographs: [-8.6, 8.6] }, { length: 20, side: "coach" }],
+    roof: 0xc9b88a, metal: 0.15, headlamps: [[-0.95, 1.5, 0.15], [0.95, 1.5, 0.15]],
+  },
+  railcar: {
+    livery: { body: "#f2e7cb", stripes: [[0, 22, "#c5432b"], [142, 114, "#c5432b"], [136, 5, "#ffffff"]], doors: [3, 17], windows: "wide", label: "普通", mask: "#171b1f" },
+    cars: [{ length: 20, side: "coach" }],
+    roof: 0x83898b, metal: 0.05, headlamps: [[-0.24, 3.5, 0.13], [0.24, 3.5, 0.13]],
+  },
+  steam: {
+    livery: { body: "#4b2a20", stripes: [[0, 10, "#2e1a14"], [244, 12, "#2e1a14"], [142, 4, "#d8c08a"], [236, 4, "#d8c08a"]], rivets: true, doors: [2, 18], windows: "small", label: "", mask: "#1c1512", vintage: true },
+    cars: [{ length: 20, side: "engine" }, { length: 20, side: "coach" }, { length: 20, side: "coach" }],
+    roof: 0x35383a, metal: 0.05, headlamps: [[0, 3.32, 0.2]],
   },
   vintage: {
     livery: { body: "#efe0b8", stripes: [[0, 14, "#5d2a22"], [140, 116, "#5d2a22"], [134, 6, "#d8b257"]], rivets: true, doors: [3, 10, 17], windows: "small", label: "普通", mask: "#1c2126", vintage: true },
@@ -115,17 +139,25 @@ function endGeometry() {
 }
 
 /** Streamlined nose that narrows and drops towards -z, with a wraparound windscreen. */
-function noseGeometry(length: number, [upper, band, line]: [number, number, number]) {
+function noseGeometry(length: number, [upper, band, line]: [number, number, number], sleek = false) {
   const positions: number[] = [];
   const colors: number[] = [];
-  const steps = 9;
+  const steps = sleek ? 22 : 9;
   const point = ([x, y]: [number, number], t: number) => {
+    if (sleek) {
+      const d = Math.sin((t * Math.PI) / 2);
+      const dip = Math.min(d / 0.8, 1);
+      const lower = 1 - 0.64 * dip * dip * (3 - 2 * dip);
+      const round = Math.sqrt(Math.max(1 - d ** 7, 0));
+      return [x * (1 - 0.4 * d ** 2.6) * round, 1 + (y - 1) * lower * round + (1 - round) * 0.4 - 0.25 * d * d * round, -length * d];
+    }
     const lower = 1 - 0.56 * t ** 1.7;
     const narrow = 1 - 0.24 * t ** 2.2;
     return [x * narrow, 1 + (y - 1) * lower - 0.12 * t * t, -length * Math.sin((t * Math.PI) / 2) ** 0.9];
   };
   const push = (color: THREE.Color, ...points: number[][]) => {
-    for (const p of points) {
+    // Each triangle is turned to face outwards, which keeps shadows off the lit side
+    for (const p of points.map((_, i) => points[i - (i % 3) + ((3 - (i % 3)) % 3)])) {
       positions.push(...p);
       colors.push(color.r, color.g, color.b);
     }
@@ -138,7 +170,7 @@ function noseGeometry(length: number, [upper, band, line]: [number, number, numb
       const height = (a[1] + b[1]) / 2;
       if (height < 2.2) {
         // Carry the painted bands of the side round the front
-        const levels: [number, THREE.Color][] = [[1, navy], [1.52, gold], [1.6, navy], [1.95, white], [3.2, white]];
+        const levels: [number, THREE.Color][] = sleek ? [[1, navy], [1.95, gold], [2.02, white], [2.2, navy], [3, white], [3.2, white]] : [[1, navy], [1.52, gold], [1.6, navy], [1.95, white], [3.2, white]];
         const flip = a[1] > b[1];
         for (let n = 0; n < levels.length - 1; n++) {
           const [low, high] = [levels[n][0], levels[n + 1][0]];
@@ -148,7 +180,7 @@ function noseGeometry(length: number, [upper, band, line]: [number, number, numb
         }
         continue;
       }
-      const color = k >= 2 && k <= 6 ? glass : white;
+      const color = (sleek ? k >= 2 && k <= 5 && Math.abs(a[0] + b[0]) < 2.4 : k >= 2 && k <= 6) ? glass : white;
       const quad = [point(a, t0), point(b, t0), point(a, t1), point(b, t1)];
       push(color, quad[0], quad[1], quad[2], quad[1], quad[3], quad[2]);
     }
@@ -161,10 +193,129 @@ function noseGeometry(length: number, [upper, band, line]: [number, number, numb
   g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array((positions.length / 3) * 2), 2));
   g.computeVertexNormals();
+  if (!sleek) return g;
+  // Shares normals between the pieces, so the long nose is one smooth surface
+  const { position, normal } = g.attributes;
+  const shared = new Map<string, THREE.Vector3>();
+  const keys = Array.from({ length: position.count }, (_, i) => [position.getX(i), position.getY(i), position.getZ(i)].map((n) => n.toFixed(3)).join());
+  keys.forEach((key, i) => shared.set(key, (shared.get(key) ?? new THREE.Vector3()).add(new THREE.Vector3().fromBufferAttribute(normal, i))));
+  keys.forEach((key, i) => { const n = shared.get(key)!.clone().normalize(); normal.setXYZ(i, n.x, n.y, n.z); });
   return g;
 }
 
-function underframe(length: number, pantographs: number[], vintage: boolean) {
+/** The locomotive and its tender, facing -z. The first part is what the driver sees ahead from the cab. */
+function engineGeometry() {
+  const [black, dark, brass, red, steel] = [0x1b1d1f, 0x2b2e31, 0xc79a45, 0xa92c22, 0x8b9094];
+  const along = (r: number, from: number, to: number, y: number, color: number, r2 = r, segments = 28) =>
+    paint(new THREE.CylinderGeometry(r2, r, to - from, segments).rotateX(Math.PI / 2).translate(0, y, (from + to) / 2), color);
+  const ahead = merge([
+    along(0.74, -7.7, 1.25, 2.06, black), along(0.8, -9.2, -7.5, 2.06, dark), along(0.7, -9.34, -9.2, 2.06, black, 0.8), along(0.1, -9.46, -9.3, 2.06, brass, 0.1, 12),
+    ...[-6.2, -4.3, -2.4, -0.5].map((z) => along(0.757, z - 0.04, z + 0.04, 2.06, brass)),
+    // Chimney, sand box, steam dome, whistle
+    tube(0.23, 0.95, 0, 3.2, -8.35, black, 18), tube(0.3, 0.14, 0, 3.7, -8.35, dark, 18), tube(0.36, 0.16, 0, 2.84, -8.35, dark, 18),
+    paint(new THREE.SphereGeometry(0.46, 18, 10, 0, 7, 0, Math.PI / 2).scale(1, 1.2, 1.5).translate(0, 2.7, -5.4), black), paint(new THREE.SphereGeometry(0.4, 18, 10, 0, 7, 0, Math.PI / 2).scale(1, 1.5, 1.1).translate(0, 2.7, -3.3), brass),
+    tube(0.05, 0.4, 0.3, 2.95, -0.4, brass, 8),
+    // Running boards, handrails and smoke deflectors
+    ...[-1, 1].flatMap((x) => [
+      block(0.62, 0.07, 10.2, x * 1.05, 1.62, -3.9, dark), block(0.05, 0.16, 10.2, x * 1.35, 1.55, -3.9, red), paint(new THREE.CylinderGeometry(0.025, 0.025, 8.6, 6).rotateX(Math.PI / 2).translate(x * 0.8, 2.5, -4), steel),
+      block(0.05, 1.25, 1.9, x * 1.16, 2.32, -8.3, black), block(0.06, 0.05, 1.9, x * 1.16, 2.96, -8.3, brass),
+      paint(new THREE.CylinderGeometry(0.36, 0.36, 1.35, 18).rotateX(Math.PI / 2).translate(x * 1.12, 0.98, -7.9), dark), block(0.3, 0.5, 1.2, x * 1, 1.35, -7.9, dark),
+      paint(new THREE.CylinderGeometry(0.17, 0.17, 0.4, 12).rotateX(Math.PI / 2).translate(x * 0.62, 1.1, -9.95), steel),
+      block(0.35, 0.3, 1.6, x * 1.1, 1.85, -1.4, dark),
+    ]),
+    block(1.5, 0.5, 10.6, 0, 1.12, -3.9, black), block(2.5, 0.42, 0.18, 0, 1.12, -9.72, red), block(1.9, 0.3, 0.5, 0, 0.62, -9.4, dark), block(0.34, 0.3, 0.3, 0, 3, -8.95, dark),
+    // Number plate on the front
+    block(0.8, 0.2, 0.05, 0, 1.5, -9.36, red),
+  ]);
+  const behind = merge([
+    // Cab, with open windows
+    ...[-1, 1].flatMap((x) => [block(0.08, 1.05, 2.4, x * 1.32, 1.85, 2.4, black), block(0.08, 1.2, 0.35, x * 1.32, 2.9, 1.38, black), block(0.08, 1.2, 0.5, x * 1.32, 2.9, 3.35, black), block(0.1, 0.06, 2.5, x * 1.33, 2.38, 2.4, brass)]),
+    block(2.66, 2.1, 0.08, 0, 2.4, 1.25, black), paint(new THREE.CylinderGeometry(1.9, 1.9, 3, 20, 1, false, -0.78, 1.56).rotateX(-Math.PI / 2).rotateZ(0).scale(1, 0.75, 1).translate(0, 2.2, 2.6), dark), block(2.6, 0.14, 3, 0, 1.32, 2.5, dark),
+    block(0.9, 0.5, 0.1, 0, 2, 1.32, 0xff8a34),
+    // Tender piled with coal
+    block(2.6, 1.7, 5.5, 0, 2, 6.9, black), block(2.7, 0.12, 5.6, 0, 1.12, 6.9, dark), block(2.66, 0.08, 5.56, 0, 2.86, 6.9, brass), block(1.4, 0.4, 6, 0, 0.9, 6.8, dark),
+    ...Array.from({ length: 34 }, (_, i) => paint(new THREE.DodecahedronGeometry(0.34 + (i % 4) * 0.05).rotateX(i).translate(-0.9 + (i % 5) * 0.45, 2.85 + ((i * 7) % 5) * 0.06, 4.7 + (i % 7) * 0.6), i % 3 ? 0x101112 : 0x232527)),
+    ...[5.1, 6.4, 8, 9.1].flatMap((z) => [-0.55, 0.55].map((x) => paint(new THREE.CylinderGeometry(0.43, 0.43, 0.13, 18).rotateZ(Math.PI / 2).translate(x, 0.43, z), 0x5a5654))), ...[-0.72, 0.72].map((x) => block(0.12, 0.3, 5, x, 0.6, 7.1, black)),
+  ]);
+  return { ahead, behind };
+}
+
+const DRIVING = { r: 0.8, crank: 0.3, axles: [-5.7, -3.95, -2.2] };
+/** A pair of spoked wheels on an axle, turning about their centre. */
+function wheelGeometry(r: number) {
+  return merge([-0.6, 0.6].flatMap((x) => [
+    paint(new THREE.TorusGeometry(r - 0.06, 0.07, 6, 28).rotateY(Math.PI / 2).translate(x, 0, 0), 0x9a9fa3), paint(new THREE.CylinderGeometry(0.17, 0.17, 0.2, 12).rotateZ(Math.PI / 2).translate(x, 0, 0), 0x7c2a22),
+    ...Array.from({ length: 6 }, (_, i) => paint(new THREE.BoxGeometry(0.07, r * 1.86, 0.08).rotateX((i * Math.PI) / 6).translate(x, 0, 0), 0x7c2a22)),
+  ]).concat(paint(new THREE.CylinderGeometry(0.09, 0.09, 1.2, 8).rotateZ(Math.PI / 2), 0x2b2e31)));
+}
+
+/** The bar that joins the driving wheels on one side. */
+function rodGeometry() {
+  const [front, , rear] = DRIVING.axles;
+  return merge([
+    block(0.09, 0.16, rear - front + 0.3, 0, 0, 0, 0xb4b9bd),
+    ...DRIVING.axles.map((z) => paint(new THREE.CylinderGeometry(0.15, 0.15, 0.13, 12).rotateZ(Math.PI / 2).translate(0, 0, z - (front + rear) / 2), 0xb4b9bd)),
+  ]);
+}
+
+/** Puffs that rise from a chimney, growing and thinning out as they go. */
+class Smoke {
+  readonly points: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
+  private puffs: { at: THREE.Vector3; way: THREE.Vector3; age: number; life: number; strength: number }[];
+  private next = 0;
+  private due = 0;
+
+  private tint: number;
+  private strength: number;
+
+  constructor(tint: number, strength: number, count: number) {
+    this.tint = tint;
+    this.strength = strength;
+    const map = canvasTexture(64, 64, (ctx) => {
+      const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+      g.addColorStop(0, "rgba(255,255,255,0.9)");
+      g.addColorStop(0.5, "rgba(255,255,255,0.45)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(count * 4).fill(1), 4));
+    geometry.setAttribute("grow", new THREE.BufferAttribute(new Float32Array(count), 1));
+    const material = new THREE.PointsMaterial({ map, size: 1, vertexColors: true, transparent: true, depthWrite: false });
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace("uniform float size;", "uniform float size;\nattribute float grow;").replace("gl_PointSize = size;", "gl_PointSize = size * grow;");
+    };
+    this.points = new THREE.Points(geometry, material);
+    this.points.frustumCulled = false;
+    this.puffs = Array.from({ length: count }, () => ({ at: new THREE.Vector3(), way: new THREE.Vector3(), age: 1, life: 1, strength: 0 }));
+  }
+
+  update(dt: number, from: THREE.Vector3, along: THREE.Vector3, power: number, night: number) {
+    this.points.material.color.setHex(this.tint).multiplyScalar(1 - night * 0.72);
+    this.due += dt * (7 + power * 26);
+    for (; this.due > 1; this.due--) {
+      const puff = this.puffs[this.next++ % this.puffs.length];
+      puff.at.copy(from).addScaledVector(along, -Math.random() * dt);
+      puff.way.set(Math.random() - 0.5, 1.6 + power * 4 + Math.random(), Math.random() - 0.5).addScaledVector(along, 0.3);
+      Object.assign(puff, { age: 0, life: 1.6 + Math.random() * 1.6, strength: this.strength * (0.35 + power * 0.65) });
+    }
+    const { position, color, grow } = this.points.geometry.attributes;
+    this.puffs.forEach((puff, i) => {
+      puff.age += dt;
+      const t = Math.min(puff.age / puff.life, 1);
+      puff.way.multiplyScalar(Math.exp(-dt * 1.1));
+      puff.at.addScaledVector(puff.way, dt);
+      puff.at.toArray(position.array, i * 3);
+      grow.setX(i, 0.7 + t * 4.6);
+      color.setW(i, puff.strength * (1 - t) ** 1.4 * Math.min(t * 12, 1));
+    });
+    position.needsUpdate = color.needsUpdate = grow.needsUpdate = true;
+  }
+}
+
+function underframe(length: number, pantographs: number[], vintage: boolean, [ahead, behind]: [number, number]) {
   const bogie = length / 2 - 3.5;
   const wheels = [-1, 1].flatMap((end) => [-1.05, 1.05].flatMap((d) => [-0.55, 0.55].map((x) =>
     paint(new THREE.CylinderGeometry(0.43, 0.43, 0.13, 20).rotateZ(Math.PI / 2).translate(x, 0.43, end * bogie + d), 0x5a5654))));
@@ -176,7 +327,7 @@ function underframe(length: number, pantographs: number[], vintage: boolean) {
       block(1.9, 0.3, 0.6, 0, 0.6, z, 0x2a2d31),
     ]),
     block(2.3, 0.62, 2.2, 0, 0.68, -2.6, 0x3b3f44), block(2.3, 0.52, 1.7, 0, 0.72, 0.4, 0x4a4e53), block(2.3, 0.6, 1.5, 0, 0.68, 2.9, 0x33363b),
-    block(2.7, 0.12, length - 0.6, 0, 1, 0, 0x4b5055),
+    block(2.7, 0.12, ahead + behind - 0.1, 0, 1, (behind - ahead) / 2, 0x4b5055),
     ...(vintage
       // Rows of round ventilators instead of air conditioning
       ? Array.from({ length: 6 }, (_, i) => [-0.45, 0.45].map((x) => tube(0.17, 0.22, x, 3.82, -length / 2 + 3 + i * 2.8, 0x6b7173, 10))).flat()
@@ -195,7 +346,7 @@ function createParts(look: Look) {
   const nose = look.nose ?? 0;
   const lamps = look.headlamps.map(([x, y, r]) => (r
     ? new THREE.CylinderGeometry(r, r, 0.12, 16).rotateX(Math.PI / 2).translate(x, y, 0)
-    : new THREE.BoxGeometry(0.42, 0.17, 0.05).translate(x, y, 0)));
+    : new THREE.BoxGeometry(look.sleek ? 0.24 : 0.42, look.sleek ? 0.13 : 0.17, look.sleek ? 0.6 : 0.05).translate(x, y, 0)));
   return {
     look, nose,
     closed: side(look.livery, false), open: side(look.livery, true),
@@ -204,9 +355,9 @@ function createParts(look: Look) {
     /** The night train ends in a plain sleeping car. */
     back: look.lounge && { map: carFront(look.livery), emissiveMap: carFront(look.livery, true) },
     end: endGeometry(),
-    noseShape: nose ? noseGeometry(nose, look.noseColors!) : undefined,
+    noseShape: nose ? noseGeometry(nose, look.noseColors!, look.sleek) : undefined,
     lamps: merge(lamps.map((g) => paint(g, 0xffffff))),
-    tails: merge([-0.93, 0.93].map((x) => paint(new THREE.BoxGeometry(0.34, 0.16, 0.05).translate(x, 1.5, 0), 0xffffff))),
+    tails: merge((look.sleek ? [-0.74, 0.74] : [-0.93, 0.93]).map((x) => paint(new THREE.BoxGeometry(look.sleek ? 0.24 : 0.34, look.sleek ? 0.13 : 0.16, look.sleek ? 0.6 : 0.05).translate(x, look.sleek ? 1.44 : 1.5, 0), 0xffffff))),
   };
 }
 
@@ -219,6 +370,12 @@ const getParts = (id: TrainId, paint?: PaintId) => {
 
 export class Train {
   root = new THREE.Group();
+  /** Turning parts of a steam engine. */
+  private wheels: THREE.Mesh[] = [];
+  private rods: THREE.Mesh[] = [];
+  /** The part of an engine behind the driver's window, hidden when looking out of it. */
+  private cabin?: THREE.Object3D;
+  private smoke?: { cloud: Smoke; chimney: THREE.Vector3 };
   private cars: { group: THREE.Group; length: number; offset: number }[] = [];
   private doorSide: THREE.MeshStandardMaterial;
   private parts: ReturnType<typeof createParts>;
@@ -254,27 +411,68 @@ export class Train {
       };
       const first = i === 0;
       const last = i === look.cars.length - 1;
+      if (plan.side === "engine") {
+        const { ahead, behind } = engineGeometry();
+        add(ahead, equipment);
+        add(behind, equipment);
+        this.cabin = group.children[1];
+        const wheel = wheelGeometry(DRIVING.r);
+        for (const z of DRIVING.axles) add(wheel, equipment, 0, DRIVING.r, z);
+        this.wheels = group.children.slice(-3) as THREE.Mesh[];
+        add(wheelGeometry(0.42), equipment, 0, 0.42, -7.9);
+        add(wheelGeometry(0.5), equipment, 0, 0.5, 0.2);
+        const [front, , rear] = DRIVING.axles;
+        const rod = rodGeometry();
+        for (const x of [-0.78, 0.78]) add(rod, equipment, x, DRIVING.r, (front + rear) / 2);
+        this.rods = group.children.slice(-2) as THREE.Mesh[];
+        add(parts.lamps, headlamp, 0, 0, -9.16);
+        this.cars.push({ group, length: plan.length, offset: offset + plan.length / 2 });
+        offset += plan.length;
+        this.root.add(group);
+        return;
+      }
       const half = plan.length / 2 - 0.25;
       // The body stops short of the end of the car where there is a nose
       const [ahead, behind] = [first ? half - nose : half, last ? half - nose : half];
       const middle = (behind - ahead) / 2;
-      const panel = new THREE.PlaneGeometry(ahead + behind, 2.2);
       const lounge = plan.side === "lounge" && loungeSide;
-      add(panel, lounge || this.doorSide, -1.4, 2.1, middle, -Math.PI / 2);
-      add(panel, lounge || plainSide, 1.4, 2.1, middle, Math.PI / 2);
-      if (lounge) add(skylights(), skylight);
+      for (const side of [-1, 1]) {
+        const panel = new THREE.PlaneGeometry(ahead + behind, 2.2);
+        // A nose takes the place of part of the side, rather than squashing it
+        const { uv } = panel.attributes;
+        const [from, to] = [(half - ahead) / (half * 2), 1 - (half - behind) / (half * 2)];
+        for (let k = 0; k < uv.count; k++) uv.setX(k, side < 0 ? from + uv.getX(k) * (to - from) : 1 - to + uv.getX(k) * (to - from));
+        add(panel, lounge || (side < 0 ? this.doorSide : plainSide), side * 1.4, 2.1, middle, (side * Math.PI) / 2);
+      }
+      if (lounge || look.livery.windows === "lounge") add(skylights(), skylight);
       add(roofGeometry((ahead + behind) / 2), roof, 0, 0, middle);
-      add(underframe(plan.length, plan.pantographs ?? [], look.livery.vintage === true), equipment);
+      add(underframe(plan.length, plan.pantographs ?? [], look.livery.vintage === true, [ahead, behind]), equipment);
       if (first && parts.noseShape) add(parts.noseShape, painted, 0, 0, -ahead);
       else add(parts.end, first ? front : dark, 0, 0, -ahead, Math.PI);
       if (last && parts.noseShape) add(parts.noseShape, painted, 0, 0, behind, Math.PI);
       else add(parts.end, last ? back : dark, 0, 0, behind);
-      if (first) add(parts.lamps, headlamp, 0, 0, -half - 0.02);
-      if (last) add(parts.tails, tail, 0, 0, half + 0.02);
+      if (first) add(parts.lamps, headlamp, 0, 0, -half - 0.02 + (look.lampBack ?? 0));
+      if (last) add(parts.tails, tail, 0, 0, half + 0.02 - (look.lampBack ?? 0));
       this.cars.push({ group, length: plan.length, offset: offset + plan.length / 2 });
       offset += plan.length;
       this.root.add(group);
     });
+    const { engine } = FLEET[id];
+    if (engine) {
+      const cloud = engine === "steam" ? new Smoke(0xe9eaec, 0.62, 100) : new Smoke(0x55585c, 0.16, 30);
+      this.smoke = { cloud, chimney: engine === "steam" ? new THREE.Vector3(0, 3.8, -8.35) : new THREE.Vector3(0.6, 4.1, 5.4) };
+      this.root.add(cloud.points);
+    }
+  }
+
+  /** Lets smoke out of the chimney of trains that have one. */
+  breathe(dt: number, speed: number, power: number, night: number, covered: boolean) {
+    if (!this.smoke) return;
+    const { cloud, chimney } = this.smoke;
+    const { group } = this.cars[0];
+    group.updateMatrix();
+    cloud.points.visible = !covered;
+    cloud.update(dt, chimney.clone().applyMatrix4(group.matrix), new THREE.Vector3(0, 0, -speed).applyQuaternion(group.quaternion), power, night);
   }
 
   /** `front` is the leading end's distance along the track; direction is 1 or -1. */
@@ -288,6 +486,15 @@ export class Train {
       group.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
       group.rotation.set(Math.atan2(a.y - b.y, bogie * 2), Math.atan2(b.x - a.x, b.z - a.z), 0, "YXZ");
     }
+    if (!this.wheels.length) return;
+    const turn = (-direction * front) / DRIVING.r;
+    for (const wheel of this.wheels) wheel.rotation.x = turn;
+    this.rods.forEach((rod, i) => {
+      // The two sides are a quarter turn apart
+      const angle = turn + (i * Math.PI) / 2;
+      rod.position.y = DRIVING.r + Math.cos(angle) * DRIVING.crank;
+      rod.position.z = (DRIVING.axles[0] + DRIVING.axles[2]) / 2 + Math.sin(angle) * DRIVING.crank;
+    });
   }
 
   setDoors(open: boolean) {
@@ -297,6 +504,6 @@ export class Train {
   }
 
   setLeadingCarVisible(visible: boolean) {
-    this.cars[0].group.visible = visible;
+    (this.cabin ?? this.cars[0].group).visible = visible;
   }
 }

@@ -1,5 +1,15 @@
 # Changelog 更新履歴
 
+## 3.1.0
+
+- Four new trains, making eight. Each has its own look, handling, stops, sound and cab:
+  - Bullet (超特急): a long-nosed train that is the quickest to speed up and slow down, with very few stops.
+  - Sightseeing (観光列車): a green train with sofas, tall windows and a glass roof.
+  - Country railcar (気動車): a single car whose diesel engine revs with the power lever.
+  - Steam (蒸気機関車): turning wheels, smoke that follows how hard it works, a chuffing exhaust, and a cab that looks out along the boiler.
+- The new trains also run ahead of you and pass you on the other track, and can come up in today's challenge.
+- Smoother light on the noses of the streamlined trains.
+
 ## 3.0.0
 
 - Every station now has scenery of its own, and a platform roof to match:

@@ -10,11 +10,21 @@ interface Voice {
   volume: number;
   joints: number;
   horn: [frequency: number, delay: number, length: number][];
+  /** Sound of the horn, if it isn't a plain one. */
+  tone?: OscillatorType;
+  /** How loud the engine is when it isn't pulling. */
+  idle?: number;
+  /** Metres between puffs of steam. */
+  chuff?: number;
 }
 
 const VOICES: Record<TrainId, Voice> = {
   local: { type: "sawtooth", base: 60, slope: 34, volume: 1, joints: 1, horn: [[311, 0, 0.7], [370, 0, 0.7]] },
-  express: { type: "sawtooth", base: 90, slope: 40, volume: 0.8, joints: 0.7, horn: [[523, 0, 0.3], [659, 0.22, 0.3], [784, 0.44, 0.3], [1047, 0.66, 0.7]] },
+  express: { type: "sawtooth", base: 90, slope: 40, volume: 0.8, joints: 0.7, horn: [[523, 0, 0.3], [659, 0.22, 0.3], [784, 0.44, 0.3], [1047, 0.66, 0.7]], tone: "triangle" },
+  bullet: { type: "sawtooth", base: 150, slope: 46, volume: 0.5, joints: 0.35, horn: [[392, 0, 0.9], [494, 0, 0.9], [587, 0.02, 0.9]] },
+  scenic: { type: "triangle", base: 72, slope: 25, volume: 1.5, joints: 0.8, horn: [[587, 0, 0.4], [740, 0.2, 0.4], [880, 0.4, 0.4], [1175, 0.6, 0.9]], tone: "triangle" },
+  railcar: { type: "sawtooth", base: 34, slope: 3.2, volume: 1.7, joints: 1.2, horn: [[349, 0, 0.9], [440, 0.03, 0.9]], idle: 0.02 },
+  steam: { type: "sine", base: 40, slope: 0, volume: 0, joints: 1.4, horn: [[466, 0, 0.3], [587, 0, 0.3], [466, 0.42, 1.5], [587, 0.42, 1.5], [698, 0.45, 1.4]], tone: "sine", chuff: 1.26 },
   vintage: { type: "triangle", base: 38, slope: 19, volume: 2.4, joints: 1.5, horn: [[233, 0, 1.1], [235, 0, 1.1]] },
   sleeper: { type: "square", base: 48, slope: 11, volume: 0.75, joints: 1.2, horn: [[277, 0, 1.3], [330, 0.05, 1.3], [415, 0.1, 1.2]] },
 };
@@ -38,6 +48,8 @@ export class TrainAudio {
   private echo?: GainNode;
   private hollow?: GainNode;
   private seaGain?: GainNode;
+  private chuffGain?: GainNode;
+  private lastChuff = 0;
   private music?: Music;
   private musicWanted = false;
   private lastJoint = 0;
@@ -88,6 +100,13 @@ export class TrainAudio {
     this.rainGain.gain.value = 0;
     noise.connect(rainFilter).connect(this.rainGain).connect(this.master);
     noise.start();
+    const chuffFilter = ctx.createBiquadFilter();
+    chuffFilter.type = "bandpass";
+    chuffFilter.frequency.value = 540;
+    chuffFilter.Q.value = 0.6;
+    this.chuffGain = ctx.createGain();
+    this.chuffGain.gain.value = 0;
+    noise.connect(chuffFilter).connect(this.chuffGain).connect(this.effects);
 
     // Everything also feeds an echo that is only heard in tunnels
     const reverb = ctx.createConvolver();
@@ -162,8 +181,18 @@ export class TrainAudio {
     const step = Math.floor(velocity / 0.8);
     const singing = voice === VOICES.express && notch > 0 && step < SCALE.length;
     this.motor.type = voice.type;
-    this.motor.frequency.setTargetAtTime(singing ? SCALE[step] : voice.base + velocity * voice.slope, now, singing ? 0.01 : 0.08);
-    this.motorGain.gain.setTargetAtTime(working ? (0.03 + Math.abs(notch) * 0.008) * voice.volume : 0, now, 0.15);
+    // Diesel engines rev with the power lever rather than the wheels
+    const revs = voice.idle ? Math.max(notch, 0) * 13 : 0;
+    this.motor.frequency.setTargetAtTime(singing ? SCALE[step] : voice.base + revs + velocity * voice.slope, now, singing ? 0.01 : voice.idle ? 0.35 : 0.08);
+    this.motorGain.gain.setTargetAtTime((voice.idle ? voice.idle + Math.max(notch, 0) * 0.009 : working ? 0.03 + Math.abs(notch) * 0.008 : 0) * voice.volume, now, 0.15);
+    const puff = voice.chuff ? Math.floor(position / voice.chuff) : 0;
+    if (this.chuffGain && puff !== this.lastChuff) {
+      this.lastChuff = puff;
+      const { gain } = this.chuffGain;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(notch > 0 ? 0.3 + notch * 0.12 : 0.07, now);
+      gain.exponentialRampToValueAtTime(0.001, now + Math.min(0.32, 1.15 / Math.max(velocity, 1)));
+    }
     this.rollFilter.frequency.setTargetAtTime(150 + velocity * 35, now, 0.1);
     this.rollGain.gain.setTargetAtTime(pace * (around.tunnel ? 0.42 : 0.3), now, 0.1);
 
@@ -186,8 +215,8 @@ export class TrainAudio {
       for (const [frequency, delay, length] of notes) this.tone(frequency, delay, length, 0.14, type);
       return;
     }
-    const melody = this.voice === VOICES.express;
-    for (const [frequency, delay, length] of this.voice.horn) this.tone(frequency, delay, length, 0.13, melody ? "triangle" : "sawtooth");
+    const { horn, tone = "sawtooth" } = this.voice;
+    for (const [frequency, delay, length] of horn) this.tone(frequency, delay, length, 0.13, tone);
   }
 
   /** A distant thump that arrives a little after the flash. */

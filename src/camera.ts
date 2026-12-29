@@ -136,8 +136,9 @@ export class CameraRig {
     const near = (s: number) => closeness(s, [...tunnels, ...bridges, ...(grove ? [grove] : [])]);
 
     if (view === "cab") {
-      set(eye, front - 1, -0.35 + Math.sin(front * 0.21) * sway, 2.6 + Math.sin(front * 0.5) * sway);
-      set(target, front + 29, -0.35, 0.75);
+      const { back, lateral, height } = sim.train.seat ?? { back: 0, lateral: 0, height: 0 };
+      set(eye, front - 1 - back, -0.35 + lateral + Math.sin(front * 0.21) * sway, 2.6 + height + Math.sin(front * 0.5) * sway);
+      set(target, front + 29 - back, -0.35 + lateral, 0.75 + height);
     } else if (view === "chase") {
       const back = front - length - 22;
       const low = near(back);

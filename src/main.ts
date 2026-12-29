@@ -154,9 +154,10 @@ function assignTrains() {
   const { seed } = sim.plan;
   showWorld(sim.service.route);
   train = swapTrain("player", id, train);
-  leader = swapTrain("leader", id === "local" ? "local" : "express", leader);
+  const ahead: TrainId[] = id === "local" ? ["local", "railcar", "scenic"] : ["express", "bullet"];
+  leader = swapTrain("leader", ahead[(seed >>> 3) % ahead.length], leader);
   // On the single line the train coming the other way has to fit the passing loop
-  const passing: TrainId[] = sim.opposing ? ["local", "express"] : ["local", "express", "local", "vintage", "sleeper"];
+  const passing = (Object.keys(FLEET) as TrainId[]).filter((other) => !sim.opposing || FLEET[other].length <= 60);
   oncoming = swapTrain("oncoming", passing[seed % passing.length], oncoming);
   cab.setTrain(id);
   audio.setTrain(id);
@@ -1116,9 +1117,10 @@ function updateCamera(dt: number) {
   cab.root.visible = inside;
   if (inside) {
     cab.update(sim, dt, atmosphere.conditions.night, selfDriving());
-    const p = route.trackAt(front - 1);
-    cab.root.position.set(p.x, route.heightAt(front - 1), p.z);
-    cab.root.rotation.set(Math.atan(route.gradeAt(front - 1)), -p.heading, 0, "YXZ");
+    const s = front - 1 - (sim.train.seat?.back ?? 0);
+    const p = route.trackAt(s);
+    cab.root.position.set(p.x, route.heightAt(s), p.z);
+    cab.root.rotation.set(Math.atan(route.gradeAt(s)), -p.heading, 0, "YXZ");
   }
   rig.update(shown, sim, reducedMotion.matches ? 0 : Math.min(sim.velocity / 14, 1) * 0.008, dt);
 }
@@ -1192,6 +1194,7 @@ function frame(time: number) {
   if (bangs && mode === "playing") audio.firework();
 
   train.update(route, sim.position);
+  train.breathe(dt, sim.velocity, Math.max(sim.notch, 0) / 4, atmosphere.conditions.night, route.inTunnel(sim.position, 12));
   train.setDoors(sim.doorsOpen);
   leader.root.visible = false;
   if (sim.leader) {
@@ -1201,6 +1204,7 @@ function frame(time: number) {
   }
   oncoming.root.visible = !sim.opposing?.gone;
   oncoming.update(route, oncomingPosition, (s) => route.secondTrackAt(s), -1);
+  oncoming.breathe(dt, 12, 0.5, atmosphere.conditions.night, route.inTunnel(oncomingPosition, 12));
   oncoming.setDoors(sim.opposing?.waiting === true);
   world.setSignals((signal) => sim.aspect(signal));
   world.setCrossingLights(sim.clock, sim.position);
