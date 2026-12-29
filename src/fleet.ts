@@ -1,6 +1,6 @@
 import type { RouteId } from "./track.ts";
 
-export type TrainId = "local" | "express" | "bullet" | "scenic" | "railcar" | "vintage" | "sleeper" | "steam";
+export type TrainId = "local" | "express" | "bullet" | "commuter" | "metro" | "railcar" | "sleeper" | "steam";
 
 export interface TrainSpec {
   id: TrainId;
@@ -44,21 +44,28 @@ export const FLEET: Record<TrainId, TrainSpec> = {
     detail: "Skips stops, strong at speed",
     length: 60, accel: 0.95, baseSpeed: 15, brakeStep: 0.23, emergency: 1.55, response: 1.2,
     doors: doorsPerCar(3, [4, 16]),
-    stops: { hoshimi: [0, 2, 5, 7], shiokaze: [0, 1, 4, 5], yukimi: [0, 2, 3, 5], tenku: [0, 1, 3, 5] },
+    stops: { hoshimi: [0, 2, 5, 7], shiokaze: [0, 1, 4, 5], yukimi: [0, 2, 3, 5], tenku: [0, 1, 4, 5] },
   },
   bullet: {
     id: "bullet", name: "Bullet", kanji: "超特急", kana: "ちょうとっきゅう",
     detail: "Quickest of all, with few stops",
     length: 60, accel: 1.15, baseSpeed: 18, brakeStep: 0.26, emergency: 1.7, response: 1.4,
     doors: [17.5, 22.5, 37.5, 42.5],
-    stops: { hoshimi: [0, 5, 7], shiokaze: [0, 1, 4, 5], yukimi: [0, 3, 5], tenku: [0, 2, 5] },
+    stops: { hoshimi: [0, 5, 7], shiokaze: [0, 1, 4, 5], yukimi: [0, 3, 5], tenku: [0, 1, 5] },
   },
-  scenic: {
-    id: "scenic", name: "Sightseeing", kanji: "観光列車", kana: "かんこうれっしゃ",
-    detail: "Glass roof, smooth and unhurried",
-    length: 60, accel: 0.72, baseSpeed: 10.5, brakeStep: 0.2, emergency: 1.4, response: 0.7,
-    doors: doorsPerCar(3, [1.2, 18.8]),
-    stops: { hoshimi: [0, 1, 2, 3, 5, 6, 7], shiokaze: [0, 1, 2, 3, 4, 5], yukimi: [0, 1, 2, 3, 4, 5], tenku: [0, 1, 2, 3, 5] },
+  commuter: {
+    id: "commuter", name: "Commuter", kanji: "通勤電車", kana: "つうきんでんしゃ",
+    detail: "The city's newest train, with strong brakes",
+    length: 60, accel: 1, baseSpeed: 12, brakeStep: 0.245, emergency: 1.62, response: 1.3,
+    doors: doorsPerCar(3, [2.5, 7.5, 12.5, 17.5]),
+    stops: { hoshimi: [0, 1, 2, 3, 4, 5, 6, 7], shiokaze: [0, 1, 2, 3, 4, 5], yukimi: [0, 1, 2, 3, 4, 5], tenku: [0, 1, 2, 3, 4, 5] },
+  },
+  metro: {
+    id: "metro", name: "Metro", kanji: "地下鉄", kana: "ちかてつ",
+    detail: "Two round red cars, quick to set off",
+    length: 40, accel: 0.98, baseSpeed: 8.5, brakeStep: 0.2, emergency: 1.4, response: 0.7,
+    doors: doorsPerCar(2, [3.5, 10, 16.5]),
+    stops: { hoshimi: [0, 1, 2, 3, 4, 5, 6, 7], shiokaze: [0, 1, 2, 3, 4, 5], yukimi: [0, 1, 2, 3, 4, 5], tenku: [0, 1, 2, 3, 4, 5] },
   },
   railcar: {
     id: "railcar", name: "Country railcar", kanji: "気動車", kana: "きどうしゃ",
@@ -67,19 +74,12 @@ export const FLEET: Record<TrainId, TrainSpec> = {
     doors: doorsPerCar(1, [3, 17]),
     stops: { hoshimi: [0, 1, 2, 3, 4, 5, 6, 7], shiokaze: [0, 1, 2, 3, 4, 5], yukimi: [0, 1, 2, 3, 4, 5], tenku: [0, 1, 2, 3, 4, 5] },
   },
-  vintage: {
-    id: "vintage", name: "Vintage", kanji: "旧型電車", kana: "きゅうがたでんしゃ",
-    detail: "Two old cars with slow brakes",
-    length: 40, accel: 0.62, baseSpeed: 9.5, brakeStep: 0.18, emergency: 1.25, response: 0.5,
-    doors: doorsPerCar(2, [3, 10, 17]),
-    stops: { hoshimi: [0, 1, 2, 3, 4, 5, 6, 7], shiokaze: [0, 1, 2, 3, 4, 5], yukimi: [0, 1, 2, 3, 4, 5], tenku: [0, 1, 2, 3, 4, 5] },
-  },
   sleeper: {
     id: "sleeper", name: "Night train", kanji: "寝台特急", kana: "しんだいとっきゅう",
     detail: "Heavy: brake early and gently",
     length: 77, accel: 0.46, baseSpeed: 11, brakeStep: 0.16, emergency: 1.15, response: 0.38,
     doors: doorsPerCar(3, [2, 18], 17),
-    stops: { hoshimi: [0, 5, 7], shiokaze: [0, 1, 4, 5], yukimi: [0, 3, 5], tenku: [0, 3, 5] },
+    stops: { hoshimi: [0, 5, 7], shiokaze: [0, 1, 4, 5], yukimi: [0, 3, 5], tenku: [0, 4, 5] },
   },
   steam: {
     id: "steam", name: "Steam", kanji: "蒸気機関車", kana: "じょうききかんしゃ",

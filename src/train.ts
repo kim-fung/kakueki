@@ -22,6 +22,8 @@ interface Look {
   metal: number;
   /** Length of a streamlined nose at each end of the train. */
   nose?: number;
+  /** The front is one rounded face instead, painted like a flat one. */
+  round?: boolean;
   /** A long, low nose like a bullet train's. */
   sleek?: boolean;
   /** How far the lamps sit behind the very tip. */
@@ -47,10 +49,15 @@ const LOOKS: Record<TrainId, Look> = {
     cars: [{ length: 20, side: "coach" }, { length: 20, side: "coach", pantographs: [-7] }, { length: 20, side: "coach" }],
     roof: 0x6a3f9c, metal: 0.15, nose: 6.6, sleek: true, lampBack: 0.9, noseColors: [0x6a3f9c, 0xf3f5f8, 0xe58ab4], headlamps: [[-0.74, 1.44, 0], [0.74, 1.44, 0]],
   },
-  scenic: {
-    livery: { body: "#1d4a3a", stripes: [[0, 12, "#c9a24a"], [240, 8, "#c9a24a"]], doors: [1.2, 18.8], windows: "lounge", label: "四季", mask: "#141a18", front: "#efe3c2", badge: "#1d4a3a", motto: "✿ 四季 展望列車 ✿" },
-    cars: [{ length: 20, side: "coach" }, { length: 20, side: "coach", pantographs: [-8.6, 8.6] }, { length: 20, side: "coach" }],
-    roof: 0xc9b88a, metal: 0.15, headlamps: [[-0.95, 1.5, 0.15], [0.95, 1.5, 0.15]],
+  commuter: {
+    livery: { body: "#cbd0d2", stripes: [[6, 12, "#7cc242"]], dots: "#7cc242", doors: [2.5, 7.5, 12.5, 17.5], windows: "wide", label: "各駅停車", mask: "#0b0e11" },
+    cars: [{ length: 20, side: "coach" }, { length: 20, side: "coach", pantographs: [-8] }, { length: 20, side: "coach" }],
+    roof: 0xa4a9ac, metal: 0.5, headlamps: [[-0.78, 3.28, 0], [0.78, 3.28, 0]],
+  },
+  metro: {
+    livery: { body: "#d81f2e", stripes: [[0, 12, "#b01622"], [148, 34, "#f7f7f4"]], wave: "#d81f2e", doors: [3.5, 10, 16.5], windows: "round", label: "", mask: "#0f1216" },
+    cars: [{ length: 20, side: "coach" }, { length: 20, side: "coach" }],
+    roof: 0xb9bdc0, metal: 0.1, nose: 0.95, round: true, lampBack: 0.2, headlamps: [[-0.86, 1.42, 0.14], [0.86, 1.42, 0.14]],
   },
   railcar: {
     livery: { body: "#f2e7cb", stripes: [[0, 22, "#c5432b"], [142, 114, "#c5432b"], [136, 5, "#ffffff"]], doors: [3, 17], windows: "wide", label: "普通", mask: "#171b1f" },
@@ -61,11 +68,6 @@ const LOOKS: Record<TrainId, Look> = {
     livery: { body: "#4b2a20", stripes: [[0, 10, "#2e1a14"], [244, 12, "#2e1a14"], [142, 4, "#d8c08a"], [236, 4, "#d8c08a"]], rivets: true, doors: [2, 18], windows: "small", label: "", mask: "#1c1512", vintage: true },
     cars: [{ length: 20, side: "engine" }, { length: 20, side: "coach" }, { length: 20, side: "coach" }],
     roof: 0x35383a, metal: 0.05, headlamps: [[0, 3.32, 0.2]],
-  },
-  vintage: {
-    livery: { body: "#efe0b8", stripes: [[0, 14, "#5d2a22"], [140, 116, "#5d2a22"], [134, 6, "#d8b257"]], rivets: true, doors: [3, 10, 17], windows: "small", label: "普通", mask: "#1c2126", vintage: true },
-    cars: [{ length: 20, side: "coach", pantographs: [-6] }, { length: 20, side: "coach" }],
-    roof: 0x4e5455, metal: 0.05, headlamps: [[0, 3.55, 0.17]],
   },
   sleeper: {
     livery: { body: "#1f3b70", stripes: [[20, 6, "#e9e4d2"], [150, 6, "#e9e4d2"], [236, 6, "#e9e4d2"]], doors: [2, 18], windows: "berths", label: "寝台特急", mask: "#141a22" },
@@ -85,7 +87,7 @@ const PAINTS: Record<PaintId, { livery: Partial<Livery>; lounge?: Partial<Livery
     look: { roof: 0x8aa3a8, noseColors: [0xf3f7f5, 0x1a9bab, 0xff9d8a] },
   },
   snowfall: {
-    livery: { body: "#f1f4fa", stripes: [[0, 14, "#5f55a8"], [140, 116, "#5f55a8"], [134, 6, "#ffffff"]], flecks: "#ffffff" }, look: { roof: 0x6d7288 },
+    livery: { body: "#f1f4fa", stripes: [[6, 12, "#6f63c4"]], dots: "#6f63c4", flecks: "#a9b8ea" }, look: { roof: 0x8f94ac, metal: 0.2 },
   },
   bluesky: {
     livery: { body: "#f4f9fd", stripes: [[0, 30, "#2f9fe0"], [150, 12, "#2f9fe0"], [165, 4, "#ffd257"]] },
@@ -139,6 +141,36 @@ function endGeometry() {
   const g = new THREE.ShapeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))));
   const { position, uv } = g.attributes;
   for (let i = 0; i < position.count; i++) uv.setXY(i, (position.getX(i) + 1.4) / 2.8, (position.getY(i) - 1) / 2.75);
+  return g;
+}
+
+/** A front that swells out towards its middle, facing +z. */
+function domeGeometry(depth: number) {
+  const edge = outline.flatMap(([x, y], i) => {
+    const [nx, ny] = outline[(i + 1) % outline.length];
+    const pieces = Math.max(1, Math.round(Math.hypot(nx - x, ny - y) / 0.3));
+    return Array.from({ length: pieces }, (_, k) => [x + ((nx - x) * k) / pieces, y + ((ny - y) * k) / pieces]);
+  });
+  const rings = 10;
+  const [positions, uvs, indices]: number[][] = [[], [], []];
+  for (let k = 0; k <= rings; k++) {
+    const t = Math.sin((k / rings) * (Math.PI / 2));
+    for (const [ex, ey] of edge) {
+      const [x, y] = [ex * t, 2.25 + (ey - 2.25) * t];
+      positions.push(x, y, depth * Math.sqrt(1 - t ** 3));
+      uvs.push((x + 1.4) / 2.8, (y - 1) / 2.75);
+    }
+  }
+  const n = edge.length;
+  for (let k = 0; k < rings; k++) for (let i = 0; i < n; i++) {
+    const [a, b, c, d] = [k * n + i, k * n + ((i + 1) % n), (k + 1) * n + i, (k + 1) * n + ((i + 1) % n)];
+    indices.push(a, c, b, b, c, d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(indices);
+  g.computeVertexNormals();
   return g;
 }
 
@@ -359,7 +391,8 @@ function createParts(look: Look) {
     /** The night train ends in a plain sleeping car. */
     back: look.lounge && { map: carFront(look.livery), emissiveMap: carFront(look.livery, true) },
     end: endGeometry(),
-    noseShape: nose ? noseGeometry(nose, look.noseColors!, look.sleek) : undefined,
+    face: look.round ? domeGeometry(nose) : undefined,
+    noseShape: nose && !look.round ? noseGeometry(nose, look.noseColors!, look.sleek) : undefined,
     lamps: merge(lamps.map((g) => paint(g, 0xffffff))),
     tails: merge((look.sleek ? [-0.74, 0.74] : [-0.93, 0.93]).map((x) => paint(new THREE.BoxGeometry(look.sleek ? 0.24 : 0.34, look.sleek ? 0.13 : 0.16, look.sleek ? 0.6 : 0.05).translate(x, look.sleek ? 1.44 : 1.5, 0), 0xffffff))),
   };
@@ -448,13 +481,13 @@ export class Train {
         for (let k = 0; k < uv.count; k++) uv.setX(k, side < 0 ? from + uv.getX(k) * (to - from) : 1 - to + uv.getX(k) * (to - from));
         add(panel, lounge || (side < 0 ? this.doorSide : plainSide), side * 1.4, 2.1, middle, (side * Math.PI) / 2);
       }
-      if (lounge || look.livery.windows === "lounge") add(skylights(), skylight);
+      if (lounge) add(skylights(), skylight);
       add(roofGeometry((ahead + behind) / 2), roof, 0, 0, middle);
       add(underframe(plan.length, plan.pantographs ?? [], look.livery.vintage === true, [ahead, behind]), equipment);
       if (first && parts.noseShape) add(parts.noseShape, painted, 0, 0, -ahead);
-      else add(parts.end, first ? front : dark, 0, 0, -ahead, Math.PI);
+      else add((first && parts.face) || parts.end, first ? front : dark, 0, 0, -ahead, Math.PI);
       if (last && parts.noseShape) add(parts.noseShape, painted, 0, 0, behind, Math.PI);
-      else add(parts.end, last ? back : dark, 0, 0, behind);
+      else add((last && parts.face) || parts.end, last ? back : dark, 0, 0, behind);
       if (first) add(parts.lamps, headlamp, 0, 0, -half - 0.02 + (look.lampBack ?? 0));
       if (last) add(parts.tails, tail, 0, 0, half + 0.02 - (look.lampBack ?? 0));
       this.cars.push({ group, length: plan.length, offset: offset + plan.length / 2 });

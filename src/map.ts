@@ -8,20 +8,21 @@ export const LINE_CODES: Record<RouteId, string> = { hoshimi: "H", shiokaze: "S"
 
 /** Corners of each line on the map. A third number marks a station. */
 const PATHS: Record<RouteId, [x: number, y: number, station?: number][]> = {
+  // West to east through the city
   hoshimi: [
-    [80, 110, 0], [185, 110, 1], [295, 110, 2], [312, 110], [382, 180], [405, 180, 3], [505, 180, 4], [605, 180, 5], [705, 180, 6], [720, 180], [770, 230, 7],
+    [70, 100, 0], [165, 100, 1], [205, 100], [285, 180, 2], [385, 180, 3], [480, 180, 4], [625, 180, 5], [655, 180], [705, 230], [740, 230, 6], [835, 230, 7],
   ],
-  // Crosses the Hoshimi Line at Mikazukibashi and ends beside the sea
+  // Down from the hills, across the Hoshimi Line and along the sea
   shiokaze: [
-    [716, 66, 0], [676, 66], [605, 137], [605, 180, 1], [605, 312], [565, 352], [540, 352, 2], [430, 352, 3], [318, 352, 4], [150, 352, 5],
+    [715, 50, 0], [625, 140], [625, 180, 1], [625, 316], [585, 356], [525, 356, 2], [415, 356, 3], [300, 356, 4], [140, 356, 5],
   ],
-  // Closes the triangle, from the last stop on the coast over the mountains to Tsukimidai
+  // From the last stop on the coast over the mountains to Tsukimidai
   yukimi: [
-    [150, 352, 0], [150, 306, 1], [150, 260, 2], [150, 214, 3], [150, 178], [184, 144], [218, 144, 4], [261, 144], [295, 110, 5],
+    [140, 356, 0], [140, 320, 1], [140, 284, 2], [140, 248, 3], [168, 220], [205, 220, 4], [245, 220], [285, 180, 5],
   ],
-  // Back over the city, from one end of the Hoshimi Line to the other
+  // South to north through the centre, then east over the hills
   tenku: [
-    [770, 230, 0], [770, 130, 1], [770, 40], [720, -10], [600, -10, 2], [440, -10, 3], [280, -10, 4], [130, -10], [80, 40], [80, 110, 5],
+    [352, 300, 0], [430, 300], [480, 250], [480, 180, 1], [480, 90, 2], [480, 50], [540, -10], [590, -10, 3], [655, -10], [715, 50, 4], [745, 80], [815, 80, 5],
   ],
 };
 
@@ -29,7 +30,7 @@ const PATHS: Record<RouteId, [x: number, y: number, station?: number][]> = {
 const LEGENDS: Record<RouteId, [x: number, y: number]> = { hoshimi: [700, 314], shiokaze: [700, 344], yukimi: [700, 374], tenku: [700, 404] };
 type Side = "above" | "below" | "left" | "right";
 const SIDES: Record<RouteId, Partial<Record<number, Side>>> = {
-  hoshimi: { 0: "below", 2: "above", 7: "below" }, shiokaze: { 0: "below" }, yukimi: { 1: "left", 2: "left", 3: "left", 4: "below" }, tenku: { 1: "right" },
+  hoshimi: { 5: "right" }, shiokaze: { 0: "right" }, yukimi: { 1: "left", 2: "left", 3: "left", 4: "below" }, tenku: { 2: "left", 5: "below" },
 };
 
 /** Where a train at a distance along the line sits on the map. */
@@ -54,7 +55,27 @@ export function mapPoint(route: RouteId, s: number): [number, number] {
   return [points[0][0], points[0][1]];
 }
 
+/** City blocks behind the lines, kept off the mountains and the sea. */
+const STREETS = [
+  ...[-40, 30, 120, 210, 270].map((y) => `M320 ${y} H880`), ...[340, 430, 520, 600, 680, 770, 860].map((x) => `M${x} -60 V${x > 640 ? 290 : 326}`),
+  "M10 40 H215 M10 140 H215 M40 10 V170 M120 10 V170 M190 10 V170",
+].join(" ");
+
 const code = (id: RouteId, station: number) => `${LINE_CODES[id]}${String(station + 1).padStart(2, "0")}`;
+
+/** A line on the map, with its corners rounded off. */
+function trace(path: [x: number, y: number, station?: number][]) {
+  return path.map(([x, y], i) => {
+    if (!i) return `M${x} ${y}`;
+    if (i === path.length - 1) return `L${x} ${y}`;
+    const [a, b] = [path[i - 1], path[i + 1]].map(([px, py]) => {
+      const length = Math.hypot(px - x, py - y);
+      const reach = Math.min(16, length / 2) / length;
+      return `${+(x + (px - x) * reach).toFixed(1)} ${+(y + (py - y) * reach).toFixed(1)}`;
+    });
+    return `L${a} Q${x} ${y} ${b}`;
+  }).join(" ");
+}
 
 const FONT = `font-family="system-ui, 'Yu Gothic UI', 'Hiragino Sans', sans-serif"`;
 
@@ -80,7 +101,8 @@ export function metroMap(journey?: { service: Pick<Service, "route" | "train">; 
     }).join("");
     const [bx, by] = LEGENDS[id];
     return `<g${faded ? ' opacity="0.45"' : ""}>
-      <polyline points="${path.map(([x, y]) => `${x},${y}`).join(" ")}" fill="none" stroke="${color}" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+      <path d="${trace(path)}" fill="none" stroke="#141a27" stroke-width="15" stroke-linecap="round"/>
+      <path d="${trace(path)}" fill="none" stroke="${color}" stroke-width="9" stroke-linecap="round"/>
       ${stations}
       <rect x="${bx - 40}" y="${by - 4}" width="26" height="26" rx="6" fill="${color}"/>
       <text x="${bx - 27}" y="${by + 15}" text-anchor="middle" font-size="16" font-weight="800" fill="#141a27">${LINE_CODES[id]}</text>
@@ -95,7 +117,7 @@ export function metroMap(journey?: { service: Pick<Service, "route" | "train">; 
     if (!met.length) return [];
     const codes = [code(id, index!), ...met.map((t) => code(t.line, otherEnd(id, t).station))];
     const side = SIDES[id][index!];
-    const [tx, ty, anchor] = side === "above" ? [x, y - 60, "middle"] : side === "below" ? [x, y + 34, "middle"] : [x + 20, y + 27, "start"];
+    const [tx, ty, anchor] = side === "above" ? [x, y - 60, "middle"] : side === "below" ? [x, y + 34, "middle"] : side === "right" ? [x + 26, y - 50, "start"] : [x + 20, y + 27, "start"];
     return [`<circle cx="${x}" cy="${y}" r="15" fill="#141a27"/><circle cx="${x}" cy="${y}" r="11" fill="#fff" stroke="#f8f4ec" stroke-width="5"/><circle cx="${x}" cy="${y}" r="6" fill="#141a27"/>
       <text x="${tx}" y="${ty}" text-anchor="${anchor}" font-size="14" font-weight="700" fill="#f8f4ec">${stations[index!].name}</text>
       <text x="${tx}" y="${ty + 16}" text-anchor="${anchor}" font-size="13" fill="#c3c8d2">${stations[index!].kanji} ${codes.join(" ")}</text>
@@ -110,12 +132,13 @@ export function metroMap(journey?: { service: Pick<Service, "route" | "train">; 
       : `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" rx="3" fill="#cfd6e2" stroke="#141a27" stroke-width="2"/>`;
   };
   const others = sim ? [sim.leader, sim.opposing].flatMap((t) => (t && !t.gone ? [train(t.position, false)] : [])).join("") : "";
-  const label = sim ? "Map of every line showing where your train is" : "Map of the Hoshimi, Shiokaze, Yukimi and Tenku lines, which meet at Hoshimachi, Tsukimidai, Mikazukibashi, Shin-Hoshimi and Todaimae";
+  const label = sim ? "Map of every line showing where your train is" : "Map of the Hoshimi, Shiokaze, Yukimi and Tenku lines, which meet at Tsukimidai, Subarudai, Mikazukibashi, Kazamizaka and Todaimae";
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -76 900 516" role="img" aria-label="${label}" ${FONT}>
     <rect y="-76" width="900" height="516" rx="12" fill="#141a27"/>
     <path d="M0 402 Q60 388 130 398 T300 396 T480 398 T660 396 T800 380 T900 350 V428 Q900 440 888 440 H12 Q0 440 0 428Z" fill="#1d4a66"/>
-    <path d="M555 26 H284 Q240 26 240 70 V230 Q240 262 252 290 T268 400" fill="none" stroke="#1d4a66" stroke-width="20"/>
-    <path d="M555 -76 V214 Q555 252 516 258 L300 284 Q272 288 262 304" fill="none" stroke="#1d4a66" stroke-width="13"/>
+    <path d="${STREETS}" fill="none" stroke="#1d2536" stroke-width="3"/>
+    <path d="M238 -76 Q226 -10 236 60 T232 210 T226 425" fill="none" stroke="#1d4a66" stroke-width="13"/>
+    <path d="M556 -76 Q548 -20 558 50 T550 190 T558 300 T554 425" fill="none" stroke="#1d4a66" stroke-width="20"/>
     <path d="M0 330 L34 262 L58 296 L96 196 L128 250 L150 214 L186 282 L206 256 L232 330Z" fill="#222c46"/>
     <path d="M96 196 L82 233 L92 228 L99 238 L108 217Z M34 262 L24 282 L33 279 L42 273Z" fill="#46527a"/>
     <text x="450" y="424" text-anchor="middle" font-size="13" fill="#9cc6da" letter-spacing="3">Shiokaze Bay 潮風湾</text>

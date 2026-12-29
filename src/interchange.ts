@@ -56,7 +56,7 @@ export function buildInterchange(site: Site, transfer: Transfer) {
   const crossing = across ? stop + otherEnd(data.id, transfer).at! : stop;
   const there = route.trackAt(crossing);
   const here = site.route.offsetAt(at, transfer.lateral);
-  root.rotation.y = there.heading - here.heading + (across ? Math.PI / 2 : 0);
+  root.rotation.y = there.heading - here.heading + (across ? (beside.deck ? 1 : -1) * Math.PI / 2 : 0);
   root.position.set(here.x, site.route.heightAt(main.stop) + beside.deck - site.deck, here.z).sub(new THREE.Vector3(there.x, 0, there.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), root.rotation.y));
   root.updateMatrixWorld(true);
   layout.root.add(root);

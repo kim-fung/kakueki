@@ -280,7 +280,7 @@ test("each train stops in a noticeably different distance", () => {
     while (sim.velocity > 0) sim.step(DT);
     return sim.position;
   });
-  const shortest = ["bullet", "express", "local", "railcar", "scenic", "vintage", "steam", "sleeper"];
+  const shortest = ["bullet", "commuter", "express", "local", "railcar", "metro", "steam", "sleeper"];
   const order = [...trains].sort((a, b) => distances[trains.indexOf(a)] - distances[trains.indexOf(b)]);
   assert.deepEqual(order, shortest);
   const sorted = [...distances].sort((a, b) => a - b);
@@ -471,7 +471,7 @@ test("every change of trains leads to a line with stops still to come", () => {
     const to = connectionAt(route, i);
     return to ? [`${route} ${i} > ${to.route} ${to.from}`] : [];
   }));
-  assert.deepEqual(found, ["hoshimi 5 > shiokaze 1", "hoshimi 7 > tenku 0", "shiokaze 1 > hoshimi 5", "shiokaze 5 > yukimi 0", "yukimi 5 > hoshimi 2", "tenku 5 > hoshimi 0"]);
+  assert.deepEqual(found, ["hoshimi 4 > tenku 1", "hoshimi 5 > shiokaze 1", "shiokaze 0 > tenku 4", "shiokaze 1 > hoshimi 5", "shiokaze 5 > yukimi 0", "yukimi 5 > hoshimi 2", "tenku 1 > hoshimi 4", "tenku 4 > shiokaze 0"]);
   for (const train of trains) {
     for (const route of routes) assert.ok(changesOn({ route, train, short: false }).length, `${train} never changes on ${route}`);
   }
@@ -479,7 +479,7 @@ test("every change of trains leads to a line with stops still to come", () => {
 
 test("a train joined partway along a line starts there, and a careful driver still does well", () => {
   for (const train of trains) {
-    for (const [route, from] of [["hoshimi", 2], ["hoshimi", 5], ["shiokaze", 1]] as [RouteId, number][]) {
+    for (const [route, from] of [["hoshimi", 2], ["hoshimi", 4], ["hoshimi", 5], ["shiokaze", 1], ["tenku", 1], ["tenku", 4]] as [RouteId, number][]) {
       for (let seed = 1; seed <= 6; seed++) {
         const { sim, events } = complete({ route, train, from, expert: true, short: false }, seed);
         const label = `${train} ${route} from ${from}, seed ${seed}`;
@@ -528,7 +528,7 @@ test("every reward can be earned, once, and switched off", () => {
     ...STAMP_STATIONS.flatMap(({ name }, i) => book.visit(name, "2027-01-05", i < 5).rewards),
   ].map((r) => r.id);
   assert.deepEqual([...earned].sort(), REWARDS.map((r) => r.id).sort());
-  assert.deepEqual((["local", "express", "vintage", "bullet", "sleeper"] as const).map((train) => book.paintFor(train)), ["starlight", "breeze", "snowfall", "bluesky", "meteor"]);
+  assert.deepEqual((["local", "express", "commuter", "bullet", "sleeper"] as const).map((train) => book.paintFor(train)), ["starlight", "breeze", "snowfall", "bluesky", "meteor"]);
   // Only one horn at a time
   assert.equal(book.horn, "melody");
   book.use("whistle", true);

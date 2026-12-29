@@ -21,6 +21,7 @@ import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, strongestBrake, tripTime, type S
 import { INK, stampPicture } from "./stamps.ts";
 import { ROUTES, type RouteId } from "./track.ts";
 import { Train } from "./train.ts";
+import { setStopMarkers } from "./railway.ts";
 import { createWorld, setConditions, type World } from "./world.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -157,11 +158,12 @@ function assignTrains() {
   const { seed } = sim.plan;
   showWorld(sim.service.route);
   train = swapTrain("player", id, train);
-  const ahead: TrainId[] = id === "local" ? ["local", "railcar", "scenic"] : ["express", "bullet"];
+  const ahead: TrainId[] = id === "local" ? ["local", "commuter", "metro"] : ["express", "bullet"];
   leader = swapTrain("leader", ahead[(seed >>> 3) % ahead.length], leader);
   // On the single line the train coming the other way has to fit the passing loop
   const passing = (Object.keys(FLEET) as TrainId[]).filter((other) => !sim.opposing || FLEET[other].length <= 60);
   oncoming = swapTrain("oncoming", passing[seed % passing.length], oncoming);
+  setStopMarkers(Math.round(FLEET[id].length / 20));
   cab.setTrain(id);
   audio.setTrain(id);
   audio.setHorn(collection.horn);
@@ -469,7 +471,7 @@ function bindQuality() {
 }
 
 /** The Shiokaze Line's scores start afresh, since it gained two stations. */
-const SCORED: Record<RouteId, string> = { hoshimi: "hoshimi", shiokaze: "shiokaze6", yukimi: "yukimi", tenku: "tenku" };
+const SCORED: Record<RouteId, string> = { hoshimi: "hoshimi", shiokaze: "shiokaze6", yukimi: "yukimi", tenku: "tenku2" };
 const bestKey = (service: Service, day?: string) => day ? `daily-${day}` : `best-${SCORED[service.route]}-${service.train}-${service.weather}-${service.expert ? "expert" : "relaxed"}-${service.short ? "short" : "full"}`;
 
 /** Applies one menu choice to the service being set up. */
@@ -558,7 +560,7 @@ const howToDrive = `<ol>
   <li>Close the doors with <b>D</b> once everyone is aboard.</li>
   <li>Press <b>↑</b> for power and <b>↓</b> to ease off, then brake.</li>
   <li>Slow to 45 at a yellow signal and stop before a red one.</li>
-  <li>Stop just before the yellow <b>3</b> marker, with the distance near 0, and open the doors.</li>
+  <li>Stop just before the yellow marker, with the distance near 0, and open the doors.</li>
   <li>Drag to look around, scroll to lean in, and press <b>C</b> to change the view.</li>
 </ol>`;
 
@@ -819,7 +821,7 @@ function haul() {
   return `<div class="haul">${stamps.length ? `<h2>${tally} ${ja("駅スタンプ")}</h2>
       <ul class="stamps">${stamps.map((name) => `<li>${stampPicture(name, collection.stamp(name))}<b>${name}</b></li>`).join("")}</ul>` : ""}
     ${rewards.length ? `<h2>New ${rewards.length === 1 ? "reward" : "rewards"} ${ja("ごほうび")}</h2>
-      <ul>${rewards.map((r) => `<li><b>${r.name}</b>: ${r.detail.toLowerCase().replace(/(local|express|vintage|night)/, (train) => train[0].toUpperCase() + train.slice(1))}</li>`).join("")}</ul>
+      <ul>${rewards.map((r) => `<li><b>${r.name}</b>: ${r.detail.toLowerCase().replace(/(local|express|commuter|bullet|night)/, (train) => train[0].toUpperCase() + train.slice(1))}</li>`).join("")}</ul>
       <p>In use from your next drive. Switch rewards on and off in the stamp book.</p>` : ""}</div>`;
 }
 
@@ -1041,7 +1043,7 @@ const actions = {
     audio.setMuted(!audio.muted);
     announcer.setMuted(audio.muted);
     $("mute").setAttribute("aria-pressed", String(audio.muted));
-    $("mute").firstChild!.textContent = audio.muted ? "Unmute " : "Mute ";
+    $("mute").querySelector(".word")!.textContent = audio.muted ? "Unmute" : "Mute";
   },
 };
 
@@ -1061,7 +1063,7 @@ function stepView(by: number) {
 
 function showMusic() {
   $("music").setAttribute("aria-pressed", String(musicOn));
-  $("music").firstChild!.textContent = musicOn ? "Music on " : "Music off ";
+  $("music").querySelector(".word")!.textContent = musicOn ? "Music on" : "Music off";
 }
 showMusic();
 

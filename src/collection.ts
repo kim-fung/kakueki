@@ -24,7 +24,7 @@ export interface Reward {
 export const REWARDS: Reward[] = [
   { id: "starlight", train: "local", name: "Starlight", japanese: "星空塗装", detail: "Livery for the Local", goal: "Score 80% or more on the Hoshimi Line" },
   { id: "breeze", train: "express", name: "Sea breeze", japanese: "潮風塗装", detail: "Livery for the Express", goal: "Score 80% or more on the Shiokaze Line" },
-  { id: "snowfall", train: "vintage", name: "Fresh snow", japanese: "新雪塗装", detail: "Livery for the Vintage", goal: "Score 80% or more on the Yukimi Line" },
+  { id: "snowfall", train: "commuter", name: "Fresh snow", japanese: "新雪塗装", detail: "Livery for the Commuter", goal: "Score 80% or more on the Yukimi Line" },
   { id: "bluesky", train: "bullet", name: "Blue sky", japanese: "青空塗装", detail: "Livery for the Bullet", goal: "Score 80% or more on the Tenku Line" },
   { id: "meteor", train: "sleeper", name: "Meteor", japanese: "流星塗装", detail: "Livery for the Night train", goal: "Collect every stamp" },
   { id: "melody", name: "Melody horn", japanese: "ミュージックホーン", detail: "Horn for every train", goal: `Get a gold star on ${PERFECT_STOPS} stamps` },

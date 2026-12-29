@@ -22,10 +22,10 @@ const VOICES: Record<TrainId, Voice> = {
   local: { type: "sawtooth", base: 60, slope: 34, volume: 1, joints: 1, horn: [[311, 0, 0.7], [370, 0, 0.7]] },
   express: { type: "sawtooth", base: 90, slope: 40, volume: 0.8, joints: 0.7, horn: [[523, 0, 0.3], [659, 0.22, 0.3], [784, 0.44, 0.3], [1047, 0.66, 0.7]], tone: "triangle" },
   bullet: { type: "sawtooth", base: 150, slope: 46, volume: 0.5, joints: 0.35, horn: [[392, 0, 0.9], [494, 0, 0.9], [587, 0.02, 0.9]] },
-  scenic: { type: "triangle", base: 72, slope: 25, volume: 1.5, joints: 0.8, horn: [[587, 0, 0.4], [740, 0.2, 0.4], [880, 0.4, 0.4], [1175, 0.6, 0.9]], tone: "triangle" },
+  commuter: { type: "sawtooth", base: 110, slope: 37, volume: 0.6, joints: 0.7, horn: [[440, 0, 0.8], [554, 0, 0.8]], tone: "triangle" },
+  metro: { type: "triangle", base: 66, slope: 41, volume: 1.7, joints: 1.1, horn: [[370, 0, 0.6], [466, 0, 0.6]] },
   railcar: { type: "sawtooth", base: 34, slope: 3.2, volume: 1.7, joints: 1.2, horn: [[349, 0, 0.9], [440, 0.03, 0.9]], idle: 0.02 },
   steam: { type: "sine", base: 40, slope: 0, volume: 0, joints: 1.4, horn: [[466, 0, 0.3], [587, 0, 0.3], [466, 0.42, 1.5], [587, 0.42, 1.5], [698, 0.45, 1.4]], tone: "sine", chuff: 1.26 },
-  vintage: { type: "triangle", base: 38, slope: 19, volume: 2.4, joints: 1.5, horn: [[233, 0, 1.1], [235, 0, 1.1]] },
   sleeper: { type: "square", base: 48, slope: 11, volume: 0.75, joints: 1.2, horn: [[277, 0, 1.3], [330, 0.05, 1.3], [415, 0.1, 1.2]] },
 };
 /** Horns that can be earned, which fit any train. */

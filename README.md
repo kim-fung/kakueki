@@ -37,7 +37,7 @@ kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュ�
 
 ### Eight trains 八つの車両
 
-![The eight trains: local, express, purple bullet train, green sightseeing train, red and cream diesel railcar, vintage electric train, blue night train and black steam engine](public/fleet.jpg)
+![The eight trains: local, express, purple bullet train, silver and green commuter train, round red metro train, red and cream diesel railcar, blue night train and black steam engine](public/fleet.jpg)
 
 | Stamp book 駅スタンプ |
 |---|
@@ -47,7 +47,7 @@ kakueki（各駅）は、ブラウザで遊べる短編の電車運転シミュ�
 
 ## Metro map 路線図
 
-![Map of the Hoshimi, Shiokaze, Yukimi and Tenku lines, which meet at Hoshimachi, Tsukimidai, Mikazukibashi, Shin-Hoshimi and Todaimae](public/metro-map.svg)
+![Map of the Hoshimi, Shiokaze, Yukimi and Tenku lines, which meet at Tsukimidai, Subarudai, Mikazukibashi, Kazamizaka and Todaimae](public/metro-map.svg)
 
 ## Where the name comes from 名前の由来
 
@@ -92,7 +92,7 @@ The third line climbs into the snow. It starts at Todaimae and ends at Tsukimida
 - **Yukimi-Onsen** 雪見温泉: "snow-viewing hot spring"
 - **Sasamori** 笹森: "bamboo grass woods"
 
-The fourth line looks down on the city. It runs from one end of the first line to the other, high above the streets:
+The fourth line looks down on the city. It runs high above the streets, crossing two of the other lines on its way:
 
 - **Tenku Line** 天空線: "the sky"
 - **Akariza** 灯座: "seat of lamps"
@@ -114,8 +114,8 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 - **21 stations, 21 places 駅ごとの景色:** each station has its own district and a platform roof to match. Hoshimachi (星町) glows with neon, Kawabata (川端) has a canal under carp streamers, a full moon hangs over Tsukimidai (月見台), and you pull into Gingakoen (銀河公園) beside a turning Ferris wheel and a roller coaster. From the Tenku Line you look down on the crowds of a scramble crossing at Akariza (灯座), a castle and its moat at Shiromi (城見), pagodas at Teramachi (寺町) and a giant robot that waves at Karakuricho (からくり町).
 - **Seven views 視点:** sit in the driver's seat or by a passenger window, follow behind, watch from the trackside, a platform or above, or move the camera freely.
 - **Hills 坂道:** the Yukimi Line rises and falls by about 85 metres. Hold the brake before you set off uphill or the train rolls back, and brake early on the way down. The display shows how steep the track is.
-- **Interchanges 乗換駅:** the lines meet at Mikazukibashi (三日月橋), Todaimae (灯台前) and Tsukimidai (月見台), where you can see the other line's trains beside yours. At Hoshimachi (星町) and Shin-Hoshimi (新星見) the Tenku Line crosses over the Hoshimi Line.
-- **Change trains のりかえ:** carry on along another line in the same trip. Press T when you stop at Mikazukibashi, or choose to carry on when you reach the end of a line. Your score, the clock and the sky all carry over, so you can keep going round all four lines.
+- **Interchanges 乗換駅:** the lines meet at Mikazukibashi (三日月橋), Todaimae (灯台前) and Tsukimidai (月見台), where you can see the other line's trains beside yours. The Tenku Line crosses over the Hoshimi Line at Subarudai (昴台) and over the Shiokaze Line at Kazamizaka (風見坂).
+- **Change trains のりかえ:** carry on along another line in the same trip. Press T when you stop where two lines meet, or choose to carry on when your line ends at another one. Your score, the clock and the sky all carry over, so one trip can take in all four lines.
 - **Stamp book 駅スタンプ:** drive to a station to collect its stamp, as travellers do in Japan. There are 21, each with its own picture. Stop within 30 cm of the marker for a gold star.
 - **Rewards ごほうび:** good driving earns a new livery for each train and two horns. The stamp book shows how to earn them, and switches them on and off.
 - **A working cab 運転台:** drag to look around, and scroll to lean in to the instruments. The speedometer, ATS panel, brake pressures and train information screen all follow what the train is doing. Older trains have dials and a paper timetable instead.
@@ -127,9 +127,9 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
   - Local 各駅停車: stops everywhere and responds quickly
   - Express 急行: skips stations and pulls strongly at speed
   - Bullet 超特急: the quickest, with a long nose and very few stops
-  - Sightseeing 観光列車: sofas, tall windows and a glass roof
+  - Commuter 通勤電車: the city's newest, silver with green dots, and strong brakes
+  - Metro 地下鉄: two round red cars with a wave along their sides, quick to set off
   - Country railcar 気動車: a single car with a rumbling diesel engine
-  - Vintage 旧型電車: two old cars with slow brakes
   - Night train 寝台特急: heavy, and led by a lounge car
   - Steam 蒸気機関車: turning wheels, clouds of smoke, and a view along the boiler
 - **Driving styles 運転モード:** Guided (ガイド付き) shows how hard to brake. Expert (本格) hides the hints and tightens the timetable and stopping distance.
@@ -146,7 +146,7 @@ kakueki is not affiliated with Taito, Square Enix or any railway company. All of
 
 1. Close the doors once everyone is aboard.
 2. Add power to set off, then ease off and brake.
-3. Stop just before the yellow **3** marker, with the distance near 0.
+3. Stop just before the yellow marker, with the distance near 0. Its number is how many cars your train has, as on real platforms in Japan.
 4. Open the doors.
 
 | Key | Action |

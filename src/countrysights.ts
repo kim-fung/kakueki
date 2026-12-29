@@ -16,17 +16,26 @@ const GROUND = -0.62;
 
 /** Kazamizaka: pastel Western-style houses climbing a hill on both sides, with a chapel and weathercocks. */
 export const hillside: Builder = (site, span) => {
-  const { layout, kit, random } = site;
+  const { layout, kit, data, random } = site;
+  const { stop } = data.stations.find((st) => st.name === "Kazamizaka")!;
   const end = span.to - 90;
-  const rise = (s: number, away: number) => 27 * smooth((away - 25) / 105) * (1 - smooth((s - end) / 85));
-  const ground = (s: number, lateral: number) => GROUND + 0.04 + rise(s, Math.abs(lateral));
+  /** How much of the hill there is at a point along the line. The other line runs through a valley of its own. */
+  const full = (s: number) => {
+    const start = span.from ? smooth((s - span.from) / 85) : 1;
+    return site.across.reduce((least, a) => Math.min(least, smooth((Math.abs(s - a) - 20) / 42)), start * (1 - smooth((s - end) / 85)));
+  };
+  const rise = (s: number, away: number) => 27 * smooth((away - 25) / 105) * full(s);
+  const ground = (s: number, lateral: number) => GROUND + 0.1 + rise(s, Math.abs(lateral));
   const away = [15.4, 25, 32, 40, 50, 60, 72, 86, 100, 116, 132, 150, 190, 250];
   for (const side of [-1, 1]) {
     const laterals = away.map((d) => side * d);
     // The far side of the hill comes back down behind the houses
-    layout.surface(0, span.to, side < 0 ? laterals.reverse() : laterals, (s, lateral) => ground(s, lateral) - 28 * smooth((Math.abs(lateral) - 150) / 90) * (1 - smooth((s - end) / 85)), kit.grass, 6, 10);
-    site.reserve(-60, span.to - 40, side < 0 ? -190 : 25, side < 0 ? -25 : 190);
+    layout.surface(span.from, span.to, side < 0 ? laterals.reverse() : laterals, (s, lateral) => ground(s, lateral) - 28 * smooth((Math.abs(lateral) - 150) / 90) * full(s), kit.grass, 6, 10);
+    site.reserve(span.from ? span.from + 30 : -60, span.to - 40, side < 0 ? -190 : 25, side < 0 ? -25 : 190);
   }
+
+  // Grass carries on under a raised line where the other one passes through
+  if (site.deck) for (const a of site.across) layout.ribbon([[-15.4, GROUND + 0.06], [site.out(1, 15.4), GROUND + 0.06]], a - 60, a + 60, kit.grass, 6);
 
   const walls = [0xecc7a6, 0xa9c8d4, 0xebdfb4, 0xbdd2ae, 0xe2b4aa, 0xcfc4dc];
   const roofs = [0x4c6f63, 0x8a4334, 0x4a5a70, 0x6b4a3a];
@@ -50,12 +59,13 @@ export const hillside: Builder = (site, span) => {
   };
   const villas = Array.from({ length: 6 }, (_, i) => villa(i));
   const crown = [crownGeometry(random), crownGeometry(random)];
-  const chapel = { s: 400, d: 58 };
+  const chapel = { s: stop + 240, d: 58 };
   for (const side of [-1, 1]) {
     for (const [row, d] of [20.5, 38, 56, 75, 95, 116].entries()) {
-      for (let s = 4 + site.between(0, 10); s < span.to - (row ? 70 : 8); s += site.between(17, 23) + row * 1.4) {
+      for (let s = span.from + 4 + site.between(0, 10); s < span.to - (row ? 70 : 8); s += site.between(17, 23) + row * 1.4) {
         const lateral = side * (d + site.between(-1, 1));
         if (site.nearCrossing(s, 14) && row < 4) continue;
+        if (site.across.some((a) => Math.abs(s - a) < 27)) continue;
         if (side < 0 && Math.abs(s - chapel.s) < 20 && Math.abs(d - chapel.d) < 16) continue;
         const { geometry, length, depth, height } = site.pick(villas);
         const y = ground(s, side * (d - depth / 2)) - 0.1;
@@ -84,7 +94,7 @@ export const hillside: Builder = (site, span) => {
   for (let i = -3; i <= 3; i++) for (const x of [-1, 1]) layout.add(kit.box, panes, chapel.s, layout.place(chapel.s + i * 2.3, -chapel.d + x * 4.55, y + 4, 0, size(0.14, 3, 0.9)));
 
   // The weathercock the hill is named after, turning with the wind on its own tower
-  const [at, lateral] = [262, 40];
+  const [at, lateral] = [stop + 102, 40];
   const foot = ground(at, lateral);
   layout.add(merge([tube(3.2, 13, 0, 6.5, 0, 0xb0604a, 8), tube(3.5, 0.6, 0, 13, 0, 0xf4efe2, 8), cone(4, 6, 0, 16.2, 0, 0x4c6f63, 8), tube(0.09, 4, 0, 20.6, 0, 0x2f3438, 6), block(3.4, 0.1, 0.1, 0, 20.4, 0, 0x2f3438), block(0.1, 0.1, 3.4, 0, 20.4, 0, 0x2f3438)]), kit.props, at, layout.place(at, lateral, foot));
   for (const z of [-1, 1]) for (const up of [4, 9]) layout.add(kit.box, panes, at, layout.place(at + z * 3, lateral, foot + up, 0, size(1.1, 1.8, 0.3)));

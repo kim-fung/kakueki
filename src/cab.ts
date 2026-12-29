@@ -18,10 +18,10 @@ interface Theme {
 const THEMES: Record<TrainId, Theme> = {
   local: { shell: 0x707a80, desk: 0x2b3036, grip: 0x1a1c1f, dials: false },
   express: { shell: 0x4c586b, desk: 0x1e2530, grip: 0xb8862f, dials: false },
-  vintage: { shell: 0x7f9a80, desk: 0x4d5f50, grip: 0xc99a3c, dials: true },
   sleeper: { shell: 0x6f8794, desk: 0x3a4a54, grip: 0x1b1d20, dials: true },
   bullet: { shell: 0x565a72, desk: 0x191c28, grip: 0x8f7fd0, dials: false },
-  scenic: { shell: 0x7a5a3e, desk: 0x3a2a1e, grip: 0xc99a3c, dials: false },
+  commuter: { shell: 0x8d979b, desk: 0x22282b, grip: 0x7cc242, dials: false },
+  metro: { shell: 0xa6a29a, desk: 0x34302f, grip: 0xc8202c, dials: false },
   railcar: { shell: 0xa9b39a, desk: 0x54604f, grip: 0x9a3a28, dials: true },
   steam: { shell: 0x3a3d40, desk: 0x202326, grip: 0xc08a34, dials: true },
 };
@@ -457,7 +457,7 @@ export class Cab {
     for (const key of ["shell", "desk", "grip"] as const) this[key].color.setHex(theme[key]);
     this.single.visible = !theme.dials;
     this.double.visible = theme.dials;
-    this.fan.visible = id === "vintage" || id === "railcar";
+    this.fan.visible = id === "railcar";
     this.sinceMain = this.sinceOther = 1;
   }
 

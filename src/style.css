@@ -63,6 +63,8 @@ header, footer {
 #signal-dot.yellow { background: #ffc23e; }
 #signal-dot.red { background: #ff5a47; }
 nav { margin-left: auto; display: flex; gap: 8px; }
+nav svg { display: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#mute[aria-pressed="true"] .on, #mute[aria-pressed="false"] .off, #music[aria-pressed="true"] .off { display: none; }
 
 /* Line strip: every station on the way, with the train moving along it */
 #line { --route: #ff7a5c; margin-top: 8px; padding: 10px 62px 24px; background: var(--panel); border-radius: 12px; }
@@ -301,13 +303,24 @@ footer { justify-content: space-between; margin-top: auto; }
 
 @media (max-width: 1000px) {
   #hud kbd { display: none; }
-  header { flex-wrap: wrap; gap: 8px 16px; }
+  header { gap: 8px 16px; }
+  .next { min-width: 170px; }
   #ladder { flex-direction: column-reverse; gap: 2px; position: absolute; right: 12px; bottom: 170px; background: var(--panel); padding: 6px; border-radius: 8px; }
   #ladder li, #ladder li.hint { padding: 1px 0; font-size: 0.75rem; }
 }
 
 @media (max-width: 999px) {
   #panel.setup { justify-items: center; background: rgb(16 20 32 / 0.45); }
+}
+
+@media (max-width: 900px) and (min-height: 501px) {
+  header { flex-wrap: wrap; }
+  /* The name shares its row with the buttons, and everything else goes below */
+  header { --nav: 132px; gap: 4px 10px; justify-content: space-between; }
+  .relaxing header { --nav: 178px; }
+  .next { flex: 1 0 calc(100% - var(--nav) - 10px); max-width: calc(100% - var(--nav) - 10px); min-width: 0; line-height: 1.25; }
+  nav { order: 1; }
+  .stat { order: 2; }
 }
 
 @media (max-width: 760px) {
@@ -318,14 +331,10 @@ footer { justify-content: space-between; margin-top: auto; }
 
 @media (max-width: 560px) {
   header { padding: 8px 12px; }
-  .next { width: 100%; display: flex; gap: 8px; align-items: baseline; }
-  .next strong { font-size: 1.05rem; }
-  header { gap: 8px 10px; justify-content: space-between; }
+  .next strong { font-size: 1rem; }
   .stat { min-width: 0; font-size: 0.8rem; }
   .stat .label { font-size: 0.7rem; }
   #signal-dot { width: 9px; height: 9px; margin-right: 4px; }
-  nav { margin-left: 0; width: 100%; }
-  nav button { flex: 1; }
   footer { gap: 12px; padding: 10px; }
   .speed { min-width: 104px; }
   .speed div b { font-size: 2.3rem; }
@@ -356,6 +365,20 @@ footer { justify-content: space-between; margin-top: auto; }
   .again { flex-direction: column; align-items: stretch; gap: 8px; }
 }
 
+@media (max-width: 560px) and (max-height: 720px) {
+  /* Leaves room for the power and brake steps beside it */
+  #caption { align-self: flex-start; max-width: calc(100% - 58px); }
+}
+
+@media (max-width: 1150px), (max-height: 500px) {
+  nav { gap: 6px; }
+  nav button { display: grid; place-items: center; position: relative; width: 40px; min-height: 40px; padding: 0; }
+  nav button[hidden] { display: none; }
+  nav svg { display: block; }
+  #hud nav kbd { display: none; }
+  nav .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .relaxing header, .relaxing #line, #fade, .rewards em::before { transition: none; }
   #stamp.pressed { animation-name: stamp-still; }
@@ -369,8 +392,6 @@ footer { justify-content: space-between; margin-top: auto; }
   header { gap: 6px 12px; flex-wrap: nowrap; white-space: nowrap; }
   .next, .stat { min-width: 0; font-size: 0.82rem; }
   .next strong { font-size: 0.95rem; }
-  nav { gap: 6px; }
-  nav button { padding: 0 9px; font-size: 0.85rem; }
   #line { margin-top: 5px; padding: 7px 44px; }
   #line .stop b { display: none; }
   #message { margin-top: 6px; padding: 6px 12px; }

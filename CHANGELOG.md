@@ -1,5 +1,16 @@
 # Changelog 更新履歴
 
+## 3.4.0
+
+- Two new modern trains take the place of the Sightseeing and Vintage trains, which looked too much like the others:
+  - Commuter (通勤電車): silver, with a dark glass front and green dots that thicken towards the bottom of its doors. The snow livery for the Yukimi Line now belongs to it.
+  - Metro (地下鉄): two bright red cars with a round front, round windows and a wave along a white band.
+- The Tenku Line has a route of its own. It now runs from Akariza (灯座) to Karakuricho (からくり町), crosses over the Hoshimi Line at Subarudai (昴台) in the middle of the city, and passes over the Shiokaze Line in a valley at Kazamizaka (風見坂). You can change trains at both. Best scores on this line start again.
+- A redrawn metro map, with lines that cross in the middle of the city, rounded corners, rivers and streets.
+- The yellow marker on each platform now shows how many cars your train has. It used to say 3 for every train.
+- On phones and tablets the camera, sound and pause buttons are icons beside the name of the next stop, so the display takes up less of the view.
+- The picture for relax mode fills its card.
+
 ## 3.3.0
 
 - A fourth line, the Tenku Line (天空線). It runs on a viaduct ten metres above the streets, through the middle of the city, with traffic, shops and people below. It has six stations, two of them shared with the Hoshimi Line:

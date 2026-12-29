@@ -398,7 +398,7 @@ function createStationKit(site: Site) {
   return {
     platform, wall, tactile,
     tubeLight: bright(new THREE.MeshBasicMaterial(), 0.9, 2),
-    marker: bright(new THREE.MeshBasicMaterial({ map: stopMarker() }), 0.95, 1),
+    marker: bright(new THREE.MeshBasicMaterial({ map: stopMarker(3) }), 0.95, 1),
     vending: bright(new THREE.MeshBasicMaterial({ map: vendingMachine() }), 0.7, 0.95),
     vendingGeometry: new THREE.PlaneGeometry(1.05, 1.85),
     bench: merge([
@@ -410,6 +410,14 @@ function createStationKit(site: Site) {
 }
 
 let stationKit: ReturnType<typeof createStationKit> | undefined;
+
+const markers = new Map<number, THREE.Texture>();
+/** Makes the stopping points at every platform match the length of the train. */
+export function setStopMarkers(cars: number) {
+  if (!stationKit) return;
+  if (!markers.has(cars)) markers.set(cars, stopMarker(cars));
+  stationKit.marker.map = markers.get(cars)!;
+}
 
 export interface Passengers {
   /** Moves waiting passengers towards the doors; progress runs from 0 to 1. */

@@ -362,7 +362,9 @@ export const blossom: Builder = (site, span) => {
 
 /** Subarudai: numbered blocks of flats on lawns, below an observatory on its hill. */
 export const estate: Builder = (site, span) => {
-  const { layout, kit, random } = site;
+  const { layout, kit, data, random } = site;
+  const { stop } = data.stations.find((st) => st.name === "Subarudai")!;
+  const play = stop + 10;
   const flat = buildingGeometry({ depth: 10, floors: 5, bays: 11, balconies: true }, random);
   const numbers = showing(new THREE.PlaneGeometry(4.2, 4.2), 12);
   const paintwork = cityMaterial({ map: sideBySide(Array.from({ length: 12 }, (_, i) => canvasTexture(128, 128, (ctx) => {
@@ -378,14 +380,18 @@ export const estate: Builder = (site, span) => {
   const crowns = [crownGeometry(random), crownGeometry(random)];
   let number = 0;
   for (const side of [-1, 1]) {
-    layout.ribbon(side < 0 ? [[-74, GROUND + 0.07], [-14.4, GROUND + 0.07]] : [[site.out(1, 14.4), GROUND + 0.07], [site.out(1, 74), GROUND + 0.07]], span.from, span.to, kit.grass, 6);
+    // From a raised line you can see over the blocks to whatever is behind
+    const lawn = [site.out(side, 14.4), site.out(side, site.deck ? 150 : 74)].sort((a, b) => a - b);
+    layout.ribbon(lawn.map((x) => [x, GROUND + 0.07] as [number, number]), span.from, span.to, kit.grass, 6);
     for (let s = span.from + 12; s < span.to - 8; s += 28) {
       // One gap on the right is left for the playground
-      if (side > 0 && Math.abs(s - 4430) < 14) continue;
+      if (side > 0 && Math.abs(s - play) < 14) continue;
+      if (site.nearCrossing(s, 11) || site.blocked(s, site.out(side, 36), 9)) continue;
       layout.add(flat, kit.facades.apartment, s, layout.place(s, site.out(side, 36), STREET_Y, Math.PI / 2), site.pick(pale));
       layout.add(numbers[number++ % 12], paintwork, s, layout.place(s, site.out(side, 36 - 16.62), 11.6, side < 0 ? Math.PI / 2 : -Math.PI / 2));
       for (let i = 0; i < 6; i++) {
         const [z, x, scale] = [s + 14 + site.between(-4, 4), site.out(side, 18 + i * 9 + random() * 4), site.between(0.9, 1.6)];
+        if (site.nearCrossing(z, 7) || site.blocked(z, x, 3)) continue;
         layout.add(kit.trunk, kit.props, z, layout.place(z, x, STREET_Y, i, size(scale, scale, scale)));
         layout.add(site.pick(crowns), kit.foliage[random() < 0.2 ? 1 : 0], z, layout.place(z, x, 2.75 * scale - 0.1, i, size(scale, scale, scale)));
       }
@@ -402,7 +408,6 @@ export const estate: Builder = (site, span) => {
       return [bar(at(1.6, 2.6), at(3.8, 0.9), 0.55, 0xd8432c, 8), bar(at(3.8, 0.9), at(5.4, 0.3), 0.42, 0xd8432c, 8)];
     }).flat(),
   ]);
-  const play = 4430;
   const middle = site.out(1, 27);
   layout.ribbon([[middle - 11, GROUND + 0.1], [middle + 12, GROUND + 0.1]], play - 11, play + 12, cityMaterial({ color: 0xcbb48a, side: THREE.DoubleSide }), 4);
   layout.add(octopus, kit.props, play, layout.place(play, middle, STREET_Y, 0.6));
@@ -414,11 +419,12 @@ export const estate: Builder = (site, span) => {
 
   // Water tower shaped like a lollipop
   const tank = merge([cone(2.4, 27, 0, 13.5, 0, 0xe6e8e6, 20, 1.7), ball(6, 0, 30, 0, 0xf1f3f2, [1, 0.72, 1], 26), paint(new THREE.CylinderGeometry(6.03, 6.03, 0.7, 28).translate(0, 30, 0), 0x3f86c0), tube(0.06, 5, 0, 36.5, 0, 0x7a8086, 6)]);
-  layout.add(tank, kit.props, 4585, layout.place(4585, -68, GROUND));
-  site.glow(4585, -68, 38.4, 0xff2010, 1.6);
+  const tankAt = stop + (site.deck ? -140 : 165);
+  layout.add(tank, kit.props, tankAt, layout.place(tankAt, -68, GROUND));
+  site.glow(tankAt, -68, 38.4, 0xff2010, 1.6);
 
-  // The observatory
-  const [at, away, height] = [4500, 165, 40];
+  // The observatory, in the same corner between the two lines whichever one you are on
+  const [at, away, height] = site.deck ? [stop - 90, 208, 40] : [stop + 80, 165, 40];
   const hill = (r: number) => height * (1 - smooth(r / 96)) + 1.6 * Math.sin(r * 0.17);
   const mound = new THREE.CircleGeometry(100, 40).rotateX(-Math.PI / 2);
   const rings = new THREE.RingGeometry(0.1, 100, 40, 14).rotateX(-Math.PI / 2);
@@ -772,9 +778,7 @@ function buildRingedPlanet(site: Site, s: number, x: number) {
 export const skyline: Builder = (site) => {
   const { layout, kit, data } = site;
   const { stop } = data.stations.find((st) => st.name === "Shin-Hoshimi")!;
-  // It clears the other viaduct too, where there is one
-  const extra = site.deck ? 13 : 0;
-  const [s, deck, reach] = [stop + (extra ? 132 : 92), 11.4 + extra, 430];
+  const [s, deck, reach] = [stop + 92, 11.4, 430];
   site.reserve(s - 9, s + 9, -reach, -24);
   site.reserve(s - 9, s + 9, site.out(1, 24), reach);
   const pale = tint(0xc4c6c2);
@@ -784,7 +788,7 @@ export const skyline: Builder = (site) => {
   span(deck - 1.7, 5, 1, tint(0xaeb0ac));
   for (const d of [-5.2, 5.2]) span(deck + 0.5, 0.25, 1.4, tint(0xd5d7d3), d);
   for (const d of [-3.2, -1.8, 1.8, 3.2]) span(deck - 0.06, 0.1, 0.14, tint(0x7a7d80), d);
-  const pier = merge([block(2.4, 11 + extra, 3, 0, 4.4 + extra / 2, 0, 0xb6b8b4), block(2.8, 1.3, 9, 0, 9.4 + extra, 0, 0xb6b8b4)]);
+  const pier = merge([block(2.4, 11, 3, 0, 4.4, 0, 0xb6b8b4), block(2.8, 1.3, 9, 0, 9.4, 0, 0xb6b8b4)]);
   for (let x = -reach + 10; x < reach; x += 26) {
     // The piers stand clear of the tracks and streets
     const clear = x > -20 && x < 24 ? undefined : x;
