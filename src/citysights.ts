@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { size } from "./layout.ts";
-import { block, buildingGeometry, cityMaterial, crownGeometry, lightFog, merge, paint, tube, woodlandGeometry } from "./models.ts";
+import { BAY, FLOOR, block, buildingGeometry, cityMaterial, crownGeometry, lightFog, merge, paint, tube, woodlandGeometry } from "./models.ts";
 import {
   ball, bar, clumpShape, cone, crescentPoints, drift, fireflies, flowerMaterial, gather, moving, ridge, shadowed, slab, starPoints, tint, tints, windowMaterial, type Builder,
 } from "./sights.ts";
@@ -362,23 +362,109 @@ export const blossom: Builder = (site, span) => {
   drift(site, span, [0xf6ced7, 0xeeb6c4, 0xfbe3e8], ["mixed", "spring"]);
 };
 
-/** Subarudai: numbered blocks of flats on lawns, below an observatory on its hill. */
+/** Soft colours for the blocks at Subarudai: the painted end of each, then the rest of it. */
+const PASTELS: [end: string, walls: number][] = [["#8fc3dc", 0xe6f1f6], ["#f0b48c", 0xfbeadb], ["#9ccfae", 0xe6f3e6], ["#f2cf7c", 0xfbf2d8], ["#eda9a6", 0xfae5e1], ["#b3aede", 0xebe9f7]];
+
+/** Paints the windowless end of a block of flats: a picture over its whole height, with the block's number on a small plate. */
+function drawBlockEnd(ctx: CanvasRenderingContext2D, number: number) {
+  const { width: w, height: h } = ctx.canvas;
+  const [background] = PASTELS[(number - 1) % PASTELS.length];
+  const white = "#fffdf6";
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, w, h);
+  const shape = (points: [number, number][], x: number, y: number, scale: number) => {
+    ctx.beginPath();
+    for (const [a, b] of points) ctx.lineTo(x + a * scale, y - b * scale);
+    ctx.fill();
+  };
+  const dot = (x: number, y: number, r: number) => {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 7);
+    ctx.fill();
+  };
+  ctx.fillStyle = white;
+  const star = starPoints(1);
+  if (number % 6 === 1) {
+    // The seven stars the district is named after
+    for (const [x, y, r] of [[0.3, 0.36, 26], [0.52, 0.3, 18], [0.68, 0.4, 24], [0.46, 0.47, 32], [0.72, 0.56, 16], [0.27, 0.55, 17], [0.5, 0.64, 20]]) shape(star, x * w, y * h, r);
+  } else if (number % 6 === 2) {
+    dot(w / 2, h * 0.45, 46);
+    for (let i = 0; i < 12; i++) {
+      ctx.save();
+      ctx.translate(w / 2, h * 0.45);
+      ctx.rotate((i / 12) * Math.PI * 2);
+      ctx.fillRect(-5, -80, 10, 22);
+      ctx.restore();
+    }
+  } else if (number % 6 === 3) {
+    for (const [x, y, scale] of [[0.3, 0.66, 1], [0.68, 0.7, 0.8], [0.5, 0.5, 1.25]]) {
+      ctx.fillRect(x * w - 4, y * h, 8, h * 0.88 - y * h);
+      for (const [dx, dy, r] of [[0, -26, 24], [-22, -6, 24], [22, -6, 24], [0, 8, 22]]) dot(x * w + dx * scale, y * h + dy * scale, r * scale);
+    }
+  } else if (number % 6 === 4) {
+    for (const [x, y, scale] of [[0.38, 0.34, 1], [0.66, 0.5, 0.8], [0.36, 0.66, 0.7]]) {
+      ctx.beginPath();
+      ctx.moveTo(x * w - 58 * scale, y * h - 18 * scale);
+      ctx.quadraticCurveTo(x * w - 22 * scale, y * h - 34 * scale, x * w, y * h);
+      ctx.quadraticCurveTo(x * w + 22 * scale, y * h - 34 * scale, x * w + 58 * scale, y * h - 18 * scale);
+      ctx.quadraticCurveTo(x * w + 24 * scale, y * h - 16 * scale, x * w, y * h + 22 * scale);
+      ctx.quadraticCurveTo(x * w - 24 * scale, y * h - 16 * scale, x * w - 58 * scale, y * h - 18 * scale);
+      ctx.fill();
+    }
+  } else if (number % 6 === 5) {
+    for (const [x, y] of [[0.3, 0.6], [0.7, 0.6], [0.5, 0.44]]) {
+      ctx.fillRect(x * w - 4, y * h, 8, h * 0.88 - y * h);
+      shape([[-26, 34], [-13, 14], [0, 38], [13, 14], [26, 34], [24, -6], [0, -20], [-24, -6]], x * w, y * h, 1);
+    }
+  } else {
+    shape(crescentPoints(58), w * 0.5, h * 0.44, 1);
+    shape(star, w * 0.72, h * 0.36, 17);
+    shape(star, w * 0.32, h * 0.62, 13);
+  }
+  // Grass along the bottom, and the number as it is written on the real ones
+  ctx.fillStyle = "rgba(255,253,246,0.55)";
+  ctx.beginPath();
+  ctx.moveTo(0, h);
+  for (let x = 0; x <= w; x += 8) ctx.lineTo(x, h * 0.9 - 9 * Math.sin((x / w) * Math.PI * 2 + number));
+  ctx.lineTo(w, h);
+  ctx.fill();
+  ctx.fillStyle = white;
+  ctx.beginPath();
+  ctx.roundRect(w * 0.6, h * 0.05, w * 0.33, h * 0.075, 5);
+  ctx.fill();
+  ctx.fillStyle = "#4c5a60";
+  ctx.font = `bold 18px ${JP_FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(`${number}号棟`, w * 0.765, h * 0.09);
+}
+
+/** Bedding hung over the balconies to air, and washing on poles above it, for a block of flats. */
+function washing(floors: number, bays: number, depth: number, random: () => number) {
+  const colors = [0xf4f1ea, 0xf0c7cb, 0xbcd6ea, 0xf3e0a4, 0xc6e0c4, 0xd8cbe8];
+  const pick = () => colors[Math.floor(random() * colors.length)];
+  return merge(Array.from({ length: (floors - 1) * bays * 2 }, (_, i) => {
+    const [side, floor, bay] = [i % 2 ? 1 : -1, 1 + Math.floor(i / 2 / bays), Math.floor(i / 2) % bays];
+    const [y, z] = [floor * FLOOR, (bay + 0.5 - bays / 2) * BAY];
+    const kind = random();
+    if (kind < 0.2) return [block(0.16, 0.95, 1.2, side * (depth / 2 + 1.1), y + 0.72, z + random() - 0.5, pick())];
+    if (kind < 0.42) return Array.from({ length: 4 }, (_, k) => block(0.03, 0.55 + random() * 0.3, 0.42, side * (depth / 2 + 0.75), y + 1.75, z - 0.9 + k * 0.6, pick()));
+    return kind < 0.55 ? [ball(0.32, side * (depth / 2 + 0.8), y + 1.15, z + random() - 0.5, 0x5f8f4c, [1, 0.8, 1.3], 6)] : [];
+  }).flat());
+}
+
+/** Subarudai: a housing estate of painted flats among gardens, below an observatory on its hill. */
 export const estate: Builder = (site, span) => {
   const { layout, kit, data, random } = site;
   const { stop } = data.stations.find((st) => st.name === "Subarudai")!;
   const play = stop + 10;
-  const flat = buildingGeometry({ depth: 10, floors: 5, bays: 11, balconies: true }, random);
-  const numbers = showing(new THREE.PlaneGeometry(4.2, 4.2), 12);
-  const paintwork = cityMaterial({ map: sideBySide(Array.from({ length: 12 }, (_, i) => canvasTexture(128, 128, (ctx) => {
-    ctx.fillStyle = "#e9e6dd";
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.fillStyle = ["#2d7a5a", "#c2542f", "#2f62a0"][i % 3];
-    ctx.font = "bold 104px Arial, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(String(i + 1), 64, 70);
-  }))) });
-  const pale = tints([0xf1eee6, 0xe9e4d6, 0xeceeea]);
+  const flats = [5, 4, 6].map((floors) => ({
+    floors, geometry: buildingGeometry({ depth: 10, floors, bays: 11, balconies: true }, random), hung: washing(floors, 11, 10, random),
+  }));
+  const ends = showing(new THREE.BoxGeometry(10.1, 1, 0.12), 12);
+  const paintwork = cityMaterial({ map: sideBySide(Array.from({ length: 12 }, (_, i) => canvasTexture(192, 304, (ctx) => drawBlockEnd(ctx, i + 1)))) });
+  const pale = tints(PASTELS.map(([, walls]) => walls));
+  const hedge = merge([block(0.9, 0.9, 9, 0, 0.45, 0, 0x5d7a43), ...Array.from({ length: 26 }, (_, i) => ball(0.13, (i % 3 - 1) * 0.36, 0.86, -4.3 + i * 0.34, [0xf2a6b8, 0xfdf6ee, 0xe9c24a][i % 3], [1, 1, 1], 5))]);
   const crowns = [crownGeometry(random), crownGeometry(random)];
   let number = 0;
   for (const side of [-1, 1]) {
@@ -389,8 +475,13 @@ export const estate: Builder = (site, span) => {
       // One gap on the right is left for the playground
       if (side > 0 && Math.abs(s - play) < 14) continue;
       if (site.nearCrossing(s, 11) || site.blocked(s, site.out(side, 36), 9)) continue;
-      layout.add(flat, kit.facades.apartment, s, layout.place(s, site.out(side, 36), STREET_Y, Math.PI / 2), site.pick(pale));
-      layout.add(numbers[number++ % 12], paintwork, s, layout.place(s, site.out(side, 36 - 16.62), 11.6, side < 0 ? Math.PI / 2 : -Math.PI / 2));
+      const { floors, geometry, hung } = flats[(number * 2 + (side > 0 ? 1 : 0)) % 3];
+      const turn = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+      layout.add(geometry, kit.facades.apartment, s, layout.place(s, site.out(side, 36), STREET_Y, Math.PI / 2), pale[number % pale.length]);
+      layout.add(hung, kit.props, s, layout.place(s, site.out(side, 36), STREET_Y, Math.PI / 2));
+      const high = floors * FLOOR + 0.9;
+      layout.add(ends[number++ % 12], paintwork, s, layout.place(s, site.out(side, 36 - 16.58), STREET_Y + high / 2, turn, size(1, high, 1)));
+      layout.add(hedge, kit.props, s, layout.place(s, site.out(side, 17.9), STREET_Y, 0));
       for (let i = 0; i < 6; i++) {
         const [z, x, scale] = [s + 14 + site.between(-4, 4), site.out(side, 18 + i * 9 + random() * 4), site.between(0.9, 1.6)];
         if (site.nearCrossing(z, 7) || site.blocked(z, x, 3)) continue;

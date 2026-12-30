@@ -4,6 +4,8 @@ export interface Station {
   kana: string;
   /** Distance along the track where the front of the train should stop. */
   stop: number;
+  /** The platform stands between the two tracks, so the doors open on the right. The second track swings out around it. */
+  island?: boolean;
 }
 
 export interface Span {
@@ -20,7 +22,7 @@ export type Place =
   | "thatch" | "maples" | "spa" | "bamboo" | "foxes"
   | "scramble" | "castle" | "temple" | "robot";
 
-/** Passing place on a single-track line, where trains in opposite directions meet. */
+/** Passing place on a single-track line, where trains in opposite directions meet on either side of an island platform. */
 export interface Loop extends Span {
   station: number;
 }
@@ -64,6 +66,10 @@ export interface RouteData {
   crossings: number[];
   /** Roads that pass underneath a viaduct. */
   roads?: number[];
+  /** Stretches of a viaduct that are only just wider than the trains, with a view straight down. */
+  slim?: Span[];
+  /** Parts of those where steel girders carry the rails and there is no floor, over the river and some roads. */
+  open?: Span[];
   curves: (Span & { angle: number })[];
   /** Slopes, which ease in and out. Everywhere else is level. */
   grades?: Grade[];
@@ -204,8 +210,30 @@ export class Route {
   /** Lateral position of the second track, which on a single line exists only at the loop. */
   secondTrackAt(s: number): number {
     const { loop, otherTrack } = this.data;
-    if (!loop) return otherTrack;
-    return LOOP_OFFSET * Math.min(ease((s - loop.from) / LOOP_TAPER), ease((loop.to - s) / LOOP_TAPER));
+    if (!loop) return otherTrack + (ISLAND_OFFSET - otherTrack) * this.swingAt(s);
+    return ISLAND_OFFSET * between(s, loop, LOOP_TAPER);
+  }
+
+  /** How far the second track of a double line has swung out around an island platform, from 0 to 1. */
+  swingAt(s: number): number {
+    if (!this.data.otherTrack) return 0;
+    const station = this.data.stations.find(({ stop, island }) => island && s > stop - PLATFORM_BACK - ISLAND_ROOM && s < stop + PLATFORM_FRONT + ISLAND_ROOM);
+    return station ? between(s, { from: station.stop - PLATFORM_BACK - ISLAND_ROOM, to: station.stop + PLATFORM_FRONT + ISLAND_ROOM }, LOOP_TAPER) : 0;
+  }
+
+  /** How narrow a viaduct is, from 0 for the usual width to 1. */
+  slimAt(s: number): number {
+    return Math.max(0, ...(this.data.slim ?? []).map((z) => between(s, z, 26)));
+  }
+
+  /** Whether there is no floor between and beside the rails here. */
+  isOpen(s: number): boolean {
+    return within(this.data.open ?? [], s, 0);
+  }
+
+  /** The side of the train that is next to the platform: -1 for the left and 1 for the right. */
+  doorSideAt(s: number): -1 | 1 {
+    return this.data.stations.some(({ stop, island }) => island && s > stop - PLATFORM_BACK && s < stop + PLATFORM_FRONT) ? 1 : -1;
   }
 }
 
@@ -214,10 +242,19 @@ const ease = (t: number) => {
   return c * c * (3 - 2 * c);
 };
 
+/** From 0 at both ends of a stretch to 1 inside it. */
+const between = (s: number, { from, to }: Span, taper: number) => Math.min(ease((s - from) / taper), ease((to - s) / taper));
+
+/** How far platforms reach behind and ahead of the stopping point. */
+export const PLATFORM_BACK = 126;
+export const PLATFORM_FRONT = 14;
 /** Metres over which a slope begins and ends. */
 const GRADE_EASE = 50;
-const LOOP_OFFSET = 3.8;
-export const LOOP_TAPER = 45;
+/** Distance between the two tracks at an island platform, and over how many metres they part. */
+export const ISLAND_OFFSET = 9;
+const LOOP_TAPER = 80;
+/** How far the second track runs out past both ends of an island platform before it is back beside the first. */
+export const ISLAND_ROOM = LOOP_TAPER + 5;
 
 function within(spans: Span[], s: number, margin: number) {
   return spans.some((z) => s > z.from - margin && s < z.to + margin);
@@ -236,7 +273,7 @@ export const ROUTES: Record<RouteId, Route> = {
       { name: "Hoshimachi", kanji: "星町", kana: "ほしまち", stop: 160 },
       { name: "Kawabata", kanji: "川端", kana: "かわばた", stop: 1100 },
       { name: "Tsukimidai", kanji: "月見台", kana: "つきみだい", stop: 2200 },
-      { name: "Hotarugaoka", kanji: "蛍ヶ丘", kana: "ほたるがおか", stop: 3420 },
+      { name: "Hotarugaoka", kanji: "蛍ヶ丘", kana: "ほたるがおか", stop: 3420, island: true },
       { name: "Subarudai", kanji: "昴台", kana: "すばるだい", stop: 4420 },
       { name: "Mikazukibashi", kanji: "三日月橋", kana: "みかづきばし", stop: 5400 },
       { name: "Gingakoen", kanji: "銀河公園", kana: "ぎんがこうえん", stop: 6500 },
@@ -294,7 +331,7 @@ export const ROUTES: Record<RouteId, Route> = {
       { name: "Mikazukibashi", kanji: "三日月橋", kana: "みかづきばし", stop: 1180 },
       { name: "Shiomi", kanji: "汐見", kana: "しおみ", stop: 2360 },
       { name: "Kamomegaura", kanji: "鴎ヶ浦", kana: "かもめがうら", stop: 3500 },
-      { name: "Isonoki", kanji: "磯ノ木", kana: "いそのき", stop: 4700 },
+      { name: "Isonoki", kanji: "磯ノ木", kana: "いそのき", stop: 4700, island: true },
       { name: "Todaimae", kanji: "灯台前", kana: "とうだいまえ", stop: 6500 },
     ],
     transfers: [{ station: 0, line: "tenku", lateral: 0, setting: "across", at: 59 }, { station: 1, line: "hoshimi", lateral: 12, setting: "city" }, { station: 5, line: "yukimi", lateral: -12, setting: "hills" }],
@@ -327,7 +364,7 @@ export const ROUTES: Record<RouteId, Route> = {
       { from: 0, to: 640, kind: "hillside" }, { from: 880, to: 1480, kind: "brick" }, { from: 2200, to: 2680, kind: "resort" },
       { from: 3020, to: 3700, kind: "harbour" }, { from: 4480, to: 5000, kind: "pines" }, { from: 6020, to: 6830, kind: "flowers" },
     ],
-    loop: { from: 4500, to: 4850, station: 4 },
+    loop: { from: 4480, to: 4850, station: 4 },
   }),
   yukimi: new Route({
     id: "yukimi",
@@ -341,7 +378,7 @@ export const ROUTES: Record<RouteId, Route> = {
       { name: "Todaimae", kanji: "灯台前", kana: "とうだいまえ", stop: 160 },
       { name: "Kasumidani", kanji: "霞谷", kana: "かすみだに", stop: 1500 },
       { name: "Takinoue", kanji: "滝ノ上", kana: "たきのうえ", stop: 2800 },
-      { name: "Yukimi-Onsen", kanji: "雪見温泉", kana: "ゆきみおんせん", stop: 4330 },
+      { name: "Yukimi-Onsen", kanji: "雪見温泉", kana: "ゆきみおんせん", stop: 4330, island: true },
       { name: "Sasamori", kanji: "笹森", kana: "ささもり", stop: 5720 },
       { name: "Tsukimidai", kanji: "月見台", kana: "つきみだい", stop: 7500 },
       { name: "Kitsunebi", kanji: "狐火", kana: "きつねび", stop: 8900 },
@@ -358,7 +395,7 @@ export const ROUTES: Record<RouteId, Route> = {
       { from: 5560, kmh: 50 }, { from: 5770, kmh: 55 }, { from: 6820, kmh: 60 }, { from: 7340, kmh: 50 },
       { from: 7560, kmh: 60 }, { from: 8680, kmh: 50 },
     ],
-    signals: [320, 860, 1350, 1535, 2080, 2650, 2835, 3270, 3910, 4140, 4365, 5040, 5570, 5755, 6250, 6815, 7350, 7535, 8050, 8600, 8935],
+    signals: [320, 860, 1350, 1535, 2080, 2650, 2835, 3270, 3910, 4100, 4365, 5040, 5570, 5755, 6250, 6815, 7350, 7535, 8050, 8600, 8935],
     crossings: [1640, 4560, 6600, 7000, 7240, 7840, 8240, 8560],
     curves: [
       { from: 240, to: 780, angle: -0.6 }, { from: 820, to: 1360, angle: 0.5 }, { from: 1560, to: 2060, angle: -0.45 },
@@ -385,7 +422,7 @@ export const ROUTES: Record<RouteId, Route> = {
       { from: 4140, to: 4640, kind: "spa" }, { from: 5470, to: 6160, kind: "bamboo" }, { from: 7060, to: 7900, kind: "tower" },
       { from: 8640, to: 9160, kind: "foxes" },
     ],
-    loop: { from: 4150, to: 4480, station: 3 },
+    loop: { from: 4115, to: 4480, station: 3 },
   }),
   tenku: new Route({
     id: "tenku",
@@ -399,7 +436,7 @@ export const ROUTES: Record<RouteId, Route> = {
     stations: [
       { name: "Akariza", kanji: "灯座", kana: "あかりざ", stop: 160 },
       { name: "Subarudai", kanji: "昴台", kana: "すばるだい", stop: 1200 },
-      { name: "Shiromi", kanji: "城見", kana: "しろみ", stop: 2250 },
+      { name: "Shiromi", kanji: "城見", kana: "しろみ", stop: 2250, island: true },
       { name: "Teramachi", kanji: "寺町", kana: "てらまち", stop: 3350 },
       { name: "Kazamizaka", kanji: "風見坂", kana: "かざみざか", stop: 4450 },
       { name: "Karakuricho", kanji: "からくり町", kana: "からくりちょう", stop: 5480 },
@@ -415,6 +452,8 @@ export const ROUTES: Record<RouteId, Route> = {
       300, 540, 790, 1010, 1235, 1480, 1700, 1900, 2070, 2285, 2520, 2760, 2980, 3170, 3385, 3620, 3860, 4080, 4270, 4485, 4720, 4960, 5120, 5300, 5515,
     ],
     crossings: [],
+    slim: [{ from: 370, to: 880 }, { from: 2010, to: 3090 }, { from: 3440, to: 4110 }, { from: 4630, to: 5160 }],
+    open: [{ from: 624, to: 656 }, { from: 2544, to: 2576 }, { from: 2704, to: 2866 }, { from: 3544, to: 3576 }, { from: 3764, to: 3796 }, { from: 4864, to: 4896 }],
     roads: [290, 640, 900, 1090, 1420, 1640, 1960, 2560, 3080, 3560, 3780, 4120, 4880, 5190, 5640],
     curves: [
       { from: 320, to: 620, angle: 0.5 }, { from: 660, to: 960, angle: -0.6 }, { from: 1300, to: 1600, angle: 0.45 },

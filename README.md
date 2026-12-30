@@ -58,7 +58,7 @@ There are on-screen buttons for touch.
 
 ## Features 特徴
 
-- **Four lines, 22 stations 路線と駅:** a city line, a coast line, a mountain line and one on a viaduct above the streets. Every station has a place of its own, from a neon crossing to a fox shrine with a trail of red gates. Where two lines meet, you can change trains and carry on in the same trip if the other line still has stops ahead.
+- **Four lines, 22 stations 路線と駅:** a city line, a coast line, a mountain line and one on a viaduct above the streets. Every station has a place of its own, from a neon crossing to a fox shrine with a trail of red gates. Where two lines meet, you can change trains and carry on in the same trip if the other line still has stops ahead. At four stations the platform stands between the tracks, so the doors open on the right.
 - **Eight trains 車両:** each looks, drives and sounds different, and has its own cab.
 - **Ways to play 運転モード:** drive with hints or without them, take on a mission, sit back with autopilot, watch in relax mode, or try today's challenge, which is the same for everyone.
 - **Twelve missions 任務:** short jobs with goals of their own, such as three perfect stops in a row or bringing the last train home through the snow.
@@ -106,11 +106,11 @@ There are on-screen buttons for touch.
 
 | Over the river 川を渡る | Station stop 駅に到着 |
 |---|---|
-| ![Crossing a steel river bridge at sunset](public/bridge.jpg) | ![The Local at Hotarugaoka station, with cherry trees in bloom behind the platform](public/station.jpg) |
+| ![Crossing a steel river bridge at sunset](public/bridge.jpg) | ![The Local at Hotarugaoka, with its doors open at the platform between the two tracks and cherry trees in bloom on the other side](public/station.jpg) |
 
 | High above the city 高架線から見る街 | Over the gorge 渓谷の鉄橋 |
 |---|---|
-| ![A train on the Tenku Line's viaduct, high above streets and tiled roofs, with a red pagoda behind](public/viaduct.jpg) | ![The steam train crossing a red arch bridge over a deep gorge at sunset, beside a waterfall](public/gorge.jpg) |
+| ![A red metro train on the narrow viaduct of the Tenku Line at sunset, above a street and tiled roofs, with a pagoda behind](public/viaduct.jpg) | ![The steam train crossing a red arch bridge over a deep gorge at sunset, beside a waterfall](public/gorge.jpg) |
 
 | Night train 寝台特急 | Changing lines のりかえ |
 |---|---|
@@ -235,7 +235,7 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite. Good p
 <summary><b>All the other files</b></summary>
 
 - **Driving:** `service.ts` and `fleet.ts` (what can be driven, and how other trains behave), `missions.ts` (the missions and their goals), `network.ts` (changing trains, and the score for a whole trip), `autopilot.ts` (drives the train by itself, also in the tests)
-- **Along the line:** `railway.ts` (track, signals), `stations.ts` and `platform.ts` (platforms, passengers and screen doors), `interchange.ts` (the other line's platforms and trains), `elevated.ts` (the viaduct and the streets below it)
+- **Along the line:** `railway.ts` (track, signals), `stations.ts`, `island.ts` and `platform.ts` (platforms, passengers and screen doors), `interchange.ts` (the other line's platforms and trains), `elevated.ts` (the viaduct and the streets below it)
 - **Scenery:** `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `coast.ts` (the sea and shore), `mountain.ts` (the valley, gorge and hot spring town), `foxsights.ts` (the fox shrine), `life.ts` (people, the festival)
 - **Station districts:** `places.ts` and `sights.ts`, drawn in `citysights.ts`, `centralsights.ts` and `countrysights.ts`
 - **Building blocks:** `site.ts` and `layout.ts` (placing objects beside the track), `kit.ts` (shared materials), `seasons.ts` (how plants and the ground change through the year), `models.ts` and `textures.ts` (shapes and surfaces), `figures.ts` and `people.ts` (people and crowds)

@@ -4,10 +4,10 @@ import { FLEET, LONGEST_TRAIN } from "./fleet.ts";
 import { size } from "./layout.ts";
 import { LINE_CODES, LINE_COLORS } from "./map.ts";
 import { buildTrack } from "./railway.ts";
-import { PLATFORM_BACK, PLATFORM_FRONT, Site } from "./site.ts";
+import { Site } from "./site.ts";
 import { buildStations } from "./stations.ts";
 import { concourseFront, transferSign } from "./textures.ts";
-import { ROUTES, Route, otherEnd, type Span, type Transfer } from "./track.ts";
+import { PLATFORM_BACK, PLATFORM_FRONT, ROUTES, Route, otherEnd, type Span, type Transfer } from "./track.ts";
 import { Train } from "./train.ts";
 
 /** How far the short piece of the other line runs past its platform. */
@@ -35,7 +35,7 @@ export function buildInterchange(site: Site, transfer: Transfer) {
   const angle = (side * Math.PI) / 2;
   const plan = {
     ...line, length, stations: [{ ...main, stop }], transfers: [], limits: [{ from: 0, kmh: 60 }],
-    signals: [], crossings: [], roads: undefined, tunnels: [] as Span[], bridges: [], loop: undefined, festival: undefined, grove: undefined, coast: undefined, inland: undefined, grades: undefined, snowLine: undefined,
+    signals: [], crossings: [], roads: undefined, slim: undefined, open: undefined, tunnels: [] as Span[], bridges: [], loop: undefined, festival: undefined, grove: undefined, coast: undefined, inland: undefined, grades: undefined, snowLine: undefined,
     places: [{ from: 0, to: length, kind: site.route.placeAt(main.stop)! }],
     scenery: [{ from: 0, to: length, kind: setting === "city" ? "city" as const : "wild" as const }],
     curves: {

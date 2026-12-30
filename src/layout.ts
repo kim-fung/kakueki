@@ -22,6 +22,8 @@ const EARLIER = { reach: 0.6, simpler: 0.35 };
 
 export const size = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
+/** A cross-section, as [lateral, height] points. */
+type Profile = [number, number][];
 type Point = [s: number, lateral: number, y: number];
 
 interface Batch {
@@ -114,9 +116,9 @@ export class Layout {
 
   /**
    * Extrudes a cross-section of [lateral, height] points along the track.
-   * `shift` moves the whole section sideways as the distance changes.
+   * `shift` moves the whole section sideways as the distance changes. A section can also change shape, if it keeps the same number of points.
    */
-  ribbon(profile: [number, number][], from: number, to: number, material: THREE.Material, metres = 4, shift?: (s: number) => number) {
+  ribbon(profile: Profile | ((s: number) => Profile), from: number, to: number, material: THREE.Material, metres = 4, shift?: (s: number) => number) {
     for (let start = from; start < to;) {
       const end = Math.min((Math.floor(start / LONG) + 1) * LONG, to);
       this.addRibbon(profile, start, end, material, metres, shift);
@@ -124,10 +126,13 @@ export class Layout {
     }
   }
 
-  private addRibbon(profile: [number, number][], from: number, to: number, material: THREE.Material, metres: number, shift?: (s: number) => number) {
+  private addRibbon(section: Profile | ((s: number) => Profile), from: number, to: number, material: THREE.Material, metres: number, shift?: (s: number) => number) {
     const grid = new Grid();
     const steps = Math.max(1, Math.ceil((to - from) / 5));
     let across = 0;
+    const at = typeof section === "function" ? section : () => section;
+    const profile = at(from);
+    const sections = Array.from({ length: steps + 1 }, (_, i) => at(from + ((to - from) * i) / steps));
     for (let edge = 0; edge < profile.length - 1; edge++) {
       const [a, b] = [profile[edge], profile[edge + 1]];
       const width = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -136,7 +141,7 @@ export class Layout {
         const s = from + ((to - from) * i) / steps;
         const offset = shift?.(s) ?? 0;
         const rise = this.heightAt(s);
-        grid.row([a, b].map(([lateral, y], side) => {
+        grid.row([sections[i][edge], sections[i][edge + 1]].map(([lateral, y], side) => {
           const p = this.route.offsetAt(s, lateral + offset);
           return [p.x, y + rise, p.z, (across + side * width) / metres, s / metres];
         }));

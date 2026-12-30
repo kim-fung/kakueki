@@ -588,7 +588,10 @@ function createCar(look: Look, i: number) {
       wall: wallGeometry(shape, span), glass: glassGeometry(shape, span),
       cabin, posters: posters.length ? merge(posters) : undefined, screens: screens.length ? merge(screens) : undefined,
       crowd: room && { room, shape: passengersGeometry(room), readers: readersIn(room) },
-      leaves: [-1, 1].flatMap((way) => leafGeometry(shape, span, way) ?? []),
+      doors: [-1, 1].flatMap((side) => {
+        const leaves = [-1, 1].flatMap((way) => leafGeometry(shape, span, side, way) ?? []);
+        return leaves.length ? [{ side, leaves, shut: { geometry: merge(leaves.map((l) => l.geometry)), panes: merge(leaves.map((l) => l.panes)) } }] : [];
+      }),
     },
   };
 }
@@ -613,8 +616,10 @@ export class Train {
   private cabin?: THREE.Object3D;
   private smoke?: { cloud: Smoke; chimney: THREE.Vector3 };
   private cars: { group: THREE.Group; length: number; offset: number }[] = [];
-  /** Leaves of the doors and the glass in them, and how far each set slides. */
-  private leaves: { mesh: THREE.Mesh; slide: number }[] = [];
+  /** The doors along one side of a car: leaves that slide and the glass in them, and all of them as one while they are shut. */
+  private doors: { side: number; leaves: { mesh: THREE.Mesh; slide: number }[]; shut: THREE.Mesh[] }[] = [];
+  /** The side whose doors open, or last did. */
+  private doorSide = -1;
   /** The car with a free seat to watch from, and where that seat is in it. */
   ride!: { car: THREE.Object3D; seat: Rider };
   /** Those who share that car. */
@@ -687,9 +692,13 @@ export class Train {
           // People step outside it, and the whole car is hidden far away in any case
           put(shape, this.crowd.material.material, false).frustumCulled = false;
         }
-        for (const { geometry, panes, slide } of detail.leaves) {
-          this.leaves.push({ mesh: put(geometry, painting), slide }, { mesh: put(panes, glass, false), slide });
-        }
+        for (const { side, leaves, shut } of detail.doors) this.doors.push({
+          side, shut: [put(shut.geometry, painting), put(shut.panes, glass, false)],
+          leaves: leaves.flatMap(({ geometry, panes, slide }) => [put(geometry, painting), put(panes, glass, false)].map((mesh) => {
+            mesh.visible = false;
+            return { mesh, slide };
+          })),
+        });
         // The painted sides are only for the distance
         const far = new THREE.Mesh(sides, painting);
         far.castShadow = far.receiveShadow = true;
@@ -765,11 +774,19 @@ export class Train {
     });
   }
 
-  /** Slides the doors on the platform side towards open or shut. */
-  setDoors(open: boolean, dt: number) {
+  /** Slides the doors on one side towards open or shut: -1 for the left of the train and 1 for the right. */
+  setDoors(open: boolean, dt: number, side = -1) {
+    if (open) this.doorSide = side;
     this.ajar = THREE.MathUtils.clamp(this.ajar + ((open ? 1 : -1) * dt) / DOOR_TIME, 0, 1);
     const eased = THREE.MathUtils.smoothstep(this.ajar, 0, 1);
-    for (const { mesh, slide } of this.leaves) mesh.position.z = slide * eased;
+    for (const { side: here, leaves, shut } of this.doors) {
+      const moving = this.ajar > 0 && here === this.doorSide;
+      for (const mesh of shut) mesh.visible = !moving;
+      for (const { mesh, slide } of leaves) {
+        mesh.visible = moving;
+        mesh.position.z = slide * eased;
+      }
+    }
   }
 
   /** Fills the car for a new trip, to a share of how busy it can get. */

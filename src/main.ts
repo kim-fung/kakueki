@@ -1411,8 +1411,10 @@ function frame(time: number) {
   const moving = mode === "paused" ? 0 : dt;
   train.update(route, sim.position);
   train.breathe(moving, sim.velocity, Math.max(sim.notch, 0) / 4, atmosphere.conditions.night, route.inTunnel(sim.position, 12));
-  train.setDoors(sim.doorsOpen, moving);
+  const side = route.doorSideAt(route.data.stations[sim.doorsOpen ? sim.current : sim.target ?? sim.current].stop);
+  train.setDoors(sim.doorsOpen, moving, side);
   train.carry(moving, {
+    side,
     soon: sim.target !== undefined && sim.distanceToStop < 260, last: sim.target === undefined,
     // Curves push everyone outwards, and braking throws them forwards
     aside: -route.curvature(sim.position - sim.train.length / 2) * sim.velocity ** 2, back: sim.velocity ? sim.acceleration : 0, speed: sim.velocity,
@@ -1422,12 +1424,12 @@ function frame(time: number) {
   if (sim.leader) {
     leader.root.visible = !sim.leader.gone && sim.leader.position - sim.position < atmosphere.reach;
     leader.update(route, sim.leader.position);
-    leader.setDoors(sim.leader.doorsOpen, moving);
+    leader.setDoors(sim.leader.doorsOpen, moving, route.doorSideAt(sim.leader.position));
   }
   oncoming.root.visible = !sim.opposing?.gone;
   oncoming.update(route, oncomingPosition, (s) => route.secondTrackAt(s), -1);
   oncoming.breathe(moving, 12, 0.5, atmosphere.conditions.night, route.inTunnel(oncomingPosition, 12));
-  oncoming.setDoors(sim.opposing?.waiting === true, moving);
+  oncoming.setDoors(sim.opposing?.waiting === true, moving, route.doorSideAt(oncomingPosition));
   world.setSignals((signal) => sim.aspect(signal));
   world.setCrossingLights(sim.clock, sim.position);
   updateCamera(moving);

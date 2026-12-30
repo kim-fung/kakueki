@@ -34,6 +34,8 @@ export interface Motion {
   soon: boolean;
   /** This is as far as the train goes. */
   last: boolean;
+  /** Where the platform is, or will be at the next stop: -1 for the left and 1 for the right. */
+  side: -1 | 1;
   /** Push to the right and to the back, in m/s². */
   aside: number;
   back: number;
@@ -44,8 +46,8 @@ export interface Motion {
 /** Most people who can be in one car at once. */
 export const MOST = 36;
 const WALK = 1.15;
-/** How far to the left of the car's middle the doorway is, and a spot on the platform that is out of sight. */
-const [DOOR, OUTSIDE] = [-1.4, -2.7];
+/** How far to the side of the car's middle the doorway is, and a spot on the platform that is out of sight. */
+const [DOOR, OUTSIDE] = [1.4, 2.7];
 /** Share of the people in a car who get off at each stop. */
 const LEAVING = 0.3;
 
@@ -87,6 +89,8 @@ export class Passengers {
   private ready = false;
   private wasOpen = false;
   private time = 0;
+  /** The side everyone gets on and off by. */
+  private side: Motion["side"] = -1;
 
   constructor(room: Room, readers: boolean[] = [], seed = 1) {
     this.room = room;
@@ -97,7 +101,7 @@ export class Passengers {
   }
 
   private absent(): Person {
-    return { stage: "away", x: OUTSIDE, z: 0, turn: 0, up: 1, path: [], delay: 0, door: 0, walked: 0, yaw: 0, nod: 0, aim: { yaw: 0, nod: 0 }, bored: 0, habit: "look" };
+    return { stage: "away", x: this.side * OUTSIDE, z: 0, turn: 0, up: 1, path: [], delay: 0, door: 0, walked: 0, yaw: 0, nod: 0, aim: { yaw: 0, nod: 0 }, bored: 0, habit: "look" };
   }
 
   /** Starts a new trip with some of the places taken. */
@@ -150,13 +154,13 @@ export class Passengers {
     const door = this.nearestDoor(person.z);
     // They line up on both sides of the doorway, those behind a little further in
     const queue = this.people.filter((p) => p.door === door && ["rising", "waiting"].includes(p.stage)).length;
-    const [x, z] = [-0.78 + Math.floor(queue / 2) * 0.42, door + (queue % 2 ? -0.24 : 0.24)];
+    const [x, z] = [this.side * (0.78 - Math.floor(queue / 2) * 0.42), door + (queue % 2 ? -0.24 : 0.24)];
     const out = this.stepOut(person.place!);
     Object.assign(person, { stage: "rising", delay, door, path: [out, [this.room.rows ? 0 : out[0] * 0.5, z], [x, z]] });
   }
 
   private leave(person: Person, delay: number) {
-    Object.assign(person, { stage: "leaving", delay, path: [...person.path, [DOOR, person.door], [OUTSIDE, person.door + (this.random() - 0.5)]] });
+    Object.assign(person, { stage: "leaving", delay, path: [...person.path, [this.side * DOOR, person.door], [this.side * OUTSIDE, person.door + (this.random() - 0.5)]] });
   }
 
   private arrive(person: Person, delay: number) {
@@ -165,8 +169,8 @@ export class Passengers {
     const door = this.nearestDoor(place.z);
     const out = this.stepOut(place);
     Object.assign(person, {
-      stage: "arriving", delay, place, door, x: OUTSIDE, z: door + (this.random() - 0.5) * 0.6, turn: -Math.PI / 2, up: 1, yaw: 0, nod: 0,
-      path: [[DOOR, door], [-0.5, door], [this.room.rows ? 0 : out[0] * 0.5, door], out, [place.x, place.z]],
+      stage: "arriving", delay, place, door, x: this.side * OUTSIDE, z: door + (this.random() - 0.5) * 0.6, turn: (this.side * Math.PI) / 2, up: 1, yaw: 0, nod: 0,
+      path: [[this.side * DOOR, door], [this.side * 0.5, door], [this.room.rows ? 0 : out[0] * 0.5, door], out, [place.x, place.z]],
     });
   }
 
@@ -176,6 +180,7 @@ export class Passengers {
     this.swing(dt, motion);
     if (motion.soon && !this.ready && !motion.open) {
       this.ready = true;
+      this.side = motion.side;
       for (const person of this.people) if (person.stage === "settled") {
         // Everyone looks up at the screens for a moment
         if (this.random() < 0.5) Object.assign(person, { aim: { yaw: (this.random() - 0.5) * 0.9, nod: 0.24 }, bored: 1.5 + this.random() * 2.5 });
@@ -184,7 +189,10 @@ export class Passengers {
     }
     if (motion.open !== this.wasOpen) {
       this.wasOpen = motion.open;
-      if (motion.open) this.opened(motion.last);
+      if (motion.open) {
+        this.side = motion.side;
+        this.opened(motion.last);
+      }
       else this.shut();
     }
     for (const person of this.people) this.move(person, dt);
@@ -208,7 +216,7 @@ export class Passengers {
   private shut() {
     this.ready = false;
     for (const person of this.people) {
-      if (person.x < DOOR + 0.15) Object.assign(person, { stage: "away", place: undefined, path: [] });
+      if (person.x * this.side > DOOR - 0.15) Object.assign(person, { stage: "away", place: undefined, path: [] });
       else if (person.stage === "leaving") Object.assign(person, { stage: "arriving", path: [this.stepOut(person.place!), [person.place!.x, person.place!.z]] });
     }
   }
@@ -244,7 +252,7 @@ export class Passengers {
       else if (person.stage === "arriving") Object.assign(person, { stage: "settled", bored: 1 + this.random() * 3 });
       return;
     }
-    if (person.stage === "waiting") person.turn = turnTo(person.turn, Math.PI / 2, 1 - Math.exp(-dt * 5));
+    if (person.stage === "waiting") person.turn = turnTo(person.turn, (-this.side * Math.PI) / 2, 1 - Math.exp(-dt * 5));
     if (person.stage !== "settled") return;
     const { turn, sitting } = person.place!;
     person.turn = turnTo(person.turn, turn, 1 - Math.exp(-dt * 6));

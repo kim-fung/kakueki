@@ -2,10 +2,8 @@ import * as THREE from "three";
 import { getKit, type Kit } from "./kit.ts";
 import { Layout } from "./layout.ts";
 import { seeded } from "./service.ts";
-import type { Route, RouteData, Span } from "./track.ts";
+import { PLATFORM_BACK, PLATFORM_FRONT, type Route, type RouteData, type Span } from "./track.ts";
 
-export const PLATFORM_BACK = 126;
-export const PLATFORM_FRONT = 14;
 /** How far the approach cutting reaches in front of a tunnel. */
 export const CUTTING = 70;
 export const STREET_Y = -0.5;
@@ -78,8 +76,21 @@ export class Site {
     return result;
   }
 
+  /** Distance from the middle of the nearest track to the edge of the line on either side, where it is `wide` in most places and `tight` on a slim viaduct or beside an island platform. */
+  edge(s: number, side: number, wide: number, tight: number) {
+    const { route } = this;
+    const near = Math.max(route.slimAt(s), side > 0 ? route.swingAt(s) : 0);
+    const distance = wide + (tight - wide) * near;
+    return side < 0 ? -distance : route.secondTrackAt(s) + distance;
+  }
+
   inStation(s: number, margin = 0) {
     return this.data.stations.some((st) => s > st.stop - PLATFORM_BACK - margin && s < st.stop + PLATFORM_FRONT + margin);
+  }
+
+  /** Whether there are platforms on the outside of the tracks here. */
+  hasSidePlatforms(s: number, margin = 0) {
+    return this.data.stations.some((st) => !st.island && s > st.stop - PLATFORM_BACK - margin && s < st.stop + PLATFORM_FRONT + margin);
   }
 
   nearCrossing(s: number, margin: number) {

@@ -34,7 +34,7 @@ function closeness(s: number, spans: Span[]) {
 const standAhead = ({ position, velocity }: Sim) => position + 45 + Math.max(velocity, 4) * 5;
 
 const blocked = (route: Route, s: number) =>
-  route.inTunnel(s, 25) || route.onBridge(s, 6) || route.data.stations.some((st) => s > st.stop - 140 && s < st.stop + 24)
+  route.inTunnel(s, 25) || route.onBridge(s, 6) || route.swingAt(s) > 0 || route.data.stations.some((st) => s > st.stop - 140 && s < st.stop + 24)
   || route.data.crossings.some((c) => Math.abs(c - s) < 9);
 
 /** Places the camera for each way of watching the train. */
@@ -167,8 +167,9 @@ export class CameraRig {
       set(target, s + 9, 14, 2.3);
     } else if (view === "platform") {
       const stop = this.platformStop(sim)!;
-      set(eye, stop + 4.5, -3.5, 2.85);
-      set(target, Math.min(Math.max(front - 4, stop - 90), stop + 60), front > stop + 4 ? 1 : -0.4, 2.2);
+      const side = route.doorSideAt(stop);
+      set(eye, stop + 4.5, side * 3.5, 2.85);
+      set(target, Math.min(Math.max(front - 4, stop - 90), stop + 60), side * (front > stop + 4 ? -1 : 0.4), 2.2);
     } else if (view === "orbit") {
       const { heading } = route.trackAt(front - length * 0.45);
       set(target, front - length * 0.45, 0, 2);

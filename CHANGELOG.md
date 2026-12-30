@@ -1,5 +1,16 @@
 # Changelog 更新履歴
 
+## 3.10.0
+
+- **Island platforms 島式ホーム:** at Hotarugaoka, Isonoki, Yukimi-Onsen and Shiromi the platform now stands between the two tracks, so the doors open on the right. The other track swings out around it.
+  - The announcements say which side to get off, and people on board get up and wait by the right doors.
+  - With nothing on the left, there is a clear view of the cherry trees at Hotarugaoka and the castle at Shiromi.
+- **A slimmer viaduct 高架線:** nearly half of the Tenku Line's viaduct is now only just wider than the trains, with low railings, so you can see the streets below from the cab. Over the river and five of the roads, steel girders carry the rails and there is no floor at all.
+- The blocks of flats at Subarudai are painted in soft colours, with pictures of stars, birds and flowers on their end walls, bedding airing on the balconies and hedges in bloom. Each block's number is now on a small plate.
+- Train doors on both sides are real ones, seen from inside the train too.
+- Kitsunebi sits further from Tsukimidai on the metro map, with a clear bend towards the north.
+- New pictures for Missions and Today's challenge on the start screen.
+
 ## 3.9.4
 
 - The picture for Autopilot on the start screen shows the driver at the controls again.

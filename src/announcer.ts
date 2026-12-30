@@ -52,10 +52,10 @@ export function createAnnouncements({ route, service, train, stops, opposing }: 
       slow: ["この先、線路の工事のため、速度を落として運転いたします。", station, "We will be slowing down for track work ahead."],
       crowd: ["発車まで、しばらくお待ちください。", station, "We will be leaving shortly. Thank you for waiting."],
     } satisfies Record<Incident["kind"], [string, number, string]>)[kind]),
-    approaching: (station: number) => announcement(
-      "まもなく、{name}です。左側のドアが開きます。", station,
-      `Arriving soon at ${stations[station].name}. Doors open on the left.`,
-    ),
+    approaching: (station: number) => {
+      const [side, way] = stations[station].island ? ["右側", "right"] : ["左側", "left"];
+      return announcement(`まもなく、{name}です。${side}のドアが開きます。`, station, `Arriving soon at ${stations[station].name}. Doors open on the ${way}.`);
+    },
     arrived: (station: number) => announcement(
       isTerminus(station) ? "{name}、終点です。ご乗車ありがとうございました。" : "{name}、{name}です。", station,
       isTerminus(station) ? `${stations[station].name}, the last stop. Thank you for travelling with us.` : `This is ${stations[station].name}.`,

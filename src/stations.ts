@@ -1,14 +1,15 @@
 import * as THREE from "three";
 import { figureGeometry } from "./figures.ts";
+import { STAIRS, buildIsland } from "./island.ts";
 import { size } from "./layout.ts";
 import { LINE_COLORS } from "./map.ts";
 import { block, cityMaterial, merge, paint } from "./models.ts";
 import { Crowd, catGeometry } from "./people.ts";
 import { Gates, buildQueueMarks } from "./platform.ts";
 import { seeded } from "./service.ts";
-import { PLATFORM_BACK, PLATFORM_FRONT, type Site } from "./site.ts";
+import type { Site } from "./site.ts";
 import { canvasTexture, departureBoard, grainTexture, stationSign, stopMarker, vendingMachine } from "./textures.ts";
-import type { Place } from "./track.ts";
+import { ISLAND_OFFSET, PLATFORM_BACK, PLATFORM_FRONT, type Place } from "./track.ts";
 
 /** Waiting passengers at a city platform and at a quieter one, and how many get off each train. */
 const [BUSY, QUIET, LEAVING] = [48, 18, 28];
@@ -109,7 +110,8 @@ function createStationLook(site: Site, { shape, roof, trim, pattern, posts: [pos
   };
 }
 
-const stationLooks = new Map<Place, ReturnType<typeof createStationLook>>();
+export type StationStyle = ReturnType<typeof createStationLook>;
+const stationLooks = new Map<Place, StationStyle>();
 function lookOf(site: Site, place: Place) {
   if (!stationLooks.has(place)) stationLooks.set(place, createStationLook(site, STATION_LOOKS[place]));
   return stationLooks.get(place)!;
@@ -185,7 +187,8 @@ function kioskGeometry() {
   ]);
 }
 
-let stationKit: ReturnType<typeof createStationKit> | undefined;
+export type StationKit = ReturnType<typeof createStationKit>;
+let stationKit: StationKit | undefined;
 
 const markers = new Map<number, THREE.Texture>();
 /** Makes the stopping points at every platform match the length of the train. */
@@ -207,12 +210,14 @@ export interface Passengers {
 }
 
 export function buildStations(site: Site, destination?: string): Passengers {
-  const { layout, kit, data, other, random } = site;
+  const { layout, kit, data, random } = site;
   const parts = (stationKit ??= createStationKit(site));
   const terminus = data.stations[data.stations.length - 1];
 
   const platforms = data.stations.map((station, index) => {
-    const { stop } = station;
+    const { stop, island } = station;
+    /** Everyone's places are worked out for a platform on the left, and mirrored for one on the right. */
+    const hand = island ? -1 : 1;
     const from = stop - PLATFORM_BACK;
     const to = stop + PLATFORM_FRONT;
     const signMaterial = kit.bright(new THREE.MeshBasicMaterial({ map: stationSign(station.kanji, station.name) }), 0.9, 0.85);
@@ -222,10 +227,11 @@ export function buildStations(site: Site, destination?: string): Passengers {
     const busy = site.deck > 0 || site.route.sceneryAt(stop) === "city";
     // Country platforms only have a roof over the middle, with lamps along the rest
     const [roofFrom, roofTo] = busy ? [from + 4, to - 4] : [stop - 70, stop + 10];
-    const second = other || (data.loop?.station === index ? site.route.secondTrackAt(stop) : 0);
-    const sides = second ? [-1, 1] : [-1];
+    const second = site.route.secondTrackAt(stop);
+    const sides = island ? [] : second ? [-1, 1] : [-1];
     const lateral = (side: number) => (x: number) => (side < 0 ? -x : second + x);
     const chance = seeded(stop + 7);
+    if (island) buildIsland(site, { station, second, roof: [roofFrom, roofTo], busy, parts, look, sign: signMaterial });
     for (const side of sides) {
       const at = lateral(side);
       const span = (points: [number, number][]) => {
@@ -289,35 +295,37 @@ export function buildStations(site: Site, destination?: string): Passengers {
     }
     for (const s of [stop - 104, stop - 50]) {
       if (s < roofFrom) continue;
-      layout.add(parts.board, boardMaterial, s, layout.place(s, -4.1, 3.95));
-      layout.add(parts.hanging, signMaterial, s + 24, layout.place(s + 24, -4.1, 3.95));
+      const x = island ? second / 2 : -4.1;
+      layout.add(parts.board, boardMaterial, s, layout.place(s, x, 3.95));
+      layout.add(parts.hanging, signMaterial, s + 24, layout.place(s + 24, x, 3.95));
     }
 
     const marker = new THREE.Mesh(kit.plate, parts.marker);
-    marker.applyMatrix4(layout.place(stop + 5, -2, 2.7));
+    marker.applyMatrix4(layout.place(stop + 5, -2 * hand, 2.7));
     layout.addMesh(marker, stop);
-    layout.add(kit.post, kit.props, stop, layout.place(stop + 5.06, -2, 1.1, 0, size(1, 1.7, 1)));
+    layout.add(kit.post, kit.props, stop, layout.place(stop + 5.06, -2 * hand, 1.1, 0, size(1, 1.7, 1)));
     layout.add(kit.box, kit.props, stop, layout.place(stop, 0, -0.12, 0, size(1, 0.06, 0.3)), new THREE.Color(0xff8a1f));
 
     // A member of staff watches the train in, and the station cat has a favourite bench
     const staff = new Crowd(site, 1, { s: stop, coats: [new THREE.Color(0x1d2947)], role: "uniform" });
-    staff.place(0, stop + 6.5, -3.4, 1.1, -Math.PI / 2 - 0.5, 1.03);
+    staff.place(0, stop + 6.5, -3.4 * hand, 1.1, (-Math.PI / 2 - 0.5) * hand, 1.03);
     staff.settle();
-    if (index % 2) layout.add(parts.cats[(index >> 1) % 3], kit.props, stop - 14, layout.place(stop - 13.2, -6.6, 1.57, 1.4));
+    if (index % 2) layout.add(parts.cats[(index >> 1) % 3], kit.props, stop - 14, island ? layout.place(stop - 12.4, second / 2 - 0.3, 1.57, -1.4) : layout.place(stop - 13.2, -6.6, 1.57, 1.4));
 
     // Trains that call at the other line's platforms have doors in different places, so screen doors wouldn't fit them
-    const gates = !destination && GATED.includes(place) ? new Gates(site, stop, sides.map(lateral), LINE_COLORS[data.id]) : undefined;
+    const gates = !destination && GATED.includes(place) ? new Gates(site, stop, island ? [(x) => x, (x) => second - x] : sides.map(lateral), LINE_COLORS[data.id]) : undefined;
     const count = busy ? BUSY : QUIET;
     const people = Array.from({ length: count }, () => ({
       // Most queue, and the rest stand about near a door
       queues: random() < 0.7, door: random(), aside: (random() - 0.5) * 7, back: random(), delay: random(), height: 0.94 + random() * 0.12, turn: (random() - 0.5),
       s: 0, x: 0, facing: 0, gate: 0, wait: 0,
     }));
-    return { stop, people, gates, mark: buildQueueMarks(site, stop), crowd: new Crowd(site, count, { s: stop }) };
+    return { stop, hand, people, gates, mark: buildQueueMarks(site, stop, hand), crowd: new Crowd(site, count, { s: stop }) };
   });
 
   // The same few passengers get off at whichever station the train has reached
   const leaving = new Crowd(site, LEAVING);
+  let leavingBy = 1;
   const leavers = Array.from({ length: LEAVING }, () => ({
     s: 0, x: 0, gate: 0, delay: 0, exit: 0, lane: 0, walked: 0, active: false, height: site.between(0.92, 1.06), speed: site.between(1.15, 1.6),
   }));
@@ -330,16 +338,20 @@ export function buildStations(site: Site, destination?: string): Passengers {
       if (p.delay > 0) return;
       const step = p.speed * dt;
       p.walked += step;
-      const outward = p.x > p.lane;
+      const outward = p.s > p.exit + 8 && p.x > p.lane;
       if (outward) {
         // Through the gap in the screen doors, even if the train stopped a little way off
         if (p.x > EDGE) p.s += (p.gate - p.s) * Math.min(step / (p.x - EDGE), 1);
         p.x -= step;
-      } else p.s -= step; // They head for the stairs at the back of the platform
+      } else {
+        // They head for the stairs at the back of the platform
+        p.s -= step;
+        if (leavingBy < 0 && p.s < p.exit + 8) p.x += (-ISLAND_OFFSET / 2 + (p.lane + 3.4) * 0.4 - p.x) * Math.min(step / 3, 1);
+      }
       if (p.s < p.exit) {
         p.active = false;
         leaving.hide(i);
-      } else leaving.place(i, p.s, p.x, 1.1, outward ? Math.PI / 2 : Math.PI, p.height, p.walked);
+      } else leaving.place(i, p.s, p.x * leavingBy, 1.1, outward ? (Math.PI / 2) * leavingBy : Math.PI, p.height, p.walked);
     });
     leaving.commit();
   });
@@ -347,7 +359,7 @@ export function buildStations(site: Site, destination?: string): Passengers {
   let doors: number[] = [];
   const prepare: Passengers["prepare"] = (next, length) => {
     doors = next;
-    platforms.forEach(({ stop, people, gates, mark, crowd }, station) => {
+    platforms.forEach(({ stop, hand, people, gates, mark, crowd }, station) => {
       gates?.fit(doors, length);
       mark(doors);
       const queues = doors.map(() => 0);
@@ -361,7 +373,7 @@ export function buildStations(site: Site, destination?: string): Passengers {
           const aside = place % 2 ? 1 : -1;
           p.gate += aside * 0.27;
           Object.assign(p, { s: p.gate + aside * 0.28, x: -3.02 - row * 0.74, facing: -Math.PI / 2 + p.turn * 0.35, wait: 0.2 + row * 0.08 + p.delay * 0.05 });
-        } else Object.assign(p, { s: Math.min(p.gate + p.aside, stop + 8), x: -3.9 - p.back * 2.1, facing: p.turn * Math.PI * 2, wait: 0.12 + p.delay * 0.2 });
+        } else Object.assign(p, { s: Math.min(p.gate + p.aside, stop + 8), x: hand < 0 ? (p.back < 0.7 ? -3.1 - p.back * 0.7 : -4.1 - p.back * 2) : -3.9 - p.back * 2.1, facing: p.turn * Math.PI * 2, wait: 0.12 + p.delay * 0.2 });
       }
       setBoarding(station, 0, stop);
       crowd.settle();
@@ -369,25 +381,28 @@ export function buildStations(site: Site, destination?: string): Passengers {
   };
 
   const alight: Passengers["alight"] = (station, front) => {
-    const { stop } = data.stations[station];
+    const { stop, island } = data.stations[station];
+    leavingBy = island ? -1 : 1;
     leavers.forEach((p, i) => {
       leaving.hide(i);
       const door = doors[i % doors.length];
       const wander = (random() - 0.5) * 0.5;
       Object.assign(p, {
         active: true, s: front - door + wander, gate: stop - door + wander, x: ABOARD, delay: 0.9 + random() * 1.6,
-        lane: -3.1 - random() * 2.6, exit: stop - PLATFORM_BACK + 1, walked: random() * 5,
+        // Along the near side of an island, clear of the seats and posts in its middle
+        lane: -3.1 - random() * (island ? 0.45 : 2.6), exit: stop - (island ? STAIRS + 1.5 : PLATFORM_BACK - 1), walked: random() * 5,
       });
     });
     leaving.commit();
   };
 
   const setBoarding: Passengers["setBoarding"] = (station, progress, front) => {
-    const { stop, crowd, people } = platforms[station];
+    const { stop, hand, crowd, people } = platforms[station];
+    const put = (i: number, s: number, x: number, facing: number, height: number, walked = 0) => crowd.place(i, s, x * hand, 1.1, facing * hand, height, walked);
     people.forEach((p, i) => {
       const seconds = (progress - p.wait) * BOARDING;
       if (seconds <= 0) {
-        crowd.place(i, p.s, p.x, 1.1, p.facing, p.height);
+        put(i, p.s, p.x, p.facing, p.height);
         return;
       }
       // First to the gap in front of the door, then across it
@@ -398,10 +413,10 @@ export function buildStations(site: Site, destination?: string): Passengers {
       const pace = Math.max(PACE, (first + across) / ((0.97 - p.wait) * BOARDING));
       const walked = seconds * pace;
       if (walked >= first + across) crowd.hide(i);
-      else if (walked < first) crowd.place(i, p.s + (ds * walked) / first, p.x + (dx * walked) / first, 1.1, Math.atan2(-dx, ds), p.height, walked);
+      else if (walked < first) put(i, p.s + (ds * walked) / first, p.x + (dx * walked) / first, Math.atan2(-dx, ds), p.height, walked);
       else {
         const t = (walked - first) / across;
-        crowd.place(i, p.gate + offset * t, EDGE + (ABOARD - EDGE) * t, 1.1, -Math.PI / 2, p.height, walked);
+        put(i, p.gate + offset * t, EDGE + (ABOARD - EDGE) * t, -Math.PI / 2, p.height, walked);
       }
     });
     crowd.commit();

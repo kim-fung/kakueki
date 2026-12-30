@@ -131,8 +131,8 @@ export class Gates {
 
 let marks: { material: THREE.MeshStandardMaterial; shape: THREE.BufferGeometry } | undefined;
 
-/** Lines and footprints on the floor that show where to queue. Returns what moves them to match a train's doors. */
-export function buildQueueMarks(site: Site, stop: number) {
+/** Lines and footprints on the floor that show where to queue. `hand` is -1 for a platform on the right. Returns what moves them to match a train's doors. */
+export function buildQueueMarks(site: Site, stop: number, hand: number) {
   marks ??= {
     // Drawn with the train to the right
     material: cityMaterial({
@@ -172,7 +172,7 @@ export function buildQueueMarks(site: Site, stop: number) {
   site.updates.push((_, __, position) => { mesh.visible = Math.abs(position - stop) < 260; });
   return (doors: number[]) => {
     mesh.count = doors.length;
-    doors.forEach((d, i) => mesh.setMatrixAt(i, site.layout.place(stop - d, -3.52, DECK + 0.016)));
+    doors.forEach((d, i) => mesh.setMatrixAt(i, site.layout.place(stop - d, -3.52 * hand, DECK + 0.016, hand < 0 ? Math.PI : 0)));
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
   };

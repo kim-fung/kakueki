@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import type { Aspect } from "./sim.ts";
-import { PLATFORM_BACK, PLATFORM_FRONT, type Site } from "./site.ts";
+import type { Site } from "./site.ts";
 import { size } from "./layout.ts";
 import { gradeSign, speedSign, warningSign } from "./textures.ts";
-import type { Span } from "./track.ts";
+import { PLATFORM_BACK, PLATFORM_FRONT, type Span } from "./track.ts";
 import { block, carGeometry, cityMaterial, lightFog, merge, paint, tube } from "./models.ts";
 import { Crowd } from "./people.ts";
 
@@ -14,8 +14,11 @@ export function buildTrack(site: Site) {
   const { loop } = data;
   const shift = (s: number) => route.secondTrackAt(s);
 
-  for (const { from, to } of site.except(site.deck ? [] : data.bridges)) {
-    layout.ribbon([[-3.2, -0.62], [-2.1, -0.24], [other + 2.1, -0.24], [other + 3.2, -0.62]], from, to, kit.ballast, 2.2);
+  for (const { from, to } of site.except(site.deck ? data.open ?? [] : data.bridges)) {
+    layout.ribbon((s) => {
+      const second = other && shift(s);
+      return [[site.edge(s, -1, 3.2, 2.75), -0.62], [-2.1, -0.24], [second + 2.1, -0.24], [other ? site.edge(s, 1, 3.2, site.deck ? 2.75 : 2.3) : 3.2, -0.62]];
+    }, from, to, kit.ballast, 2.2);
   }
   const rails = (from: number, to: number, offset?: (s: number) => number) => {
     for (const x of [-0.55, 0.55]) {
@@ -25,9 +28,9 @@ export function buildTrack(site: Site) {
     }
   };
   rails(0, end);
-  if (other) rails(0, end, () => other);
+  if (other) rails(0, end, shift);
   if (loop) {
-    layout.ribbon([[-1, -0.23], [2.1, -0.24], [3.2, -0.62]], loop.from, loop.to, kit.ballast, 2.2, shift);
+    layout.ribbon([[-3.2, -0.63], [-2.1, -0.25], [-1, -0.25], [2.1, -0.25], [3.2, -0.63]], loop.from, loop.to, kit.ballast, 2.2, shift);
     rails(loop.from, loop.to, shift);
   }
   const sleeper = block(2, 0.14, 0.24, 0, 0, 0, 0x8f887e);
@@ -47,21 +50,23 @@ export function buildTrack(site: Site) {
     ...Array.from({ length: 12 }, (_, i) => block(0.006, 0.5, 0.05, -0.46 + i * 0.084, 0, 0, 0x7c838a)),
   ]);
   const insulator = merge([0, 0.12, 0.24].map((y) => tube(0.08, 0.05, 0, y, 0, 0x7a4a34, 8)));
-  const leftMast = (s: number) => (site.inStation(s, 4) ? -7.55 : other ? -4.6 : -3.3);
+  const leftMast = (s: number) => (site.hasSidePlatforms(s, 4) ? -7.55 : other ? site.edge(s, -1, 4.6, 3.1) : -3.3);
+  const rightMast = (s: number) => (site.hasSidePlatforms(s, 4) ? other + 7.55 : other ? site.edge(s, 1, 4.6, site.deck ? 3.1 : 2.45) : route.secondTrackAt(s) + 3);
   const hidden = (s: number) => route.inTunnel(s, 3);
   for (let s = 20; s < end; s += 40) {
     const left = leftMast(s);
     const second = route.secondTrackAt(s);
-    const right = other || second > 0 ? (site.inStation(s, 4) ? Math.max(other, second) + 7.55 : Math.max(other, second) + 4.6) : 1.2;
+    const right = other || second > 0 ? rightMast(s) : 1.2;
     const covered = hidden(s);
-    if (!covered && !route.onBridge(s, 1)) {
+    if (!covered && (site.deck || !route.onBridge(s, 1))) {
       layout.add(mast, kit.props, s, layout.place(s, left, 0));
       if (other || second > 0) layout.add(mast, kit.props, s, layout.place(s, right, 0));
       layout.add(beam, kit.props, s, layout.place(s, (left + right) / 2, 6.9, 0, size(right - left, 1, 1)));
+      if (route.isOpen(s)) layout.add(kit.box, kit.props, s, layout.place(s, (left + right) / 2, -0.72, 0, size(right - left + 0.5, 0.3, 0.3)), new THREE.Color(0x7c838a));
     }
     const tracks = second > 0.5 ? [0, second] : [0];
     for (const x of tracks) {
-      const next = x ? Math.max(route.secondTrackAt(s + 40), other) || 0 : 0;
+      const next = x ? route.secondTrackAt(s + 40) : 0;
       if (!covered) layout.add(insulator, kit.props, s, layout.place(s, x, 6.3));
       if (!covered && !hidden(s + 40)) site.cable(s, x, 6.3, s + 40, next, 6.3, 0.55, 8);
       site.cable(s, x - 0.1, 5.2, s + 20, (x + next) / 2 + 0.1, 5.2, 0, 2);
@@ -76,27 +81,48 @@ export function buildTrack(site: Site) {
   }
 
   // Trackside walls, broken up at stations, crossings, bridges and cuttings
+  const rail = new THREE.Color(0xc9ccc6);
   const fencePost = merge([
     block(0.06, 1.1, 0.06, 0, 0.55, 0, 0xc9ccc6),
     ...[0.35, 0.7, 1.05].map((y) => block(0.035, 0.035, 2, 0, y, -1, 0xc9ccc6)),
   ]);
-  const walls = other ? [-5.7, other + 5.5] : [-4.4];
+  /** Where the inside of each wall stands. */
+  const walls = other ? [(s: number) => site.edge(s, -1, 5.5, 2.75), (s: number) => site.edge(s, 1, 5.5, site.deck ? 2.75 : 1.95)] : [() => -4.2];
+  const platforms = data.stations.map((st) => ({ island: st.island, from: st.stop - PLATFORM_BACK - 3, to: st.stop + PLATFORM_FRONT + 3 }));
   const gaps = [
-    ...data.stations.map((st) => ({ from: st.stop - PLATFORM_BACK - 3, to: st.stop + PLATFORM_FRONT + 3 })),
+    ...platforms,
     ...data.crossings.map((c) => ({ from: c - 6, to: c + 6 })),
+    ...(data.open ?? []),
     ...(site.deck ? [] : data.bridges.map((z) => ({ from: z.from - 1, to: z.to + 1 }))),
     ...data.tunnels.map((z) => ({ from: z.from - site.cutting, to: z.to + site.cutting })),
   ];
   // Taller along the edge of a viaduct
-  const top = site.deck ? 0.55 : 0.15;
+  const top = (s: number) => (site.deck ? 0.55 - 0.5 * route.slimAt(s) : 0.15);
+  const strut = (a: [number, number, number], b: [number, number, number]) => layout.add(kit.box, kit.lowProps, a[0], layout.strut(a, b, 0.035), rail);
   // Where a single line runs through the city, there are streets on its right as well
   const open = site.except([...gaps, ...data.scenery.filter((z) => z.kind !== "city")]);
-  for (const { from, to, x } of [
-    ...site.except(gaps).flatMap((z) => walls.map((x) => ({ ...z, x }))), ...(other ? [] : open.map((z) => ({ ...z, x: 4.2 }))),
+  // They carry on past an island platform
+  const beside = platforms.filter((z) => z.island).map(({ from, to }) => ({ from: from + 0.1, to: to - 0.1 }));
+  for (const { from, to, wall } of [
+    ...[...site.except(gaps), ...beside].flatMap((z) => walls.map((wall) => ({ ...z, wall }))), ...(other ? [] : open.map((z) => ({ ...z, wall: () => 4.2 }))),
   ]) {
-    if (site.blocked((from + to) / 2, x, 5)) continue;
-    layout.ribbon([[x, -0.62], [x, top], [x + 0.2, top], [x + 0.2, -0.62]], from, to, kit.concrete);
-    for (let s = from; s < to - 2; s += 2) layout.add(fencePost, kit.lowProps, s, layout.place(s, x + 0.1, 0.15));
+    if (site.blocked((from + to) / 2, wall((from + to) / 2), 5)) continue;
+    const out = (s: number) => wall(s) + Math.sign(wall(s)) * 0.2;
+    layout.ribbon((s) => {
+      const [left, right] = [wall(s), out(s)].sort((a, b) => a - b);
+      return [[left, -0.62], [left, top(s)], [right, top(s)], [right, -0.62]];
+    }, from, to, kit.concrete);
+    for (let s = from; s < to - 2; s += 2) {
+      const [x, next] = [(wall(s) + out(s)) / 2, (wall(s + 2) + out(s + 2)) / 2];
+      const [y, tall] = [site.deck ? top(s) - 0.4 : 0.15, route.slimAt(s) ? 0.92 : 1];
+      if (Math.abs(next - x) < 0.02 && !route.slimAt(s)) {
+        layout.add(fencePost, kit.lowProps, s, layout.place(s, x, y));
+        continue;
+      }
+      // Rails that follow a wall as it bends, and fewer of them where there is something to see
+      layout.add(kit.box, kit.lowProps, s, layout.place(s, x, y + tall * 0.55, 0, size(0.05, tall * 1.1, 0.05)), rail);
+      for (const high of route.slimAt(s) > 0.5 ? [0.72, 1.05] : [0.35, 0.7, 1.05]) strut([s, x, y + high * tall], [s + 2, next, y + high * tall]);
+    }
   }
 
   buildGradePosts(site);
@@ -137,6 +163,7 @@ export function buildSignals(site: Site) {
   const colors: Record<Aspect, number> = { green: 0x2dff9a, yellow: 0xffb21e, red: 0xff2414 };
   const lamps = data.signals.map((s) => {
     layout.add(body, kit.props, s, layout.place(s, -2.95, 0));
+    if (site.route.isOpen(s)) layout.add(kit.box, kit.props, s, layout.place(s, -1.9, -0.62, 0, size(2.4, 0.2, 0.2)), new THREE.Color(0x7b8086));
     return aspects.map((aspect, i) => {
       const y = 4.56 - i * 0.46;
       const lamp = new THREE.Mesh(lens, new THREE.MeshBasicMaterial({ color: 0x101010, fog: false }));
@@ -248,7 +275,7 @@ export function buildWorks(site: Site) {
     group.visible = zone !== undefined;
     for (let i = 0; i < 5; i++) crew.hide(i);
     if (zone) {
-      const beside = (s: number) => (route.onBridge(s, 2) || route.inTunnel(s, 2) ? -2.45 : -3.9);
+      const beside = (s: number) => (route.onBridge(s, 2) || route.inTunnel(s, 2) || route.slimAt(s) ? -2.25 : -3.9);
       const stand = (mesh: THREE.Object3D, s: number, x: number, y: number, scale = 1) => {
         layout.place(s, x, y, 0, size(scale, scale, scale)).decompose(mesh.position, mesh.quaternion, mesh.scale);
       };

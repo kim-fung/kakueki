@@ -6,7 +6,7 @@ import { Autopilot } from "../src/autopilot.ts";
 import { FLEET, LONGEST_TRAIN, type TrainId } from "../src/fleet.ts";
 import { SEASONS, SKIES, WEATHERS, createPlan, dailyChallenge, dayKey, seasonOn, seeded, skiesIn, weatherIn, type Season, type Service } from "../src/service.ts";
 import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
-import { LOOP_TAPER, ROUTES, otherEnd, type RouteId } from "../src/track.ts";
+import { ISLAND_OFFSET, ISLAND_ROOM, PLATFORM_BACK, PLATFORM_FRONT, ROUTES, otherEnd, type RouteId } from "../src/track.ts";
 import { VIEWS } from "../src/camera.ts";
 
 import { createAnnouncements } from "../src/announcer.ts";
@@ -19,7 +19,6 @@ import { MISSIONS, missionPlan, missionTrip, tripOf, type Mission } from "../src
 import { changesOn, connectionAt, type Leg } from "../src/network.ts";
 import { MOST, Passengers, type Motion, type Place, type Room } from "../src/passengers.ts";
 import { figureGeometry } from "../src/figures.ts";
-import { PLATFORM_BACK, PLATFORM_FRONT } from "../src/site.ts";
 import { Seasons } from "../src/seasons.ts";
 import { lineCards, missionCards, seasonCards, timeCards, trainCards, weatherCards } from "../src/setup.ts";
 import { hasScene, stampPicture } from "../src/stamps.ts";
@@ -228,7 +227,6 @@ test("passing a red signal stops the train, costs points and never causes a coll
 test("on the single line, trains only ever pass each other inside the loop", () => {
   for (let seed = 1; seed <= 24; seed++) {
     const route = seed % 2 ? "shiokaze" : "yukimi";
-    const { loop } = ROUTES[route].data;
     const sim = new Sim(undefined, { route, short: false }, createPlan(new Sim(undefined, { route }).service, seed));
     const pilot = new Autopilot();
     let met = false;
@@ -241,7 +239,7 @@ test("on the single line, trains only ever pass each other inside the loop", () 
       const [from, to] = [Math.max(sim.position - sim.train.length, other.position), Math.min(sim.position, other.position + LONGEST_TRAIN)];
       if (from >= to) continue;
       met = true;
-      assert.ok(from > loop!.from + LOOP_TAPER && to < loop!.to - LOOP_TAPER, `side by side from ${from} to ${to}`);
+      assert.ok([from, to].every((s) => ROUTES[route].secondTrackAt(s) > 3.5), `side by side from ${from} to ${to}`);
     }
     assert.ok(met, `seed ${seed}: trains never met`);
   }
@@ -475,6 +473,48 @@ test("routes are laid out sensibly", () => {
   }
 });
 
+test("the second track swings out around an island platform and comes back before anything is in its way", () => {
+  for (const id of routes) {
+    const route = ROUTES[id];
+    const { stations, crossings, tunnels, loop, otherTrack, transfers, length } = route.data;
+    const islands = stations.filter((st) => st.island);
+    assert.equal(islands.length, 1, id);
+    for (const { name, stop } of islands) {
+      const [from, to] = [stop - PLATFORM_BACK, stop + PLATFORM_FRONT];
+      for (let s = from; s <= to; s++) assert.equal(route.secondTrackAt(s), ISLAND_OFFSET, `${name} at ${s}`);
+      const [start, end] = loop ? [loop.from, loop.to] : [from - ISLAND_ROOM, to + ISLAND_ROOM];
+      for (const s of [start, end]) assert.equal(route.secondTrackAt(s), otherTrack);
+      assert.ok(crossings.every((c) => c < start - 6 || c > end + 6) && tunnels.every((z) => z.to < start - 6 || z.from > end + 6), name);
+      assert.ok(transfers.every((t) => stations[t.station].name !== name), `${name} is shared with another line`);
+      // No sharper than any other set of points
+      for (let s = start; s < end; s++) assert.ok(Math.abs(route.secondTrackAt(s + 1) - route.secondTrackAt(s)) < 0.18);
+    }
+    for (let s = 0; s < length; s += 10) assert.equal(route.doorSideAt(s), islands.some(({ stop }) => s > stop - PLATFORM_BACK && s < stop + PLATFORM_FRONT) ? 1 : -1);
+  }
+});
+
+test("the viaduct is only slim where there are no platforms beside it, and only open where it is slim", () => {
+  const route = ROUTES.tenku;
+  const { slim, open, stations, tunnels, roads, bridges } = route.data;
+  for (const { stop, island } of stations) for (let s = stop - PLATFORM_BACK; s <= stop + PLATFORM_FRONT; s++) assert.equal(route.slimAt(s), island ? 1 : 0, `at ${s}`);
+  for (const z of tunnels) for (let s = z.from - 5; s <= z.to + 5; s++) assert.equal(route.slimAt(s), 0);
+  for (const z of open!) {
+    for (let s = z.from; s <= z.to; s++) assert.ok(route.slimAt(s) === 1 && route.secondTrackAt(s) === route.data.otherTrack, `at ${s}`);
+    assert.ok([...roads!, ...bridges.map((b) => (b.from + b.to) / 2)].some((c) => c > z.from && c < z.to), `nothing to see at ${z.from}`);
+  }
+  assert.ok(slim!.reduce((sum, z) => sum + z.to - z.from, 0) < route.data.length * 0.6);
+});
+
+test("the announcer says which side the doors open on", () => {
+  for (const route of routes) {
+    const { approaching } = createAnnouncements(new Sim(undefined, { route }));
+    ROUTES[route].data.stations.forEach(({ island }, i) => {
+      assert.match(approaching(i).english, island ? /on the right/ : /on the left/);
+      assert.match(approaching(i).speech, island ? /右側/ : /左側/);
+    });
+  }
+});
+
 test("stations are spaced evenly on the map, and the marker moves steadily between them", () => {
   const legs: number[] = [];
   for (const id of routes) {
@@ -618,25 +658,26 @@ function smallCar(rows = false): Room {
   const places: Place[] = [-6.5, -1.5, 3.5].flatMap((from) => [0, 0.5, 1, 1.5, 2, 2.5].flatMap((d) => [-1.08, 1.08].map((x) => ({ x, z: from + d, turn: Math.sign(x) * (Math.PI / 2), sitting: true }))));
   return { places: [...places, { x: 0.42, z: -3, turn: 0, sitting: false }], doors: [-7.5, -2.5, 2.5, 7.5], floor: 1, focus: 0, rows, straps: [] };
 }
-const still: Motion = { open: false, soon: false, last: false, aside: 0, back: 0, speed: 0 };
+const still: Motion = { open: false, soon: false, last: false, side: -1, aside: 0, back: 0, speed: 0 };
 
 test("people on board get ready, get off and get on within the time the doors are open", () => {
-  for (const rows of [false, true]) for (let seed = 1; seed <= 25; seed++) {
+  for (const side of [-1, 1] as const) for (const rows of [false, true]) for (let seed = 1; seed <= 25; seed++) {
     const car = new Passengers(smallCar(rows), [], seed);
     car.reset(0.8, seed);
-    const pass = (seconds: number, motion: Partial<Motion>) => { for (let t = 0; t < seconds; t += 1 / 30) car.update(1 / 30, { ...still, ...motion }); };
+    const pass = (seconds: number, motion: Partial<Motion>) => { for (let t = 0; t < seconds; t += 1 / 30) car.update(1 / 30, { ...still, side, ...motion }); };
     const before = car.people.filter((p) => p.stage === "settled");
     assert.ok(before.length > 15 && car.people.length <= MOST);
     pass(20, { speed: 12 });
     assert.ok(car.people.every((p) => p.stage === "settled" || p.stage === "away"), "someone got up between stations");
     pass(22, { speed: 9, soon: true });
     const leaving = car.people.filter((p) => p.stage === "waiting");
+    assert.ok(leaving.every((p) => Math.sign(p.x) === side || Math.abs(p.x) < 0.4), "someone waits by the wrong doors");
     pass(BOARDING_TIME, { open: true });
     assert.ok(leaving.every((p) => p.stage !== "waiting"), `seed ${seed}: someone never got off`);
     pass(8, { speed: 5 });
     for (const p of car.people) {
       assert.ok(p.stage === "settled" || p.stage === "away", `seed ${seed}: ${p.stage}`);
-      if (p.stage === "settled") assert.ok(Math.hypot(p.x - p.place!.x, p.z - p.place!.z) < 0.05 && p.x > -1.3);
+      if (p.stage === "settled") assert.ok(Math.hypot(p.x - p.place!.x, p.z - p.place!.z) < 0.05 && Math.abs(p.x) < 1.3);
       else assert.equal(p.place, undefined);
     }
     const taken = car.people.flatMap((p) => p.place ?? []);

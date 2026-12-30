@@ -536,6 +536,23 @@ export function warningSign(top: string, bottom: string) {
 }
 
 /** Where the front of a train stops. The number is how many cars it has. */
+/** Yellow sign over the stairs that lead out of a station. */
+export const platformWayOut = () => canvasTexture(512, 98, (ctx) => {
+  ctx.fillStyle = "#f2c230";
+  ctx.fillRect(0, 0, 512, 98);
+  ctx.fillStyle = "#1b1d20";
+  ctx.textBaseline = "middle";
+  ctx.font = `bold 58px ${JP_FONT}`;
+  ctx.fillText("出口", 120, 52);
+  ctx.font = "bold 40px Arial, sans-serif";
+  ctx.fillText("Way out", 258, 53);
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = "#1b1d20";
+  ctx.beginPath();
+  for (const [x, y] of [[62, 22], [62, 74], [38, 50], [62, 74], [86, 50]]) ctx.lineTo(x, y);
+  ctx.stroke();
+});
+
 export const stopMarker = (cars: number) => canvasTexture(128, 128, (ctx) => {
   ctx.fillStyle = "#ffd23e";
   ctx.fillRect(0, 0, 128, 128);

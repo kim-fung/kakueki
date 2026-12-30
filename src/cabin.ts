@@ -28,8 +28,6 @@ interface Openings {
 const [TOP, BOTTOM] = [3.2, 1];
 const [SKIN, LINING] = [1.4, 1.31];
 const FLOOR = 1.04;
-/** The side where passengers get on. */
-const PLATFORM = -1;
 
 // The picture of a side runs from left to right as seen from outside, so it is measured from the front on the left
 // of the train and from the back on the right.
@@ -43,12 +41,11 @@ const stand = (g: THREE.BufferGeometry, side: number, x: number) => g.rotateY((s
 
 const doorPane = ({ x, half }: Door): Pane => ({ x: x - half, y: SIDE.doorTop, w: half * 2, h: SIDE.doorBottom - SIDE.doorTop, r: 0 });
 
-/** What is cut out of one side: windows, and either whole doorways or just the glass in the doors. */
+/** What is cut out of one side: windows and doorways. */
 function holes({ windows, doors }: Openings, side: number, span: Span) {
   const [from, to] = range(side, span);
   const fits = ({ x, w }: Pane) => across(x, span.half) > from + 0.08 && across(x + w, span.half) < to - 0.08;
-  const doorways = side === PLATFORM ? doors.map(doorPane).filter(fits) : [];
-  return { panes: [...windows.filter((p) => !p.curtain), ...(side === PLATFORM ? [] : doors.flatMap((d) => d.panes))].filter(fits), doorways };
+  return { panes: windows.filter((p) => !p.curtain).filter(fits), doorways: doors.map(doorPane).filter(fits) };
 }
 
 function outline({ x, y, w, h, r }: Pane, half: number) {
@@ -70,7 +67,7 @@ function sheet(from: number, to: number, low: number, high: number, cuts: THREE.
   return g;
 }
 
-/** Both painted sides of a car, with openings for its windows and for the doors next to the platform. */
+/** Both painted sides of a car, with openings for its windows and doors. */
 export const wallGeometry = (shape: Openings, span: Span) => merge([-1, 1].map((side) => {
   const { panes, doorways } = holes(shape, side, span);
   const [from, to] = range(side, span);
@@ -83,9 +80,9 @@ export const glassGeometry = (shape: Openings, span: Span) => merge([-1, 1].flat
   return stand(new THREE.PlaneGeometry(x1 - x0, y1 - y0).translate((x0 + x1) / 2, (y0 + y1) / 2, 0), side, SKIN - 0.03);
 })));
 
-/** Every door leaf on the platform side that slides the same way, and how far they slide. */
-export function leafGeometry(shape: Openings, span: Span, way: number) {
-  const [from, to] = range(PLATFORM, span);
+/** Every door leaf on one side that slides the same way, and how far they slide. */
+export function leafGeometry(shape: Openings, span: Span, side: number, way: number) {
+  const [from, to] = range(side, span);
   const { half } = span;
   const leaves = shape.doors.filter(({ x, half: h }) => across(x - h, half) > from + 0.08 && across(x + h, half) < to - 0.08)
     .flatMap((door) => door.leaves.filter((l) => Math.sign(l.slide) === way).map((leaf) => ({ leaf, panes: door.panes.filter((p) => p.x > leaf.from && p.x < leaf.to) })));
@@ -97,13 +94,13 @@ export function leafGeometry(shape: Openings, span: Span, way: number) {
       for (let i = 0; i < array.length; i += 3) [array[i], array[i + 1]] = [array[i + 1], array[i]];
       g.computeVertexNormals();
     }
-    return stand(g, PLATFORM, SKIN - (back ? 0.065 : 0.04));
+    return stand(g, side, SKIN - (back ? 0.065 : 0.04));
   })));
   const panes = merge(leaves.flatMap(({ panes: list }) => list.map(({ x, y, w, h }) => {
     const [x0, x1, y0, y1] = [across(x, half), across(x + w, half), height(y + h), height(y)];
-    return stand(new THREE.PlaneGeometry(x1 - x0, y1 - y0).translate((x0 + x1) / 2, (y0 + y1) / 2, 0), PLATFORM, SKIN - 0.05);
+    return stand(new THREE.PlaneGeometry(x1 - x0, y1 - y0).translate((x0 + x1) / 2, (y0 + y1) / 2, 0), side, SKIN - 0.05);
   })));
-  return { geometry, panes, slide: (leaves[0].leaf.slide / SIDE.width) * half * 2 };
+  return { geometry, panes, slide: -side * (leaves[0].leaf.slide / SIDE.width) * half * 2 };
 }
 
 interface Fittings {
@@ -278,8 +275,8 @@ export function cabinGeometry(shape: Openings, span: Span, { seats, rows, seed, 
   }
   if (!rows) {
     for (const { z, reach } of doorways) for (const x of [-0.55, 0.5]) {
-      // Beside the doorway next to the platform, so there is room to get in and out
-      const along = rider && x < 0 ? (random() < 0.5 ? -1 : 1) * reach * 0.95 : (random() - 0.5) * reach * 1.6;
+      // Beside the doorways, so there is room to get in and out
+      const along = rider ? (random() < 0.5 ? -1 : 1) * reach * 0.95 : (random() - 0.5) * reach * 1.6;
       passenger(0.6, false, x, z + along, random() < 0.7 ? Math.PI / 2 : random() * 6);
     }
     for (let z = front + 1.6; z < back - 1; z += 2.5) {

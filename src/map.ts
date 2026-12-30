@@ -21,7 +21,7 @@ const PATHS: Record<RouteId, [x: number, y: number, station?: number][]> = {
   ],
   // From the last stop on the coast, the long way round through the mountains to Tsukimidai, then north into the hills
   yukimi: [
-    [340, 430, 0], [222, 430, 1], [190, 430], [145, 385], [145, 357, 2], [145, 285], [174, 256, 3], [205, 225], [285, 225, 4], [350, 225], [395, 180, 5], [395, 62, 6],
+    [340, 430, 0], [222, 430, 1], [190, 430], [145, 385], [145, 357, 2], [145, 285], [174, 256, 3], [205, 225], [285, 225, 4], [350, 225], [395, 180, 5], [455, 120], [455, 66, 6],
   ],
   // South to north through the centre, then east over the hills
   tenku: [
@@ -33,7 +33,7 @@ const PATHS: Record<RouteId, [x: number, y: number, station?: number][]> = {
 const LEGENDS: Record<RouteId, [x: number, y: number]> = { hoshimi: [62, -76], shiokaze: [62, -46], yukimi: [62, -16], tenku: [62, 14] };
 type Side = "above" | "below" | "left" | "right";
 const SIDES: Record<RouteId, Partial<Record<number, Side>>> = {
-  hoshimi: { 5: "right" }, shiokaze: { 0: "right", 2: "left", 3: "below" }, yukimi: { 2: "left", 3: "left", 6: "right" }, tenku: { 0: "left", 2: "left", 5: "below" },
+  hoshimi: { 5: "right" }, shiokaze: { 0: "right", 2: "left", 3: "below" }, yukimi: { 2: "left", 3: "left", 6: "left" }, tenku: { 0: "left", 2: "left", 5: "below" },
 };
 
 /** Where a train at a distance along the line sits on the map. */

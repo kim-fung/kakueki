@@ -4,27 +4,39 @@ import { LINE_CODES, LINE_COLORS } from "./map.ts";
 import { BAY, FLOOR, block, buildingGeometry, merge, tube } from "./models.ts";
 import { getVehicle, vehicleColor } from "./railway.ts";
 import { tint, windowMaterial } from "./sights.ts";
-import { PLATFORM_BACK, PLATFORM_FRONT, STREET_Y, type Site } from "./site.ts";
+import { STREET_Y, type Site } from "./site.ts";
 import { SHOP_ROWS, concourseFront, tunnelSign } from "./textures.ts";
 import { shopFronts } from "./town.ts";
-import { ROUTES, type Span } from "./track.ts";
+import { PLATFORM_BACK, PLATFORM_FRONT, ROUTES, type Span } from "./track.ts";
 
 /** Metres from one pair of legs to the next. */
 const BAY_LENGTH = 24;
 const UNDERSIDE = -2.7;
+/** How far the deck reaches past the middle of the track on each side, where it is wide and where it is slim. */
+const [WIDE, SLIM] = [5.7, 2.95];
 /** Half the width kept free of legs where a road or another line passes underneath. */
 const ROAD_GAP = 6.5;
 const LINE_GAP = 11;
 
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
 /** Concrete beams and legs that carry the rails over the streets. Legs stay out of the given stretches. */
 export function buildViaduct(site: Site, clear: Span[]) {
-  const { layout, kit, data, other } = site;
+  const { layout, kit, data, other, route } = site;
   const right = (x: number) => other + x;
-  layout.ribbon([[-5.7, -0.61], [right(5.7), -0.61]], 0, data.length, kit.concrete);
-  layout.ribbon([
-    [-5.7, 0.55], [-5.75, 0.55], [-5.75, -1.15], [-3, -1.5], [-2.2, UNDERSIDE], [right(2.2), UNDERSIDE], [right(3), -1.5], [right(5.75), -1.15], [right(5.75), 0.55], [right(5.7), 0.55],
-  ], 0, data.length, kit.concrete);
-  for (const { stop } of data.stations) {
+  const open = data.open ?? [];
+  for (const span of open) buildOpenDeck(site, span);
+  for (const { from, to } of site.except(open)) layout.ribbon((s) => [[site.edge(s, -1, WIDE, SLIM), -0.61], [site.edge(s, 1, WIDE, SLIM), -0.61]], from, to, kit.concrete);
+  for (const { from, to } of site.except(open)) layout.ribbon((s) => {
+    const slim = route.slimAt(s);
+    const half: [number, number][] = [
+      [WIDE, 0.55], [WIDE + 0.05, 0.55], [WIDE + 0.05, -1.15], [3, -1.5], [2.2, UNDERSIDE],
+    ].map(([x, y], i) => [mix(x, [SLIM, SLIM + 0.05, SLIM + 0.05, 2.5, 1.8][i], slim), mix(y, [0.05, 0.05, -1, -1.35, UNDERSIDE][i], slim)]);
+    const second = route.secondTrackAt(s);
+    return [...half.map(([x, y]) => [-x, y] as [number, number]), ...half.reverse().map(([x, y]) => [second + x, y] as [number, number])];
+  }, from, to, kit.concrete);
+  for (const { stop, island } of data.stations) {
+    if (island) continue;
     const [from, to] = [stop - PLATFORM_BACK, stop + PLATFORM_FRONT];
     for (const x of [-1, 1]) {
       const at = (d: number) => (x < 0 ? -d : right(d));
@@ -34,15 +46,25 @@ export function buildViaduct(site: Site, clear: Span[]) {
   }
 
   const ground = -(site.deck - STREET_Y);
-  const legs = (depth: number) => {
+  const legs = (depth: number, second: number, slim: boolean) => {
     const bottom = ground - depth;
-    const middle = (bottom + UNDERSIDE) / 2;
+    const [middle, centre] = [(bottom + UNDERSIDE) / 2, second / 2];
+    // A single leg is enough for a slim deck, unless the tracks are far apart
+    const single = slim && second < other + 1;
+    const [spread, beam] = [slim ? -0.5 : 1.1, second + (slim ? 3.4 : 6.6)];
     return merge([
-      ...[-1.1, other + 1.1].map((x) => block(1.5, UNDERSIDE - bottom, 1.7, x, middle, 0, 0xb3afa6)),
-      block(other + 6.6, 1.1, 2, other / 2, UNDERSIDE - 0.5, 0, 0xaeaaa1), ...(depth ? [] : [block(other + 5.4, 0.7, 2.9, other / 2, ground + 0.2, 0, 0x9d998f)]),
+      ...(single ? [block(2.5, UNDERSIDE - bottom, 1.7, centre, middle, 0, 0xb3afa6), block(4.6, 0.7, 1.8, centre, UNDERSIDE - 1.2, 0, 0xaeaaa1)]
+        : [-spread, second + spread].map((x) => block(1.5, UNDERSIDE - bottom, 1.7, x, middle, 0, 0xb3afa6))),
+      block(beam, single ? 0.9 : 1.1, 2, centre, UNDERSIDE - 0.5, 0, 0xaeaaa1), ...(depth ? [] : [block(single ? 4 : second + 5.4 - (slim ? 3.2 : 0), 0.7, 2.9, centre, ground + 0.2, 0, 0x9d998f)]),
     ]);
   };
-  const [dry, wet] = [legs(0), legs(6.5)];
+  const made = new Map<string, THREE.BufferGeometry>();
+  const legsAt = (s: number) => {
+    const [depth, second, slim] = [route.onBridge(s, 4) ? 6.5 : 0, Math.round(route.secondTrackAt(s) * 4) / 4, route.slimAt(s) > 0.5];
+    const key = `${depth}:${second}:${slim}`;
+    if (!made.has(key)) made.set(key, legs(depth, second, slim));
+    return made.get(key)!;
+  };
   const spots: number[] = [];
   for (let s = 6; s < data.length; s += BAY_LENGTH) {
     let at = s;
@@ -51,15 +73,45 @@ export function buildViaduct(site: Site, clear: Span[]) {
     if (gap) at = s - gap.from < gap.to - s ? gap.from : gap.to;
     if (at < 0 || at > data.length || spots.some((p) => Math.abs(p - at) < 6)) continue;
     spots.push(at);
-    layout.add(site.route.onBridge(at, 4) ? wet : dry, kit.props, at, layout.place(at, 0, 0));
+    layout.add(legsAt(at), kit.props, at, layout.place(at, 0, 0));
   }
   return spots.sort((a, b) => a - b);
+}
+
+/** Steel girders below each track with nothing but air between them, and a handrail along both edges. */
+function buildOpenDeck(site: Site, { from, to }: Span) {
+  const { layout, kit, other } = site;
+  const [top, bottom] = [-0.31, UNDERSIDE + 0.05];
+  const paintwork = tint(0x9fc0c4);
+  const beam = (s: number, x: number, y: number, w: number, h: number, d: number) => layout.add(kit.box, kit.props, s, layout.place(s, x, y, 0, size(w, h, d)), paintwork);
+  for (const track of [0, other]) for (const x of [track - 0.62, track + 0.62]) {
+    layout.ribbon([[x - 0.05, bottom], [x - 0.05, top], [x + 0.05, top], [x + 0.05, bottom]], from, to, kit.steel);
+    for (const y of [top - 0.04, bottom]) layout.ribbon([[x - 0.24, y - 0.05], [x - 0.24, y], [x + 0.24, y], [x + 0.24, y - 0.05], [x - 0.24, y - 0.05]], from, to, kit.steel);
+    for (let s = from + 1; s < to; s += 2) beam(s, x, (top + bottom) / 2, 0.42, top - bottom, 0.06);
+  }
+  for (let s = from + 1; s < to; s += 4) {
+    for (const track of [0, other]) for (const y of [-0.9, bottom + 0.2]) beam(s, track, y, 1.2, 0.12, 0.12);
+    beam(s, other / 2, -1.5, other - 1.3, 0.2, 0.14);
+    for (const [track, side] of [[0, -1], [other, 1]]) {
+      const edge = track + side * SLIM;
+      beam(s, track + side * (0.62 + SLIM) / 2, -0.6, SLIM - 0.6, 0.14, 0.14);
+      beam(s, edge, -0.1, 0.06, 1.1, 0.06);
+    }
+  }
+  for (const x of [-SLIM, other + SLIM]) {
+    for (const y of [-0.1, 0.42]) layout.ribbon([[x - 0.02, y - 0.02], [x - 0.02, y + 0.02], [x + 0.02, y + 0.02], [x + 0.02, y - 0.02], [x - 0.02, y - 0.02]], from, to, kit.steel);
+  }
+  // The concrete on either side ends in a solid face
+  for (const s of [from - 0.2, to + 0.2]) {
+    layout.add(kit.box, kit.props, s, layout.place(s, other / 2, -1, 0, size(other + SLIM * 2 + 0.1, 0.8, 0.5)), tint(0xb3afa6));
+    layout.add(kit.box, kit.props, s, layout.place(s, other / 2, -2.05, 0, size(other + 3.7, 1.4, 0.5)), tint(0xaeaaa1));
+  }
 }
 
 /** Everything that belongs to a line high above the streets: its viaduct, the roads and shops below it, and the building it runs through. */
 export function buildElevated(site: Site) {
   const { data } = site;
-  const clear = [...site.roads.map((c) => ({ from: c - ROAD_GAP, to: c + ROAD_GAP })), ...site.across.map((s) => ({ from: s - LINE_GAP, to: s + LINE_GAP }))];
+  const clear = [...site.roads.map((c) => data.open?.find((z) => c > z.from && c < z.to) ?? { from: c - ROAD_GAP, to: c + ROAD_GAP }), ...site.across.map((s) => ({ from: s - LINE_GAP, to: s + LINE_GAP }))];
   const legs = buildViaduct(site, clear);
   site.street(() => {
     buildRoads(site);
@@ -107,10 +159,12 @@ function buildShops(site: Site, legs: number[], clear: Span[]) {
   const lights = [0xe8f4ff, 0xff9a4a, 0xe4fff0, 0x3a2a1a].map(tint);
   const walls = [0xb9b2a4, 0x8d8a86, 0xc9bda6, 0x74685f].map(tint);
   const car = getVehicle(site);
-  const half = other / 2 + 4.4;
   for (let i = 0; i < legs.length - 1; i++) {
     const [from, to] = [legs[i] + 1.8, legs[i + 1] - 1.8];
     const middle = (from + to) / 2;
+    // Kept back under the edge of the deck
+    const half = other / 2 + mix(4.4, 2, route.slimAt(middle));
+    if (route.secondTrackAt(middle) > other + 0.5) continue;
     if (to - from < 7 || site.inStation(from, -8) || site.inStation(to, -8) || route.onBridge(middle, 14) || clear.some((z) => z.from < to && z.to > from)) continue;
     const kind = random();
     if (kind < (route.placeAt(middle) ? 0.72 : 0.4)) {
@@ -142,7 +196,7 @@ function buildShops(site: Site, legs: number[], clear: Span[]) {
 /** Ticket hall at street level, with the station's name along both sides. */
 function buildHall(site: Site, index: number) {
   const { layout, kit, data, other } = site;
-  const { stop, kanji, name } = data.stations[index];
+  const { stop, kanji, name, island } = data.stations[index];
   const lines = [data, ...data.transfers.filter((t) => t.station === index).map((t) => ROUTES[t.line].data)];
   const [from, to] = [stop - 60, stop + 6];
   const [middle, length] = [(from + to) / 2, to - from];
@@ -163,7 +217,8 @@ function buildHall(site: Site, index: number) {
     }
     layout.add(kit.box, kit.props, middle, layout.place(middle, face + side * 1.1, STREET_Y + 3.6, 0, size(2.4, 0.22, 20)), tint(0x59636b));
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(22, 2.3), board);
-    sign.applyMatrix4(layout.place(middle, site.out(side, 7.76), site.deck - 0.1, side * Math.PI / 2));
+    // Low down where there is no platform behind it, so it doesn't hide the view
+    sign.applyMatrix4(layout.place(middle, island ? site.edge(middle, side, WIDE, SLIM + 0.09) : site.out(side, 7.76), site.deck - (island ? 1.05 : 0.1), side * Math.PI / 2));
     layout.addMesh(sign, middle);
     site.glow(middle, site.out(side, 8), site.deck, 0xdfe8ff, 1);
   }

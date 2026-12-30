@@ -87,6 +87,8 @@ export function buildTown(site: Site) {
       if (site.inStation(s, 6) || site.nearCrossing(s, 12)) continue;
       const side = site.pick(sides);
       if (!streets.get(side)!.some((z) => s > z.from && s < z.to)) continue;
+      // The tracks take up the verge beside an island platform
+      if (side > 0 && route.swingAt(s) > 0) continue;
       const x = site.out(side, 6.8);
       const scale = site.between(0.75, 1.2);
       const spin = random() * 6;
