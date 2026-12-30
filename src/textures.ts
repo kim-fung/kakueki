@@ -96,6 +96,7 @@ export function facadeTextures(style: FacadeStyle, seed: number) {
     for (let x = 0; x < 1024; x += 10) map.fillRect(x, 0, 1, 1024);
   }
 
+  const rooms: [x: number, y: number, w: number, h: number][] = [];
   const home = ["#ffcf8a", "#ffdca8", "#fff0d4", "#f9c27a", "#dbe6ff"];
   const work = ["#eaf1ff", "#fff7e4", "#f4f6ff"];
 
@@ -124,6 +125,7 @@ export function facadeTextures(style: FacadeStyle, seed: number) {
     glow.ctx.fillStyle = light;
     glow.ctx.fillRect(x, y, w, h);
     glow.ctx.globalAlpha = 1;
+    rooms.push([x, y, w, h]);
     // Furniture and curtains give lit rooms some depth
     glow.ctx.fillStyle = "rgba(40,24,12,0.55)";
     glow.ctx.fillRect(x + random() * w * 0.6, y + h * (0.55 + random() * 0.2), w * 0.3, h * 0.45);
@@ -246,7 +248,17 @@ export function facadeTextures(style: FacadeStyle, seed: number) {
   glow.ctx.fillRect(0, 1012, 12, 12);
   rough.ctx.fillStyle = "rgb(0,210,0)";
   rough.ctx.fillRect(0, 1012, 12, 12);
-  return { map: toTexture(wall.canvas), glow: toTexture(glow.canvas), rough: toTexture(rough.canvas, false) };
+  /** The same windows once most of them have gone dark for the night. */
+  const late = () => {
+    const { canvas, ctx } = createCanvas(1024, 1024);
+    const chance = seeded(seed ^ 0x51ee);
+    const awake = style === "office" || style === "glass" ? 0.12 : 0.3;
+    ctx.drawImage(glow.canvas, 0, 0);
+    ctx.fillStyle = "#000";
+    for (const room of rooms) if (chance() > awake) ctx.fillRect(...room);
+    return toTexture(canvas);
+  };
+  return { map: toTexture(wall.canvas), glow: toTexture(glow.canvas), rough: toTexture(rough.canvas, false), late };
 }
 
 export const SHOP_ROWS = 4;

@@ -62,7 +62,8 @@ There are on-screen buttons for touch.
 
 - **Four lines, 22 stations 路線と駅:** a city line, a coast line, a mountain line and one on a viaduct above the streets. Every station has a place of its own, from a neon crossing to a fox shrine with a trail of red gates. Where two lines meet, you can change trains and carry on in the same trip if the other line still has stops ahead. At four stations the platform stands between the tracks, so the doors open on the right.
 - **Eight trains 車両:** each looks, drives and sounds different, and has its own cab.
-- **Ways to play 運転モード:** drive with hints or without them, take on a mission, sit back with autopilot, watch in relax mode, or try today's challenge, which is the same for everyone.
+- **Ways to play 運転モード:** drive with hints or without them, work a full day, take on a mission, sit back with autopilot, watch in relax mode, or try today's challenge, which is the same for everyone.
+- **A full day 一日乗務:** six short journeys from the first train at dawn to the last one at night, about half an hour of driving. Pick each train from the departure board. Platforms fill up at rush hour, and windows go dark late at night. Your day is saved after every journey, and a finished one earns a stamp.
 - **Twelve missions 任務:** short jobs with goals of their own, such as three perfect stops in a row or bringing the last train home through the snow.
 - **Four seasons 四季:** cherry blossom, green summers, red leaves or snow, on every line and at any time of day.
 - **Nine views 視点:** in the driver's seat, among the passengers, beside the track, from above and more. The cab's instruments follow what the train is doing.
@@ -124,7 +125,11 @@ There are on-screen buttons for touch.
 
 | Stamp book 駅スタンプ | Start screen スタート画面 |
 |---|---|
-| ![The stamp book, with a rubber stamp for every station visited](public/stamp-book.jpg) | ![The start screen, with picture cards for driving, missions, autopilot, relax mode and today's challenge](public/start.jpg) |
+| ![The stamp book, with a rubber stamp for every station visited](public/stamp-book.jpg) | ![The start screen, with picture cards for driving, a full day, missions, autopilot, relax mode and today's challenge](public/start.jpg) |
+
+| Full day 一日乗務 | Evening rush 夕ラッシュ |
+|---|---|
+| ![The departure board for the evening rush, with three trains to choose from below the times and scores of the day's six journeys](public/departure-board.jpg) | ![Lines of passengers along the platform at Teramachi at sunset, as a green commuter train arrives](public/rush-hour.jpg) |
 
 | Photo mode 撮影モード | A picture taken with it 撮った写真 |
 |---|---|
@@ -240,7 +245,7 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite. Good p
 <details>
 <summary><b>All the other files</b></summary>
 
-- **Driving:** `service.ts` and `fleet.ts` (what can be driven, and how other trains behave), `missions.ts` (the missions and their goals), `network.ts` (changing trains, and the score for a whole trip), `autopilot.ts` (drives the train by itself, also in the tests)
+- **Driving:** `service.ts` and `fleet.ts` (what can be driven, and how other trains behave), `missions.ts` (the missions and their goals), `day.ts` (the full day: its journeys, departure board and weather), `hours.ts` (how busy each hour is), `network.ts` (changing trains, and the score for a whole trip), `autopilot.ts` (drives the train by itself, also in the tests)
 - **Along the line:** `railway.ts` (track, signals), `stations.ts`, `island.ts` and `platform.ts` (platforms, passengers and screen doors), `interchange.ts` (the other line's platforms and trains), `elevated.ts` (the viaduct and the streets below it)
 - **Scenery:** `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `coast.ts` (the sea and shore), `mountain.ts` (the valley, gorge and hot spring town), `foxsights.ts` (the fox shrine), `life.ts` (people, the festival)
 - **Station districts:** `places.ts` and `sights.ts`, drawn in `citysights.ts`, `centralsights.ts` and `countrysights.ts`

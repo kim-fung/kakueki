@@ -12,7 +12,9 @@ import { detail } from "./detail.ts";
 import { CameraRig, VIEWS, VIEW_NAMES, type Shot, type View } from "./camera.ts";
 import { Autopilot } from "./autopilot.ts";
 import { Director } from "./director.ts";
+import { SHIFTS, dayTotals, dayWeather, departures, dutyPlan, isOver, readDay, recordDrive, startDay, type Departure } from "./day.ts";
 import { FLEET, type TrainId } from "./fleet.ts";
+import { busyAt, isLate } from "./hours.ts";
 import { hideLoading, isEarly, isLoading, shown, showLoading, signFor } from "./loading.ts";
 import { changesOn, connectionAt, mostPossible, totalScore, type Connection, type Leg } from "./network.ts";
 import { MISSIONS, missionPlan, missionTrip, tripOf, type Goal, type GoalState, type Mission } from "./missions.ts";
@@ -20,8 +22,8 @@ import { LINE_COLORS, LineStrip, MAP, mapPoint, metroMap } from "./map.ts";
 import {
   DEFAULT_SERVICE, SEASONS, TIMES, createPlan, dailyChallenge, dayKey, isSlippery, servedStations, skiesIn, type Incident, type Season, type Service, type Sky, type Time, type Weather,
 } from "./service.ts";
-import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, strongestBrake, tripTime, type SimEvent } from "./sim.ts";
-import { INK, stampPicture } from "./stamps.ts";
+import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, strongestBrake, tripTime, type SimEvent, type StationResult } from "./sim.ts";
+import { INK, dayStamp, stampPicture } from "./stamps.ts";
 import { FlyingCamera, Ground, LIMITS, clockText, fileName, inSeason, keepNear, missingIn, photoControls, tiltText, zoomText, type Scene } from "./photo.ts";
 import { hourDuring } from "./sun.ts";
 import { ROUTES, type RouteId } from "./track.ts";
@@ -80,6 +82,11 @@ let challenge: string | undefined;
 /** The mission being driven, if it is one, and how each of its goals stood a moment ago. */
 let mission: Mission | undefined;
 let goalStates: GoalState[] = [];
+/** The full day being worked, if one has been started, and the journey of it being driven. */
+let day = readDay(load("day"));
+let duty: Departure | undefined;
+/** The hours the sky moves through on a journey that is tied to the clock. */
+let hours: [from: number, to: number] | undefined;
 /** The journey being watched in relax mode, where the train drives itself. */
 let relaxing: Service | undefined;
 /** The train changed to partway through a trip, and the lines driven before it. */
@@ -185,6 +192,7 @@ function assignTrains() {
   const passing = Object.keys(FLEET) as TrainId[];
   oncoming = swapTrain("oncoming", passing[seed % passing.length], oncoming);
   setStopMarkers(Math.round(FLEET[id].length / 20));
+  world.setBustle(hours && busyAt(hours[0]));
   world.prepare(sim.train.doors, sim.train.length);
   cab.setTrain(id);
   audio.setTrain(id);
@@ -226,12 +234,17 @@ function journeyShare() {
 
 const skyShare = () => skyBefore + (1 - skyBefore) * journeyShare();
 
+/** The hour the sky shows, unless it only follows the journey. */
+const skyHour = () => photo?.scene.hour ?? (hours && hours[0] + (hours[1] - hours[0]) * (mode === "menu" ? 0 : journeyShare()));
+
 /** Moves the sky along with the journey and lights the city to match. */
 function updateConditions(dt: number) {
-  if (photo?.scene.hour !== undefined) atmosphere.setHour(photo.scene.hour);
-  else atmosphere.setProgress(skyShare(), dt);
+  const hour = skyHour();
+  if (hour === undefined) atmosphere.setProgress(skyShare(), dt);
+  else atmosphere.setHour(hour, dt);
   const { conditions } = atmosphere;
-  const state = conditions.night + conditions.wet * 10 + conditions.snow * 100 + conditions.mirrored * 1000;
+  conditions.late = hour !== undefined && isLate(hour) ? 1 : 0;
+  const state = conditions.night + conditions.wet * 10 + conditions.snow * 100 + conditions.mirrored * 1000 + conditions.late * 10000;
   if (Math.abs(state - shownNight) < 0.004) return;
   shownNight = state;
   setConditions(world.site, conditions);
@@ -361,9 +374,9 @@ function updateHud() {
   }
 }
 
-/** The line you could change to right now. A challenge or mission is a set trip, so it only has the change it asks for. */
+/** The line you could change to right now. A challenge, mission or journey of a full day is a set trip, so it only has the change it asks for. */
 function connectionHere(): Connection | undefined {
-  if (!sim.doorsOpen || challenge || relaxing || !sim.results.length) return undefined;
+  if (!sim.doorsOpen || challenge || duty || relaxing || !sim.results.length) return undefined;
   const connection = connectionAt(sim.service.route, sim.current);
   return mission && (legs.length || connection?.route !== mission.change) ? undefined : connection;
 }
@@ -610,7 +623,7 @@ function journey(short: boolean) {
 }
 
 function begin() {
-  challenge = mission = undefined;
+  challenge = mission = duty = undefined;
   if (way === "relax") relaxing = { ...service, expert: false, auto: false, short: false };
   save("service", JSON.stringify(service));
   startGame();
@@ -681,9 +694,169 @@ function showBriefing(chosen: Mission) {
 }
 
 function startMission(chosen: Mission) {
-  challenge = relaxing = undefined;
+  challenge = relaxing = duty = undefined;
   mission = chosen;
   startGame();
+}
+
+// A full day
+const saveDay = () => save("day", JSON.stringify(day));
+const hourText = (seconds: number) => formatClock(seconds % 86400).slice(0, 5);
+
+/** Goes behind the scenes between journeys, with the train standing where it is and the sky at another hour. */
+function standBy(sky: [number, number], weather: Weather, time: Time) {
+  const { service: { route, train: id }, current } = sim;
+  duty = undefined;
+  newTrip();
+  mode = "menu";
+  menuView = "chase";
+  hours = sky;
+  sim = new Sim(onEvent, { route, train: id, season: day!.season, time, weather });
+  assignTrains();
+  applyConditions();
+  sim.current = current;
+  sim.position = sim.route.data.stations[current].stop;
+  frameScene();
+  $("hud").hidden = $("caption").hidden = true;
+  announcer.stop();
+}
+
+/** Asks how to spend a new day. */
+function showDayStart() {
+  showPanel(`<h1>Full day ${ja("一日乗務")}</h1>
+    <p>Work from the first train at ${hourText(SHIFTS[0].at)} to the last one at night. That's ${SHIFTS.length} short journeys, about half an hour of driving. Pick each train from the departure board. Your day is saved after every journey, so you can take a break.
+      ${ja("始発から終電まで、六つの短い乗務。")}</p>
+    <form>${picks("season", `Season ${ja("季節")}`, seasonCards(service.route), day?.season ?? service.season)}
+    ${picks("style", `Driving style ${ja("運転モード")}`, [
+      { value: "relaxed", name: "Guided", japanese: "ガイド付き", detail: "Shows when and how hard to brake" },
+      { value: "expert", name: "Expert", japanese: "本格", detail: "No hints, and stricter scoring" },
+    ], (day?.expert ?? service.expert) ? "expert" : "relaxed")}
+    <p>The weather is a surprise.</p>
+    <div class="actions"><button id="back" type="button">Back</button><span></span>
+    ${day && isOver(day) ? '<button id="previous" type="button">See your last day</button>' : ""}
+    <button class="primary" id="start" type="submit">Start the day ${ja("始業")}</button></div></form>`, "setup sky");
+  bind("back", leaveGame);
+  if (day && isOver(day)) bind("previous", showDayEnd);
+  panel.querySelector("form")!.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const chosen = new FormData(event.target as HTMLFormElement);
+    day = startDay(Math.floor(Math.random() * 2 ** 31), dayKey(new Date()), chosen.get("season") as Season, chosen.get("style") === "expert");
+    saveDay();
+    showBoard();
+  });
+}
+
+/** The day's journeys in order, with how the finished ones went. */
+const timetable = () => `<ol class="shifts" aria-label="Your day">${SHIFTS.map((shift, i) => {
+  const drive = day!.done[i];
+  const now = i === day!.done.length;
+  return `<li${now ? ' aria-current="step"' : drive ? ' class="done"' : ""}><b>${hourText(drive?.leaves ?? shift.at)}</b> ${shift.name}<small>${drive ? `${drive.score}<span class="hidden"> points out of</span><span aria-hidden="true">/</span>${drive.most}` : now ? "Next" : "–"}</small></li>`;
+}).join("")}</ol>`;
+
+/** Offers the trains that leave next. */
+function showBoard() {
+  const { done } = day!;
+  const shift = SHIFTS[done.length];
+  const weather = dayWeather(day!)[done.length];
+  standBy(shift.sky, weather, shift.time);
+  const trains = departures(day!);
+  const sky = { clear: "Clear skies.", rain: "It's raining, so the rails are slippery.", snow: "It's snowing, so the rails are slippery.", fog: "It's foggy, so you won't see far." }[weather];
+  showPanel(`<h1 id="title" tabindex="-1">${shift.name} ${ja(shift.japanese)}</h1>
+    <p>${shift.note} ${sky}</p>
+    ${timetable()}
+    <h2>Pick your train ${ja("発車案内")}</h2>
+    <ul class="board">${trains.map(({ service: { route, train: id, from = 0, season }, service: driven, leaves, minutes }, i) => {
+      const { stations, name } = ROUTES[route].data;
+      const stops = servedStations(driven);
+      const [start, end] = [stations[from], stations[stops[stops.length - 1]]];
+      return `<li><button id="departure-${i}" type="button" style="--route:${LINE_COLORS[route]}">
+        <img src="${preview(skyPicture(route, season, weather === "clear" ? shift.time : weather))}" width="576" height="324" alt="" />
+        <span class="led"><b>${hourText(leaves)}</b><b>${end.name} ${ja(end.kanji)}</b></span>
+        <span class="about"><b>${FLEET[id].name} ${ja(FLEET[id].kanji)}</b> from ${start.name} on the ${name}<small>${stops.length - 1} stops, ${minutes} minutes</small></span></button></li>`;
+    }).join("")}</ul>
+    <div class="actions"><button id="menu" type="button">Main menu</button>
+    ${done.length ? '<button id="fresh" type="button">Start a new day</button>' : ""}</div>`, "setup");
+  trains.forEach((departure, i) => bind(`departure-${i}`, () => {
+    challenge = relaxing = mission = undefined;
+    duty = departure;
+    startGame();
+  }));
+  bind("menu", leaveGame);
+  if (done.length) bind("fresh", confirmNewDay);
+  $("title").focus({ preventScroll: true });
+}
+
+function confirmNewDay() {
+  const { length } = day!.done;
+  showPanel(`<h1>Start a new day? ${ja("最初から")}</h1>
+    <p>You've driven ${length} of today's ${SHIFTS.length} journeys. A new day starts again from the first train, and this one's score is lost. You keep your stamps.</p>
+    <div class="actions"><button class="primary" id="back" type="button">Keep going</button><button id="fresh" type="button">Start a new day</button></div>`, "setup");
+  bind("back", showBoard);
+  bind("fresh", showDayStart);
+}
+
+/** How one journey of the day went. */
+function showDutyResults() {
+  const { shift, leaves } = duty!;
+  const drive = recordDrive(sim, leaves);
+  if (sim.finished && !drive.from) collected.rewards.push(...collection.finish(drive.route, drive.score / drive.most, []));
+  day!.done.push(drive);
+  day!.stamps.push(...collected.stamps);
+  saveDay();
+  const over = isOver(day!);
+  const { score, most } = dayTotals(day!);
+  if (over) collection.finishDay(day!.date, score / most);
+  const [title, titleJa] = verdict(drive.score / drive.most, sim.results.some((r) => r.passedRed));
+  const next = SHIFTS[day!.done.length];
+  showPanel(`<h1>${title} ${ja(titleJa)}</h1>
+    <p>${shift.name}: you scored ${drive.score} out of ${drive.most}. ${over ? "That was the last journey of the day." : `That's ${day!.done.length} of ${SHIFTS.length} journeys, and your day is saved.`}</p>
+    ${haul()}
+    ${scoreTable(wholeTrip())}
+    ${lostPoints(sim.results)}
+    <div class="actions"><button class="primary" id="onward" type="button">${over ? `See your day ${ja("一日のまとめ")}` : `Next: ${next.name.toLowerCase()}, ${hourText(next.at)}`}</button>
+    ${over ? "" : '<button id="menu" type="button">Take a break</button>'}</div>`);
+  bind("onward", over ? showDayEnd : showBoard);
+  if (!over) bind("menu", leaveGame);
+}
+
+/** The whole day, once the last train is in. */
+function showDayEnd() {
+  const { done, date, stamps } = day!;
+  const totals = dayTotals(day!);
+  const points = totals.score / totals.most;
+  standBy([23.9, 24], dayWeather(day!)[SHIFTS.length - 1], "night");
+  const [title, titleJa] = points >= 0.9 ? ["A day to remember", "見事な一日"] : points >= 0.7 ? ["A good day's work", "お疲れさまでした"] : ["Home at last", "お疲れさまでした"];
+  const facts: [string, string][] = [
+    ["Score", `${totals.score} out of ${totals.most}`],
+    ["On time", `${totals.onTime} of ${totals.stops} stops`],
+    ["Perfect stops", String(totals.perfect)],
+    ["Distance", `${(totals.metres / 1000).toFixed(1)} km on ${totals.lines === 1 ? "one line" : `${totals.lines} lines`}`],
+    ...(stamps.length ? [["New stamps", stamps.length > 3 ? String(stamps.length) : stamps.join(", ")] as [string, string]] : []),
+  ];
+  showPanel(`<h1>${title} ${ja(titleJa)}</h1>
+    <p>From the first train to the last, that's a whole day on the rails.</p>
+    <div class="dayend">${dayStamp(date, points >= 0.9)}
+      <dl>${facts.map(([term, text]) => `<div><dt>${term}</dt><dd>${text}</dd></div>`).join("")}</dl></div>
+    <table><thead><tr><th>Journey</th><th>Train</th><th>Score</th></tr></thead><tbody>${done.map((d, i) => {
+      const { stations, name } = ROUTES[d.route].data;
+      return `<tr><td>${hourText(d.leaves)} ${SHIFTS[i].name}<small>${stations[d.from].name} to ${stations[d.to].name}, ${name}</small></td><td>${FLEET[d.train].name}</td><td>${d.score}/${d.most}</td></tr>`;
+    }).join("")}</tbody></table>
+    <div class="actions"><button id="menu" type="button">Main menu</button><button id="share" type="button">Share result</button><span></span>
+    <button class="primary" id="fresh" type="button">New day</button></div>`, "setup");
+  bind("menu", leaveGame);
+  bind("share", () => void share(dayText()));
+  bind("fresh", showDayStart);
+}
+
+/** A full day to paste anywhere, with one square for each journey. */
+function dayText() {
+  const { done, date } = day!;
+  const { score, most } = dayTotals(day!);
+  return [
+    `kakueki 各駅 full day 一日乗務 ${date}`,
+    `${done.map((d) => square((d.score / d.most) * 100)).join("")} ${score}/${most}`,
+    "https://kim-fung.github.io/kakueki/",
+  ].join("\n");
 }
 
 /** Opens the start screen on its first page. */
@@ -693,10 +866,11 @@ function showMenu() {
   poseScene();
   frameScene();
   $("hud").hidden = true;
+  const underway = day && !isOver(day) && day.done.length ? day.done.length : 0;
   const returning = load("service") !== null;
   const verb = { drive: "Start driving", auto: "Start autopilot", relax: "Start watching" }[way];
-  const day = dayKey(new Date());
-  const best = load(bestKey(service, day));
+  const today = dayKey(new Date());
+  const best = load(bestKey(service, today));
   const missionsDone = MISSIONS.filter(({ id }) => collection.completed(id)).length;
   showPanel(`<h1>kakueki ${ja("各駅")}</h1>
     <p>Drive the trains of a fictional Japanese city, from neon streets to snowy mountains.
@@ -704,10 +878,11 @@ function showMenu() {
     <h2>How would you like to travel? ${ja("旅のスタイル")}</h2>
     ${pictureButtons([
       { value: "drive", name: "Drive", japanese: "運転する", detail: "Pick a line, a train and the weather", picture: "mode-drive" },
+      { value: "day", name: "Full day", japanese: "一日乗務", detail: underway ? `${underway} of ${SHIFTS.length} driven. Next: ${SHIFTS[underway].name.toLowerCase()}` : "First train to last, in six short drives", picture: "mode-day" },
       { value: "missions", name: "Missions", japanese: "任務", detail: `${MISSIONS.length} drives with goals to meet${missionsDone ? `, ${missionsDone} complete` : ""}`, picture: "mode-missions" },
       { value: "autopilot", name: "Autopilot", japanese: "自動運転", detail: "It drives itself", picture: "mode-auto" },
       { value: "relax", name: "Relax", japanese: "車窓の旅", detail: "Changing views and quiet music", picture: "mode-relax" },
-      { value: "daily", name: "Today's challenge", japanese: "本日の運転", detail: `${describe(dailyChallenge(day).service)}${best ? `. Your best: ${Number(best)}` : ""}`, picture: "mode-daily" },
+      { value: "daily", name: "Today's challenge", japanese: "本日の運転", detail: `${describe(dailyChallenge(today).service)}${best ? `. Your best: ${Number(best)}` : ""}`, picture: "mode-daily" },
     ], "ways")}
     <div class="again"><div><b>${returning ? `Same as last time ${ja("前回と同じ")}` : `First time here? ${ja("はじめての方へ")}`}</b>
       <small>${returning ? summary() : `An easy first drive, about ${journey(service.short).minutes} minutes`}</small></div>
@@ -724,9 +899,10 @@ function showMenu() {
   }
   bind("start", begin);
   bind("missions", showMissions);
+  bind("day", () => (day && !isOver(day) ? showBoard() : showDayStart()));
   bind("daily", () => {
-    mission = undefined;
-    challenge = day;
+    mission = duty = undefined;
+    challenge = today;
     startGame();
   });
   bind("help", showHelp);
@@ -827,7 +1003,7 @@ function frameScene() {
 
 /** Every station's stamp, and what good driving has earned. */
 function showBook() {
-  const { count } = collection;
+  const { count, days } = collection;
   const pages = Object.values(ROUTES).map(({ data }) => {
     const stations = STAMP_STATIONS.filter((s) => s.line === data.id);
     return `<h2 style="--route:${LINE_COLORS[data.id]}">${data.name} ${ja(data.kanji)}</h2>
@@ -840,6 +1016,8 @@ function showBook() {
     <p>${count ? `You have ${count} of ${STAMP_STATIONS.length} stamps.` : "Drive to a station to collect its stamp."} Stop within ${PERFECT * 100} cm of the marker for a gold star.
       ${ja("駅に着くと、スタンプがもらえます。")}</p>
     ${pages}
+    ${days ? `<h2>Full days ${ja("一日乗務")}</h2>
+      <div class="dayend">${dayStamp(days.date, days.best >= 0.9)}<p>You've worked ${days.count === 1 ? "one full day" : `${days.count} full days`}. ${days.count === 1 ? "You" : "On your best one you"} scored ${Math.floor(days.best * 100)}% of the points.</p></div>` : ""}
     <h2>Rewards ${ja("ごほうび")}</h2>
     <ul class="rewards">${REWARDS.map(rewardCard).join("")}</ul>
     <div class="actions"><button class="primary" id="back" type="button">Back</button></div>`, "setup book");
@@ -886,7 +1064,7 @@ function describe({ route, train, season, time, weather, short }: Service) {
 
 function showPause() {
   showPanel(`<h1>Paused ${ja("一時停止")}</h1>
-    ${mission ? `<h2>${mission.name} ${ja(mission.japanese)}</h2>${goalList(mission)}` : ""}
+    ${mission ? `<h2>${mission.name} ${ja(mission.japanese)}</h2>${goalList(mission)}` : duty ? `<h2>${duty.shift.name} ${ja(duty.shift.japanese)}, journey ${day!.done.length + 1} of ${SHIFTS.length}</h2>` : ""}
     ${mapPicture(metroMap({ service: sim.service, sim }))}
     <div class="actions"><button class="primary" id="resume" type="button">Resume</button>
     ${canPhotograph() ? `<button id="photograph" type="button">Photo mode ${ja("撮影モード")}</button>` : ""}
@@ -903,7 +1081,7 @@ function showPause() {
   bindQuality();
 }
 
-const leaveLabel = () => (mission ? "All missions" : "Change service");
+const leaveLabel = () => (mission ? "All missions" : duty ? "Departure board" : "Change service");
 
 /** The headline for a score, given as a share of the points available. */
 function verdict(share: number, passedRed: boolean): [string, string] {
@@ -955,7 +1133,21 @@ function haul() {
       <p>In use from your next drive. Switch rewards on and off in the stamp book.</p>` : ""}</div>`;
 }
 
+/** Every stop's points, under its line if there was more than one. */
+function scoreTable(trip: Leg[]) {
+  const rows = trip.map((leg) => (trip.length === 1 ? "" : `<tr class="leg"><th colspan="5" scope="rowgroup">${ROUTES[leg.route].data.name} ${ja(ROUTES[leg.route].data.kanji)}</th></tr>`) + leg.results.map((r) => r.missed
+    ? `<tr><td>${r.station}</td><td colspan="3">Passed without stopping</td><td>0</td></tr>`
+    : `<tr><td>${r.station}</td><td>${r.accuracy}/50</td><td>${r.punctuality}/30</td><td>${r.smoothness}/20</td><td>${r.total}</td></tr>`).join("")).join("");
+  return `<table><thead><tr><th>Station</th><th>Stop</th><th>On time</th><th>Smooth</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function lostPoints(results: StationResult[]) {
+  const notes = results.filter((r) => !r.missed).flatMap((r) => r.notes.map((note) => `<li>${r.station}: ${note}</li>`)).join("");
+  return notes && `<h2>Where you lost points ${ja("減点の内訳")}</h2><ul>${notes}</ul>`;
+}
+
 function showResults() {
+  if (duty) return showDutyResults();
   if (sim.service.auto) return showArrival();
   const trip = wholeTrip();
   const [score, maxScore] = [totalScore(trip), mostPossible(trip)];
@@ -970,11 +1162,6 @@ function showResults() {
   collected.rewards.push(...collection.finish(sim.service.route, 0, trip.filter((leg) => leg.results.some((r) => !r.missed)).map((leg) => leg.route)));
   const results = trip.flatMap((leg) => leg.results);
   const [title, titleJa] = mission ? (complete ? ["Mission complete", "任務達成"] : ["Not this time", "もう一息"]) : verdict(score / maxScore, results.some((r) => r.passedRed));
-  const rows = trip.map((leg) => (single ? "" : `<tr class="leg"><th colspan="5" scope="rowgroup">${ROUTES[leg.route].data.name} ${ja(ROUTES[leg.route].data.kanji)}</th></tr>`) + leg.results.map((r) => r.missed
-    ? `<tr><td>${r.station}</td><td colspan="3">Passed without stopping</td><td>0</td></tr>`
-    : `<tr><td>${r.station}</td><td>${r.accuracy}/50</td><td>${r.punctuality}/30</td><td>${r.smoothness}/20</td><td>${r.total}</td></tr>`).join("")).join("");
-  const notes = results.filter((r) => !r.missed)
-    .flatMap((r) => r.notes.map((note) => `<li>${r.station}: ${note}</li>`)).join("");
   const following = complete ? MISSIONS.find(({ id }) => !collection.completed(id)) : undefined;
   const again = mission ? "Try again" : "Drive again";
   const extra = following ? `<button class="primary" id="following" type="button">Next mission: ${following.name}</button>` : carryOnButton();
@@ -983,8 +1170,8 @@ function showResults() {
     <p>You scored ${score} out of ${maxScore}${single ? "" : ` on ${trip.length} lines`}.${!single && !mission ? "" : score > previous ? ` That's your best ${mission ? "on this mission" : challenge ? "today" : "on this service"}.` : ` Your best is ${previous}.`}
       ${sim.plan.incidents.length ? "<br />" + sim.plan.incidents.map(incidentRecap).join(" ") : ""}</p>
     ${haul()}
-    <table><thead><tr><th>Station</th><th>Stop</th><th>On time</th><th>Smooth</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
-    ${notes ? `<h2>Where you lost points ${ja("減点の内訳")}</h2><ul>${notes}</ul>` : ""}
+    ${scoreTable(trip)}
+    ${lostPoints(results)}
     <div class="actions">${extra}<button${extra ? "" : ' class="primary"'} id="again" type="button">${again}</button>
     <button id="share" type="button">Share result</button>
     <button id="menu" type="button">${leaveLabel()}</button></div>`);
@@ -993,7 +1180,7 @@ function showResults() {
     showBriefing(following);
   });
   else bindCarryOn();
-  bind("share", () => void share());
+  bind("share", () => void share(resultText()));
   bind("again", startGame);
   bind("menu", leaveGame);
 }
@@ -1004,11 +1191,13 @@ const incidentRecap = (incident: Incident) => ({
   crowd: "One platform was extra busy.",
 })[incident.kind];
 
+const square = (points: number) => (points >= 90 ? "🟩" : points >= 70 ? "🟨" : points > 0 ? "🟧" : "🟥");
+
 /** A short summary that can be pasted anywhere, with one square for each stop. */
 function resultText() {
   const { service: driven } = sim;
   const trip = wholeTrip();
-  const squares = trip.flatMap((leg) => leg.results).map((r) => (r.total >= 90 ? "🟩" : r.total >= 70 ? "🟨" : r.total > 0 ? "🟧" : "🟥")).join("");
+  const squares = trip.flatMap((leg) => leg.results).map((r) => square(r.total)).join("");
   return [
     `kakueki 各駅${challenge ? ` daily ${challenge}` : mission ? ` mission: ${mission.name} ${mission.japanese}` : ""}`,
     `${trip.map(({ route }) => `${ROUTES[route].data.name} ${ROUTES[route].data.kanji}`).join(" → ")}, ${sim.train.name.toLowerCase()}, ${whenText(driven)}, ${weatherNames[driven.weather]}`,
@@ -1017,8 +1206,7 @@ function resultText() {
   ].join("\n");
 }
 
-async function share() {
-  const text = resultText();
+async function share(text: string) {
   try {
     if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ text });
     else {
@@ -1044,21 +1232,25 @@ async function share() {
 const BUSY: Record<Time, number> = { sunrise: 0.9, day: 0.62, sunset: 0.85, night: 0.5 };
 
 /** The service about to run. */
-const nextService = (): Service => onward ?? relaxing ?? (challenge ? dailyChallenge(challenge).service : mission?.service) ?? { ...service };
+const nextService = (): Service => onward ?? relaxing ?? duty?.service ?? (challenge ? dailyChallenge(challenge).service : mission?.service) ?? { ...service };
 
 function resetGame() {
   const daily = challenge ? dailyChallenge(challenge) : undefined;
   const chosen = nextService();
   // Other trains and surprises differ every run, except in the daily challenge
   const seed = daily?.seed ?? Math.floor(Math.random() * 2 ** 31);
-  sim = new Sim(onEvent, chosen, mission ? missionPlan(mission, chosen, weatherBefore) : createPlan(chosen, seed, !relaxing, weatherBefore));
+  sim = new Sim(onEvent, chosen, mission ? missionPlan(mission, chosen, weatherBefore) : duty ? dutyPlan(duty, seed) : createPlan(chosen, seed, !relaxing, weatherBefore));
+  hours = duty?.shift.sky;
+  // Boarding takes the last few seconds before it leaves
+  if (duty) sim.startAt(duty.leaves - 10);
   $("goals").hidden = !mission;
   goalStates = [];
   assignTrains();
-  train.board(BUSY[chosen.time], seed);
+  train.board(hours ? 0.12 + busyAt(hours[0]) * 0.83 : BUSY[chosen.time], seed);
   world.setWorks(sim.slowZone);
   applyConditions();
-  announce = createAnnouncements(sim);
+  const run = duty?.shift.id;
+  announce = createAnnouncements(sim, run === "first" || run === "last" ? run : run === "rush" ? "morning" : undefined);
   rig.reset();
   rig.recentre(true);
   strip.build(sim);
@@ -1076,6 +1268,8 @@ function resetGame() {
   oncomingPosition = sim.opposing?.position ?? 900;
   nextAnnounced = approachAnnounced = 0;
   $("caption").hidden = true;
+  // Or the last stamp would come down again as the controls reappear
+  $("stamp").classList.remove("pressed");
   announcer.stop();
 }
 
@@ -1127,8 +1321,9 @@ function startGame() {
 }
 
 function leaveGame() {
+  if (duty && mode !== "finished") return showBoard();
   const wasMission = mission !== undefined;
-  challenge = relaxing = mission = undefined;
+  challenge = relaxing = mission = duty = undefined;
   newTrip();
   resetGame();
   showMenu();
@@ -1230,7 +1425,7 @@ function openPhoto() {
   box.hidden = false;
   box.classList.remove("away");
   box.inert = false;
-  $<HTMLInputElement>("photo-time").value = String(hourDuring(sim.service.time, skyShare()));
+  $<HTMLInputElement>("photo-time").value = String(Math.round((skyHour() ?? hourDuring(sim.service.time, skyShare())) * 4) / 4);
   showLens();
   showScene();
   for (const id of ["time", "zoom", "tilt"]) $("photo-" + id).addEventListener("input", () => {
@@ -1699,5 +1894,5 @@ await pictures(2);
 hideLoading();
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { game: { flying, get photo() { return photo; }, get sim() { return sim; }, get train() { return train; }, director, rig, metroMap, set view(v: View) { view = v; }, get world() { return world; }, renderer, atmosphere, camera, scene: atmosphere.scene } });
+  Object.assign(window, { game: { flying, get day() { return day; }, get duty() { return duty; }, get photo() { return photo; }, get sim() { return sim; }, get train() { return train; }, director, rig, metroMap, set view(v: View) { view = v; }, get world() { return world; }, renderer, atmosphere, camera, scene: atmosphere.scene } });
 }

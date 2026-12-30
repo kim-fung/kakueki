@@ -4,7 +4,7 @@ import { test } from "node:test";
 import * as THREE from "three";
 import { Autopilot } from "../src/autopilot.ts";
 import { FLEET, LONGEST_TRAIN, type TrainId } from "../src/fleet.ts";
-import { SEASONS, SKIES, WEATHERS, createPlan, dailyChallenge, dayKey, seasonOn, seeded, skiesIn, weatherIn, type Season, type Service } from "../src/service.ts";
+import { SEASONS, SKIES, WEATHERS, createPlan, dailyChallenge, dayKey, seasonOn, seeded, servedStations, skiesIn, weatherIn, type Season, type Service } from "../src/service.ts";
 import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
 import { ISLAND_OFFSET, ISLAND_ROOM, PLATFORM_BACK, PLATFORM_FRONT, ROUTES, otherEnd, type RouteId } from "../src/track.ts";
 import { VIEWS } from "../src/camera.ts";
@@ -24,6 +24,8 @@ import { lineCards, missionCards, seasonCards, timeCards, trainCards, weatherCar
 import { hasScene, stampPicture } from "../src/stamps.ts";
 import { FlyingCamera, Ground, LIMITS, TILT, ZOOM, clockText, fileName, inSeason, keepNear, missingIn, tiltText } from "../src/photo.ts";
 import { hourDuring, sunAt, sunDuring } from "../src/sun.ts";
+import { SHIFTS, dayTotals, dayWeather, departures, dutyPlan, isOver, readDay, recordDrive, startDay } from "../src/day.ts";
+import { PACKED, USUAL, busyAt, isAbout, isLate, waiting } from "../src/hours.ts";
 
 const DT = 1 / 60;
 const routes = Object.keys(ROUTES) as RouteId[];
@@ -915,4 +917,123 @@ test("photo mode only offers weather that suits the season, and names pictures b
   assert.equal(fileName("Yukimi-Onsen", new Date(2026, 11, 30, 7, 5, 9)), "kakueki-yukimi-onsen-20261230-070509.jpg");
   assert.equal(clockText(6.25), "06:15");
   assert.equal(tiltText(-TILT), "45° left");
+});
+
+test("a full day offers different trains for every shift, on journeys of a sensible length", () => {
+  const totals: number[] = [];
+  for (let seed = 1; seed <= 40; seed++) {
+    const day = startDay(seed * 7919, "2027-01-05", "mixed", false);
+    let minutes = 0;
+    while (!isOver(day)) {
+      const shift = SHIFTS[day.done.length];
+      const trains = departures(day);
+      assert.deepEqual(trains, departures(day), "the board stays the same when it is opened again");
+      assert.ok(trains.length >= 2 && trains.length <= 3, `${shift.id}: ${trains.length} trains`);
+      assert.equal(new Set(trains.map((t) => t.service.route)).size, trains.length);
+      assert.equal(new Set(trains.map((t) => t.service.train)).size, trains.length);
+      assert.equal(trains[0].leaves, shift.at);
+      for (const { service, minutes, leaves } of trains) {
+        assert.ok(shift.trains.includes(service.train) && minutes >= 3 && minutes <= 8 && leaves < shift.at + 15 * 60);
+        assert.ok(servedStations(service).length >= 3);
+        assert.ok(!day.done.some((d) => d.route === service.route && d.from === service.from), "nothing comes up twice");
+      }
+      const driven = new Set(day.done.map((d) => d.route));
+      assert.ok(driven.size === routes.length || trains.some((t) => !driven.has(t.service.route)), "there is always a line that is new today");
+      const { service, leaves, minutes: length } = trains[seed % trains.length];
+      minutes += length;
+      const sim = new Sim(undefined, service);
+      day.done.push(recordDrive(sim, leaves));
+    }
+    totals.push(minutes);
+  }
+  const mean = totals.reduce((a, b) => a + b) / totals.length;
+  assert.ok(mean > 25 && mean < 38, `${mean} minutes`);
+});
+
+test("the weather of a full day suits the season, and fog lifts by midday", () => {
+  const seen = new Set<string>();
+  for (let seed = 1; seed <= 300; seed++) for (const season of ["mixed", "summer", "winter"] as const) {
+    const weather = dayWeather({ seed, season });
+    assert.equal(weather.length, SHIFTS.length);
+    if (season === "summer") assert.ok(!weather.includes("snow"));
+    if (season === "winter") assert.ok(!weather.includes("rain"));
+    assert.ok(!weather.slice(2).includes("fog"));
+    weather.forEach((w) => seen.add(w));
+  }
+  assert.equal(seen.size, 4);
+});
+
+test("every journey of a full day can be driven well, even at rush hour", () => {
+  for (let seed = 1; seed <= 14; seed++) {
+    const day = startDay(seed * 104729, "2027-01-05", "mixed", seed % 2 === 0);
+    while (!isOver(day)) {
+      const trains = departures(day);
+      const departure = trains[seed % trains.length];
+      const label = `day ${seed}, ${departure.shift.id}, ${departure.service.train} on ${departure.service.route} from ${departure.service.from}`;
+      const sim = new Sim(undefined, departure.service, dutyPlan(departure, seed));
+      sim.startAt(departure.leaves - 10);
+      const pilot = new Autopilot();
+      for (let i = 0; i < 60 * 1500 && !sim.finished; i++) {
+        pilot.step(sim, 1 / 60);
+        sim.step(1 / 60);
+      }
+      assert.ok(sim.finished, `${label} never arrived`);
+      const drive = recordDrive(sim, departure.leaves);
+      assert.ok(drive.score / drive.most > 0.8, `${label}: ${drive.score}/${drive.most}`);
+      assert.ok(!sim.results.some((r) => r.passedRed), label);
+      assert.ok(sim.clock - departure.leaves < 14 * 60, `${label} took ${(sim.clock - departure.leaves) / 60} minutes`);
+      day.done.push(drive);
+    }
+    assert.ok(dayTotals(day).score / dayTotals(day).most > 0.85);
+  }
+});
+
+test("a full day can be saved and carried on, and a broken one is ignored", () => {
+  const day = startDay(12, "2027-01-05", "winter", true);
+  const sim = new Sim(undefined, departures(day)[0].service);
+  day.done.push(recordDrive(sim, 18720));
+  day.stamps.push("Hoshimachi");
+  assert.deepEqual(readDay(JSON.stringify(day)), day);
+  for (const bad of [null, "", "null", "{}", "[]", "oops", JSON.stringify({ ...day, season: "rainy" }), JSON.stringify({ ...day, done: [{ route: "gone" }] }), JSON.stringify({ ...day, done: Array(9).fill(day.done[0]) })]) assert.equal(readDay(bad), undefined);
+  assert.deepEqual(readDay(JSON.stringify({ ...day, stamps: ["Nowhere", "Shiomi"] }))!.stamps, ["Shiomi"]);
+});
+
+test("the stamp book keeps the best full day", () => {
+  let saved: Partial<Saved> = {};
+  const book = new Collection({}, (data) => { saved = JSON.parse(JSON.stringify(data)); });
+  assert.equal(book.days, undefined);
+  book.finishDay("2027-01-05", 0.8);
+  book.finishDay("2027-01-06", 0.93);
+  book.finishDay("2027-01-07", 0.6);
+  assert.deepEqual(new Collection(saved).days, { count: 3, best: 0.93, date: "2027-01-06" });
+  assert.equal(new Collection({ days: { count: 1, best: 4, date: "x" } }).days, undefined);
+});
+
+test("crowds follow the clock, and the first and last trains are announced", () => {
+  assert.ok(busyAt(0) < 0.2 && busyAt(5.2) < USUAL / 2 && busyAt(8) === 1 && busyAt(18) === 1 && busyAt(24) < 0.2);
+  for (let hour = 0; hour <= 24; hour += 0.1) assert.ok(busyAt(hour) >= 0.1 && busyAt(hour) <= 1);
+  assert.ok(waiting() === 1 && Math.abs(waiting(1) - PACKED) < 1e-9 && waiting(0.2) < 0.4);
+  assert.ok(isLate(23.5) && isLate(2) && isLate(6) && !isLate(8) && !isLate(21.25));
+  assert.equal([...Array(1000).keys()].filter((i) => isAbout(i, 1)).length, 1000);
+  assert.ok(Math.abs([...Array(1000).keys()].filter((i) => isAbout(i, 0.3)).length - 300) < 10);
+  const sim = new Sim(undefined, { route: "hoshimi", train: "local", short: false });
+  assert.match(createAnnouncements(sim, "first").boarding(0).speech, /^おはようございます。.*始発電車です。$/);
+  assert.match(createAnnouncements(sim, "last").boarding(0).speech, /最終電車です/);
+  assert.match(createAnnouncements(sim, "last").next(2).speech, /ゆきみせんの、本日の運転は終了しました。$/);
+  assert.match(createAnnouncements(sim).next(2).speech, /ゆきみせんは、お乗り換えです。$/);
+  assert.doesNotMatch(createAnnouncements(sim).boarding(0).speech, /おはよう|最終|始発/);
+});
+
+test("a journey that starts at the passing loop can leave without a long wait", () => {
+  for (const [route, from] of [["yukimi", 3], ["yukimi", 2], ["shiokaze", 4], ["shiokaze", 3]] as const) for (let seed = 1; seed <= 6; seed++) {
+    const sim = new Sim(undefined, { route, from, train: "local", short: false }, createPlan(new Sim(undefined, { route, from, short: false }).service, seed, false));
+    const pilot = new Autopilot();
+    let stood = 0;
+    for (let i = 0; i < 60 * 300 && !sim.finished; i++) {
+      pilot.step(sim, 1 / 60);
+      sim.step(1 / 60);
+      if (sim.velocity === 0 && sim.boarded) stood += 1 / 60;
+    }
+    assert.ok(stood < 60, `${route} from ${from}: stood still for ${stood} s`);
+  }
 });

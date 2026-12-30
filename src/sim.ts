@@ -127,6 +127,9 @@ class Leader {
   }
 }
 
+/** Speed of the train coming the other way, in m/s. */
+const CRUISE = 14;
+
 /** The train coming the other way on a single line. It waits in the loop until the player arrives. */
 class Opposing {
   position: number;
@@ -145,9 +148,10 @@ class Opposing {
     const loop = route.data.loop!;
     this.loop = loop;
     this.waitAt = route.data.stations[loop.station].stop - LONGEST_TRAIN;
-    this.position = Math.min(route.data.length - 1150, this.waitAt + 2540);
+    // If the player is almost at the loop, or starts there, this train is nearly there too
+    this.position = Math.min(route.data.length - 1150, this.waitAt + 2540, this.waitAt + 300 + (expected ?? 0) * CRUISE);
     const held = plan.incidents.find((i) => i.kind === "held");
-    this.delay = Math.max((expected ?? 0) - 140, 0) + plan.opposingDelay + (held?.seconds ?? 0);
+    this.delay = Math.max((expected ?? 0) - 140, 0) + (expected ? plan.opposingDelay : 0) + (held?.seconds ?? 0);
     if (expected === undefined) {
       this.passed = true;
       this.position = -LONGEST_TRAIN - 100;
@@ -180,7 +184,7 @@ class Opposing {
       return;
     }
     const gap = this.passed ? Infinity : this.position - this.waitAt;
-    this.velocity = Math.min(this.velocity + 0.6 * dt, 14, Math.max(Math.sqrt(1.2 * Math.max(gap - 0.3, 0)), 0.3));
+    this.velocity = Math.min(this.velocity + 0.6 * dt, CRUISE, Math.max(Math.sqrt(1.2 * Math.max(gap - 0.3, 0)), 0.3));
     this.position -= this.velocity * dt;
   }
 }

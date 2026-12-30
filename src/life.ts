@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { USUAL, isAbout } from "./hours.ts";
 import { size } from "./layout.ts";
 import { block, lightFog, merge, paint, tube, weld } from "./models.ts";
 import { Crowd, YUKATA, cyclistGeometry } from "./people.ts";
@@ -8,7 +9,8 @@ import { canvasTexture } from "./textures.ts";
 import { builtSides, streetSpans } from "./town.ts";
 import type { Span } from "./track.ts";
 
-const WALKERS = 74;
+/** People on the pavements at the busiest times. */
+const WALKERS = 111;
 const CYCLISTS = 7;
 const BEHIND = 70;
 const WINDOW = 400;
@@ -41,13 +43,13 @@ export function buildPavements(site: Site) {
       w.walked += step;
       w.s = wrap(w.s + step * w.direction);
       const quiet = site.route.sceneryAt(w.s) !== "city";
-      if (!open(w.side, w.s, 3) || (quiet && i % 3) || site.nearCrossing(w.s, 5)) crowd.hide(i);
+      if (i >= WALKERS * (site.bustle ?? USUAL) || !open(w.side, w.s, 3) || (quiet && i % 3) || site.nearCrossing(w.s, 5)) crowd.hide(i);
       else crowd.place(i, w.s, site.out(w.side, w.lateral), -0.34, w.direction > 0 ? 0 : Math.PI, w.height, w.walked);
     });
     crowd.commit(position);
     riders.forEach((r, i) => {
       r.s = wrap(r.s + r.speed * r.direction * dt);
-      const matrix = open(r.side, r.s, 4)
+      const matrix = isAbout(i, site.traffic) && open(r.side, r.s, 4)
         ? site.layout.place(r.s, site.out(r.side, r.direction * r.side > 0 ? 12.1 : 8.4), STREET_Y, r.direction > 0 ? 0 : Math.PI)
         : new THREE.Matrix4().makeScale(0, 0, 0);
       bikes.setMatrixAt(i, matrix);
@@ -181,6 +183,10 @@ export function buildFestival(site: Site, span: Span) {
   }));
   const move = (dt: number) => {
     people.forEach((p, i) => {
+      if (!isAbout(i, site.traffic)) {
+        crowds[i % 2].hide((i - (i % 2)) / 2);
+        return;
+      }
       p.walked += p.speed * dt;
       p.s += p.speed * p.direction * dt;
       if (p.s > span.to - 3 || p.s < span.from + 3) p.direction *= -1;
@@ -218,7 +224,7 @@ export function buildFireworks(site: Site, at: { s: number; lateral: number; fro
   points.visible = false;
   site.layout.root.add(points);
   let dark = false;
-  site.kit.changes.push((c) => { dark = c.night > 0.55 && c.wet === 0 && c.snow === 0; });
+  site.kit.changes.push((c) => { dark = c.night > 0.55 && c.wet === 0 && c.snow === 0 && !c.late; });
 
   const bursts = Array.from({ length: BURSTS }, (_, i) => ({ age: -i * 1.3 - 1, height: 0, x: 0, z: 0, color: PALETTES[0], second: PALETTES[1], ring: false, burst: false }));
   const launch = (index: number) => {

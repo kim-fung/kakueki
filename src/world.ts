@@ -24,6 +24,8 @@ export interface World extends Passengers {
   setWorks(zone?: Span): void;
   setCrossingLights(time: number, trainPosition: number): void;
   setSignals(aspect: (signal: number) => Aspect): void;
+  /** How many people and cars are about, from 0 to 1. Leave it out for a journey that isn't tied to the clock. Call before `prepare`. */
+  setBustle(busy?: number): void;
   /** Call when this world comes into view, and when the season changes. */
   setSeason(season: Season): void;
   /** Call when another world takes this one's place, to free the memory it takes up. */
@@ -94,6 +96,7 @@ export function createWorld(id: RouteId): World {
     setWorks,
     setCrossingLights,
     setSignals,
+    setBustle(busy) { site.bustle = busy; },
     setSeason(season) {
       site.kit.seasons.set(season);
       const line = route.data.snowLine;

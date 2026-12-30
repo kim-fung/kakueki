@@ -1,5 +1,16 @@
 # Changelog 更新履歴
 
+## 3.12.0
+
+- **Full day 一日乗務:** work from the first train at dawn to the last one at night, in six short journeys that take about half an hour of driving altogether. Choose Full day on the start screen.
+  - Each time, pick one of three trains from the departure board. They change every day, and so does the weather.
+  - The city follows the clock. Platforms, pavements and trains are crowded at rush hour and nearly empty at dawn, and most windows go dark late at night.
+  - At rush hour the train ahead is closer on the Hoshimi and Tenku lines. The first and last trains have announcements of their own.
+  - Your day is saved after every journey, so you can stop and carry on later. It ends with a summary and a stamp, and the stamp book keeps your best one.
+- Fixed: the "Down the gorge" mission began with a wait of about three minutes at a red signal. It's now about 25 seconds.
+- Fixed: the last stamp you collected could pop up again when you started another journey.
+- Windows also go dark in photo mode when you move the time to late at night.
+
 ## 3.11.0
 
 - **Photo mode 撮影モード**, on computers: press F while driving, or choose it on the pause screen, to stop time and take pictures.

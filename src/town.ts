@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { getVehicle, vehicleColor } from "./railway.ts";
+import { isAbout } from "./hours.ts";
 import { STREET_Y, type Site } from "./site.ts";
 import { size } from "./layout.ts";
 import { SHOP_ROWS, type FacadeStyle } from "./textures.ts";
@@ -412,7 +413,8 @@ function buildTraffic(site: Site, streets: Map<number, Span[]>) {
   return (dt: number, position: number) => {
     let shown = 0;
     let shownBuses = 0;
-    for (const car of cars) {
+    for (const [i, car] of cars.entries()) {
+      if (!isAbout(i, site.traffic)) continue;
       const direction = car.side < 0 ? 1 : -1;
       const { from, to } = car.span;
       car.s += direction * car.speed * dt;

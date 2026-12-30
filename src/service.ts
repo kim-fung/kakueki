@@ -124,8 +124,8 @@ export function createPlan(service: Service, seed: number, surprises = true, now
   if (!surprises) return plan;
 
   const count = service.expert ? 1 + Math.floor(random() * 2) : Math.floor(random() * 2);
-  // A short trip on the single line ends before it meets another train, and one that joins past the loop has missed it
-  const alone = data.loop !== undefined && (end < data.loop.from || served[0] > data.loop.station);
+  // A short trip on the single line ends before it meets another train, and one that joins at the loop or past it isn't held up
+  const alone = data.loop !== undefined && (end < data.loop.from || served[0] >= data.loop.station);
   const middle = served.slice(1, -1);
   const kinds: Incident["kind"][] = [...(alone ? [] : ["held" as const]), "slow", ...(middle.length ? ["crowd" as const] : [])];
   for (let i = 0; i < count; i++) {

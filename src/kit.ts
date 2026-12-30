@@ -14,6 +14,8 @@ export interface Conditions {
   snow: number;
   /** 1 when wet ground mirrors the street, so that fewer painted streaks of light are needed. */
   mirrored: number;
+  /** 1 when most people are in bed, so few windows are lit. */
+  late: number;
 }
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -114,6 +116,8 @@ function createKit() {
       roughness: 1, metalness: 1, vertexColors: true,
     });
     glowing(facades[style], 0.03, style === "glass" || style === "office" ? 0.6 : 0.85);
+    let late: THREE.Texture | undefined;
+    changes.push((c) => { facades[style].emissiveMap = c.late ? (late ??= t.late()) : t.glow; });
   });
   const colors = (list: number[]) => list.map((c) => new THREE.Color(c));
   const palettes: Record<FacadeStyle | "house", THREE.Color[]> = {
@@ -127,7 +131,7 @@ function createKit() {
 
   const shopMaps = shopTextures();
   const shop = cityMaterial({ map: shopMaps.map, emissiveMap: shopMaps.glow, emissive: 0xffffff, roughness: 0.4, vertexColors: true }, 0.5, 0.5);
-  glowing(shop, 0.12, 0.72);
+  changes.push((c) => { shop.emissiveIntensity = mix(0.12, c.late ? 0.2 : 0.72, c.night); });
   const signDesigns = [
     ["ラーメン", "#c5281c", "#fff4d6", 0xff4a32], ["カラオケ", "#3a1d7d", "#ff9ee0", 0xc05aff],
     ["居酒屋", "#1c1513", "#ffb84a", 0xffa040], ["喫茶店", "#1d5a4a", "#eafff2", 0x4affc0],

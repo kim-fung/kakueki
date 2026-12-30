@@ -53,6 +53,8 @@ export interface Saved {
   stamps: Record<string, Stamp>;
   /** Missions completed. */
   missions: string[];
+  /** Full days worked, and the one with the best share of its points. */
+  days?: { count: number; best: number; date: string };
   earned: RewardId[];
   using: RewardId[];
 }
@@ -67,7 +69,9 @@ export class Collection {
     const stamps = Object.entries(saved.stamps ?? {}).filter(([name, stamp]) => stamp && STAMP_STATIONS.some((s) => s.name === name));
     const earned = known(saved.earned);
     const missions = Array.isArray(saved.missions) ? [...new Set(saved.missions.filter((id) => typeof id === "string"))] : [];
-    this.data = { stamps: Object.fromEntries(stamps), missions, earned, using: known(saved.using).filter((id) => earned.includes(id)) };
+    const { days } = saved;
+    const worked = days && Number.isInteger(days.count) && days.count > 0 && days.best >= 0 && days.best <= 1 && /^\d{4}-\d\d-\d\d$/.test(days.date);
+    this.data = { stamps: Object.fromEntries(stamps), missions, ...(worked && { days }), earned, using: known(saved.using).filter((id) => earned.includes(id)) };
     this.save = save;
   }
 
@@ -90,6 +94,17 @@ export class Collection {
     const rewards = MISSION_REWARDS.flatMap(([count, id]) => (this.data.missions.length >= count ? this.earn(id) : []));
     this.save(this.data);
     return rewards;
+  }
+
+  get days() {
+    return this.data.days;
+  }
+
+  /** Notes that a full day is over, with the share of its points that were scored. */
+  finishDay(date: string, share: number) {
+    const { days } = this.data;
+    this.data.days = { count: (days?.count ?? 0) + 1, ...(days && days.best >= share ? { best: days.best, date: days.date } : { best: share, date }) };
+    this.save(this.data);
   }
 
   stamp(station: string): Stamp | undefined {

@@ -278,7 +278,7 @@ const nearestFirst = (a: THREE.RenderItem, b: THREE.RenderItem) =>
 export class Atmosphere {
   readonly scene = new THREE.Scene();
   /** How lit, wet and snowy the world should look right now. */
-  readonly conditions: Conditions = { night: 0, wet: 0, snow: 0, mirrored: 0 };
+  readonly conditions: Conditions = { night: 0, wet: 0, snow: 0, mirrored: 0, late: 0 };
   private renderer: THREE.WebGLRenderer;
   private camera: THREE.PerspectiveCamera;
   private light = new THREE.DirectionalLight(0xffffff, 1);
@@ -430,9 +430,9 @@ export class Atmosphere {
     this.moveSun(sunDuring(this.time, clamp01(progress)), dt);
   }
 
-  /** Moves the sun to where it is at an hour of the day, from 0 to 24. */
-  setHour(hour: number) {
-    this.moveSun(sunAt(hour), 0);
+  /** Moves the sun to where it is at an hour of the day, from 0 to 24, and carries on any change in the weather. */
+  setHour(hour: number, dt = 0) {
+    this.moveSun(sunAt(hour), dt);
   }
 
   private moveSun({ height, bearing }: Sun, dt: number) {

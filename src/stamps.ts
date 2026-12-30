@@ -58,6 +58,25 @@ const INKS: Record<string, string> = { hoshimi: "#c23a22", shiokaze: "#0f6f86", 
 
 export const hasScene = (station: string) => station in SCENES;
 
+/** The stamp for working a whole day, with the sun and the moon over a train. `day` is a date like "2027-01-05". */
+export function dayStamp(day: string, star5 = false) {
+  const [year, month, date] = day.split("-").map(Number);
+  return `<svg viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="6" fill="#f3ead6"/>
+    <g filter="url(#ink)" transform="rotate(-5 60 60) translate(60 60) scale(0.93) translate(-60 -60)" color="#1f3f7a" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <g stroke-width="4">${FRAMES[0](2)}</g><g stroke-width="1.4">${FRAMES[0](7)}</g>
+      ${dot(34, 40, 7)}${line(Array.from({ length: 8 }, (_, i) => {
+        const [x, y] = [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)];
+        return `M${(34 + x * 10).toFixed(1)} ${(40 + y * 10).toFixed(1)}L${(34 + x * 13.5).toFixed(1)} ${(40 + y * 13.5).toFixed(1)}`;
+      }).join(""), 2)}
+      ${solid("M88 29a11 11 0 1 0 7 17.500a9.300 9.300 0 0 1-7-17.500z")}${star(60, 24, 4.5)}${star(74, 31, 3)}${star(46, 29, 3)}
+      ${line("M22 66q38-30 76 0", 1.4)}
+      ${solid("M30 58q0-5 5-5h40q9 0 14 12l1 4q0 3-3 3H33q-3 0-3-3z")}<path d="M36 57h9v6h-9zM49 57h9v6h-9zM62 57h9v6h-9zM76 57q5 1 8 6h-8z" fill="#f3ead6" stroke="none"/>
+      ${line("M20 75.500h80", 2)}
+      <text x="60" y="91" text-anchor="middle" font-size="14" font-weight="800" fill="currentColor" stroke="none" lang="ja">一日乗務</text>
+      <text x="60" y="102" text-anchor="middle" font-size="8.5" font-weight="700" fill="currentColor" stroke="none">${year}.${month}.${date}</text>
+    </g>${star5 ? `<g transform="translate(103 17)" color="#c98a12">${star(0, 0, 14)}</g>` : ""}</svg>`;
+}
+
 /** The rubber stamp of a station, on a scrap of paper. */
 export function stampPicture(name: string, stamp?: Stamp) {
   const at = STAMP_STATIONS.findIndex((s) => s.name === name);

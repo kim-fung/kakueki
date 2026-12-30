@@ -29,6 +29,8 @@ export class Site {
   readonly updates: ((dt: number, time: number, trainPosition: number) => void)[] = [];
   /** Points along other lines that buildings and streets have to keep clear of. */
   readonly obstacles: THREE.Vector3[] = [];
+  /** How busy it is, from 0 to 1, on a journey that is tied to the clock. */
+  bustle?: number;
   /** Ground beside the line that is already taken, so nothing else is built there. */
   private reserved: (Span & { lo: number; hi: number })[] = [];
   private glows: { position: THREE.Vector3; color: THREE.Color }[] = [];
@@ -45,6 +47,11 @@ export class Site {
     this.random = seeded(seed);
     const quay = route.data.places.find((z) => z.kind === "canal");
     if (quay) this.canal = { from: quay.from + 30, to: 1322, lo: -24, hi: -8.6 };
+  }
+
+  /** The share of cars, bicycles and festival-goers that are about. */
+  get traffic() {
+    return this.bustle === undefined ? 1 : 0.2 + this.bustle;
   }
 
   pick<T>(items: readonly T[]): T {

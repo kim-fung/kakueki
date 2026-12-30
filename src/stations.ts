@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { figureGeometry } from "./figures.ts";
+import { PACKED, USUAL, waiting } from "./hours.ts";
 import { STAIRS, buildIsland } from "./island.ts";
 import { size } from "./layout.ts";
 import { LINE_COLORS } from "./map.ts";
@@ -11,8 +12,8 @@ import type { Site } from "./site.ts";
 import { canvasTexture, departureBoard, grainTexture, stationSign, stopMarker, vendingMachine } from "./textures.ts";
 import { ISLAND_OFFSET, PLATFORM_BACK, PLATFORM_FRONT, type Place } from "./track.ts";
 
-/** Waiting passengers at a city platform and at a quieter one, and how many get off each train. */
-const [BUSY, QUIET, LEAVING] = [48, 18, 28];
+/** Passengers usually waiting at a city platform and at a quieter one, and how many get off each train at the busiest times. */
+const [BUSY, QUIET, LEAVING] = [48, 18, 42];
 /** Metres walked each second, and how long boarding takes. */
 const [PACE, BOARDING] = [1.5, 8];
 /** Where passengers step between the platform doors, and where they are out of sight in the train. */
@@ -314,13 +315,14 @@ export function buildStations(site: Site, destination?: string): Passengers {
 
     // Trains that call at the other line's platforms have doors in different places, so screen doors wouldn't fit them
     const gates = !destination && GATED.includes(place) ? new Gates(site, stop, island ? [(x) => x, (x) => second - x] : sides.map(lateral), LINE_COLORS[data.id]) : undefined;
-    const count = busy ? BUSY : QUIET;
+    const usual = busy ? BUSY : QUIET;
+    const count = Math.ceil(usual * PACKED);
     const people = Array.from({ length: count }, () => ({
       // Most queue, and the rest stand about near a door
       queues: random() < 0.7, door: random(), aside: (random() - 0.5) * 7, back: random(), delay: random(), height: 0.94 + random() * 0.12, turn: (random() - 0.5),
       s: 0, x: 0, facing: 0, gate: 0, wait: 0,
     }));
-    return { stop, hand, people, gates, mark: buildQueueMarks(site, stop, hand), crowd: new Crowd(site, count, { s: stop }) };
+    return { stop, hand, people, usual, gates, mark: buildQueueMarks(site, stop, hand), crowd: new Crowd(site, count, { s: stop }) };
   });
 
   // The same few passengers get off at whichever station the train has reached
@@ -366,8 +368,8 @@ export function buildStations(site: Site, destination?: string): Passengers {
       for (const p of people) {
         const door = Math.floor(p.door * doors.length);
         p.gate = stop - doors[door];
-        if (p.queues) {
-          // Two lines, one on each side of the door
+        if (p.queues && queues[door] < (hand < 0 ? 4 : 6)) {
+          // Two short lines, one on each side of the door
           const place = queues[door]++;
           const row = place >> 1;
           const aside = place % 2 ? 1 : -1;
@@ -385,6 +387,8 @@ export function buildStations(site: Site, destination?: string): Passengers {
     leavingBy = island ? -1 : 1;
     leavers.forEach((p, i) => {
       leaving.hide(i);
+      p.active = false;
+      if (i >= LEAVING * (site.bustle ?? USUAL)) return;
       const door = doors[i % doors.length];
       const wander = (random() - 0.5) * 0.5;
       Object.assign(p, {
@@ -397,9 +401,14 @@ export function buildStations(site: Site, destination?: string): Passengers {
   };
 
   const setBoarding: Passengers["setBoarding"] = (station, progress, front) => {
-    const { stop, hand, crowd, people } = platforms[station];
+    const { stop, hand, crowd, people, usual } = platforms[station];
+    const about = usual * waiting(site.bustle);
     const put = (i: number, s: number, x: number, facing: number, height: number, walked = 0) => crowd.place(i, s, x * hand, 1.1, facing * hand, height, walked);
     people.forEach((p, i) => {
+      if (i >= about) {
+        crowd.hide(i);
+        return;
+      }
       const seconds = (progress - p.wait) * BOARDING;
       if (seconds <= 0) {
         put(i, p.s, p.x, p.facing, p.height);
