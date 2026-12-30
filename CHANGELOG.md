@@ -1,5 +1,13 @@
 # Changelog 更新履歴
 
+## 3.11.0
+
+- **Photo mode 撮影モード**, on computers: press F while driving, or choose it on the pause screen, to stop time and take pictures.
+  - Fly around the train with W, A, S, D, E and Q, drag to look, and set the zoom and tilt. From the cab or a passenger seat you look around from where you are, or go outside.
+  - Move the time of day from midnight to midnight, and change the season and weather. The drive carries on afterwards just as you left it.
+  - Pictures are saved without the controls, at 2560 pixels or more along the longest side.
+- The clouds no longer jump when the game is paused.
+
 ## 3.10.0
 
 - **Island platforms 島式ホーム:** at Hotarugaoka, Isonoki, Yukimi-Onsen and Shiromi the platform now stands between the two tracks, so the doors open on the right. The other track swings out around it.

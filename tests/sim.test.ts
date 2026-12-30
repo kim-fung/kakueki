@@ -22,6 +22,8 @@ import { figureGeometry } from "../src/figures.ts";
 import { Seasons } from "../src/seasons.ts";
 import { lineCards, missionCards, seasonCards, timeCards, trainCards, weatherCards } from "../src/setup.ts";
 import { hasScene, stampPicture } from "../src/stamps.ts";
+import { FlyingCamera, Ground, LIMITS, TILT, ZOOM, clockText, fileName, inSeason, keepNear, missingIn, tiltText } from "../src/photo.ts";
+import { hourDuring, sunAt, sunDuring } from "../src/sun.ts";
 
 const DT = 1 / 60;
 const routes = Object.keys(ROUTES) as RouteId[];
@@ -822,4 +824,95 @@ test("every reward can be earned, once, and switched off", () => {
 
 test("autopilot services never carry over into the daily challenge", () => {
   assert.equal(dailyChallenge("2026-12-28").service.auto, false);
+});
+
+test("the sun rises, crosses the sky and sets without jumping", () => {
+  let before = sunAt(0);
+  for (let hour = 0; hour < 24; hour += 0.05) {
+    const sun = sunAt(hour);
+    assert.ok(Math.abs(sun.height - before.height) < 1.1 && sun.bearing >= before.bearing && sun.bearing - before.bearing < 2, `at ${hour}`);
+    before = sun;
+  }
+  assert.ok(sunAt(0).height < -13 && sunAt(23.75).height < -13 && sunAt(12.5).height > 45);
+  assert.ok(sunAt(6).height < 9 && sunAt(8).height > 9 && sunAt(17).height > 9 && sunAt(19).height < 0);
+});
+
+test("the clock in photo mode starts at an hour that looks like the journey", () => {
+  for (const time of ["sunrise", "day", "sunset", "night"] as const) for (const progress of [0, 0.3, 0.7, 1]) {
+    const [now, then] = [sunDuring(time, progress), sunAt(hourDuring(time, progress))];
+    assert.ok(Math.abs(now.height - then.height) < 7.5, `${time} ${progress}: ${now.height} and ${then.height}`);
+    assert.ok(Math.cos(((now.bearing - then.bearing) * Math.PI) / 180) > 0.9, `${time} ${progress}`);
+  }
+});
+
+test("the photo camera starts where the last one was, and moves the way it faces", () => {
+  const camera = new THREE.PerspectiveCamera(60, 1.6, 0.2, 1000);
+  camera.position.set(5, 3, -20);
+  camera.lookAt(30, 1, -40);
+  const flying = new FlyingCamera();
+  flying.copy(camera);
+  const before = camera.quaternion.clone();
+  flying.apply(camera);
+  assert.ok(camera.quaternion.angleTo(before) < 1e-6 && Math.abs(camera.fov - 60) < 1e-6);
+
+  const ahead = new THREE.Vector3(25, 0, -20).normalize();
+  for (let i = 0; i < 60; i++) flying.move(0, 0, 1, false, 1 / 60);
+  const moved = flying.position.clone().sub(new THREE.Vector3(5, 3, -20));
+  assert.ok(moved.length() > 5 && moved.normalize().dot(ahead) > 0.999, "forwards follows the view");
+  assert.ok(flying.moving);
+  for (let i = 0; i < 120; i++) flying.move(0, 0, 0, false, 1 / 60);
+  assert.ok(!flying.moving, "it glides to a stop");
+
+  flying.zoom = 100;
+  assert.equal(flying.zoom, ZOOM.most);
+  flying.zoom = 0;
+  assert.equal(flying.zoom, ZOOM.least);
+  flying.turn(0, 9);
+  assert.ok(flying.pitch < Math.PI / 2);
+});
+
+test("the photo camera stays near the train and above the ground", () => {
+  for (const id of routes) {
+    const route = ROUTES[id];
+    for (const [aside, up] of [[400, 5], [-300, 200], [20, 10]]) {
+      const { x, z } = route.offsetAt(2000, aside);
+      const point = new THREE.Vector3(x, route.heightAt(2000) + up, z);
+      keepNear(point, route, 2010, 80);
+      const after = keepNear(point.clone(), route, 2010, 80);
+      assert.ok(after.away <= LIMITS.away + 0.01 && after.high <= LIMITS.high + 6, `${id}: ${JSON.stringify(after)}`);
+      if (aside === 20) assert.ok(Math.abs(point.x - x) < 1e-9 && Math.abs(point.z - z) < 1e-9, "nothing changes within the limits");
+    }
+  }
+  // A street with a bridge across it
+  const root = new THREE.Group();
+  const floor = (y: number, width: number) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, 50).rotateX(-Math.PI / 2));
+    mesh.position.y = y;
+    mesh.userData.ground = true;
+    root.add(mesh);
+  };
+  floor(0, 50);
+  floor(8, 6);
+  root.updateMatrixWorld(true);
+  const ground = new Ground(root);
+  const lifted = (y: number, x = 0) => {
+    const point = new THREE.Vector3(x, y, 0);
+    ground.lift(point);
+    return point.y;
+  };
+  assert.equal(lifted(4), 4);
+  assert.ok(lifted(0.1) > 0.3 && lifted(0.1) < 1, "kept off the street");
+  assert.ok(lifted(-3) > 0.3 && lifted(-3) < 1, "brought back up to the street, not onto the bridge");
+  assert.ok(lifted(8.1) > 8.3, "stands on the bridge");
+  assert.equal(lifted(4, 200), 4);
+});
+
+test("photo mode only offers weather that suits the season, and names pictures by place and time", () => {
+  assert.deepEqual(missingIn("summer"), ["snow"]);
+  assert.deepEqual(missingIn("winter"), []);
+  assert.deepEqual(inSeason({ season: "winter", weather: "snow", hour: 9 }, "spring"), { season: "spring", weather: "rain", hour: 9 });
+  assert.equal(inSeason({ season: "spring", weather: "rain" }, "winter").weather, "rain");
+  assert.equal(fileName("Yukimi-Onsen", new Date(2026, 11, 30, 7, 5, 9)), "kakueki-yukimi-onsen-20261230-070509.jpg");
+  assert.equal(clockText(6.25), "06:15");
+  assert.equal(tiltText(-TILT), "45° left");
 });

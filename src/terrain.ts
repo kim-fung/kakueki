@@ -41,6 +41,7 @@ export function buildGround(site: Site) {
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 6.7, uv.getY(i) / 6.7);
   const mesh = new THREE.Mesh(geometry.rotateX(-Math.PI / 2), kit.ground);
   mesh.position.y = layout.base - 0.62;
+  mesh.userData.ground = true;
   mesh.receiveShadow = true;
   layout.root.add(mesh);
 }
@@ -84,6 +85,7 @@ export function addWater(site: Site, s: number, lateral: number, along: number, 
   for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * across) / 16, (uv.getY(i) * along) / 16);
   const mesh = new THREE.Mesh(geometry, site.kit.water);
   mesh.applyMatrix4(site.layout.place(s, lateral, y));
+  mesh.userData.ground = true;
   mesh.receiveShadow = true;
   site.layout.root.add(mesh);
   return mesh;

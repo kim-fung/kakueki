@@ -6,6 +6,7 @@ import { setSimple, setSkyLight } from "./models.ts";
 import type { Time, Weather } from "./service.ts";
 import { FinishPass, Glow, Reflections, SoftShading } from "./shading.ts";
 import { keepShadows } from "./shadows.ts";
+import { sunAt, sunDuring, type Sun } from "./sun.ts";
 import type { Route } from "./track.ts";
 
 export const QUALITIES = ["low", "medium", "high"] as const;
@@ -23,14 +24,6 @@ const SOFTER = 0.125;
 const SOFTEST = { low: 0.6, medium: 1.2, high: 1.2 };
 /** Shares of the viewing distance to fall back on once the picture can't get any softer. */
 const NEARER = [1, 0.75, 0.55];
-
-/** How high the sun is at the start and end of a journey, in degrees, and its compass bearing. */
-const SUN_PATH: Record<Time, { from: number; to: number; bearing: number }> = {
-  sunrise: { from: -6, to: 17, bearing: 58 },
-  day: { from: 47, to: 40, bearing: 140 },
-  sunset: { from: 13, to: -11, bearing: -56 },
-  night: { from: -18, to: -18, bearing: -56 },
-};
 
 /** Colours are linear RGB and can go above 1. */
 interface Look {
@@ -317,6 +310,8 @@ export class Atmosphere {
   private flipped = false;
   private height = NaN;
   private litHeight = NaN;
+  private bearing = 0;
+  private litBearing = 0;
   private lightDirection = new THREE.Vector3(0, 1, 0);
   private exposure = 1;
   private adaptation = 1;
@@ -376,12 +371,28 @@ export class Atmosphere {
 
   setService(time: Time, weather: Weather, flipped = false) {
     this.time = time;
+    this.flipped = flipped;
+    this.setWeather(weather);
+  }
+
+  /** Changes the weather at once. */
+  setWeather(weather: Weather) {
     this.weather = weather;
     this.effect = { ...WEATHER[weather] };
     this.turning = this.litTurning = 1;
-    this.flipped = flipped;
     this.height = this.litHeight = NaN;
     this.shadows.refresh();
+  }
+
+  /** Returns a way to put the weather back exactly as it is now, even partway through a change. */
+  remember() {
+    const { weather, turning, litTurning } = this;
+    const [effect, before] = [{ ...this.effect }, { ...this.before }];
+    return () => {
+      Object.assign(this, { weather, turning, litTurning, effect, before });
+      this.height = this.litHeight = NaN;
+      this.shadows.refresh();
+    };
   }
 
   /** Turns the sky to different weather over the next few seconds. */
@@ -416,15 +427,24 @@ export class Atmosphere {
 
   /** Moves the sun to match how much of the journey is done, from 0 to 1, and carries on any change in the weather. */
   setProgress(progress: number, dt = 0) {
-    const path = SUN_PATH[this.time];
-    const height = mix(path.from, path.to, clamp01(progress));
-    if (!this.turnWeather(dt) && Math.abs(height - this.height) < 0.02) return;
+    this.moveSun(sunDuring(this.time, clamp01(progress)), dt);
+  }
+
+  /** Moves the sun to where it is at an hour of the day, from 0 to 24. */
+  setHour(hour: number) {
+    this.moveSun(sunAt(hour), 0);
+  }
+
+  private moveSun({ height, bearing }: Sun, dt: number) {
+    if (!this.turnWeather(dt) && Math.abs(height - this.height) < 0.02 && Math.abs(bearing - this.bearing) < 0.1) return;
     this.height = height;
-    this.applyLook(height, THREE.MathUtils.degToRad(path.bearing * (this.flipped ? -1 : 1)));
+    this.bearing = bearing;
+    this.applyLook(height, THREE.MathUtils.degToRad(bearing * (this.flipped ? -1 : 1)));
     // Relighting the scene from the sky costs more, so it happens in small steps
     const step = Math.floor(this.turning * RELIGHTS) / RELIGHTS;
-    if (Math.abs(height - this.litHeight) < 0.6 && step === this.litTurning) return;
+    if (Math.abs(height - this.litHeight) < 0.6 && Math.abs(bearing - this.litBearing) < 4 && step === this.litTurning) return;
     this.litHeight = height;
+    this.litBearing = bearing;
     this.litTurning = step;
     // Simple lighting only needs a few colours of the sky, which are already known
     if (this.quality === "low") {
@@ -545,7 +565,22 @@ export class Atmosphere {
   }
 
   resize() {
-    this.renderer.setPixelRatio(this.sharpest - this.softened);
+    this.setSharpness(this.sharpest - this.softened);
+  }
+
+  /** Draws the scene as a picture, at least this many pixels along its longest side. */
+  async takePicture(longest: number): Promise<Blob | null> {
+    this.setSharpness(Math.max(this.sharpest, longest / Math.max(innerWidth, innerHeight)));
+    this.render();
+    // The canvas is copied straight away, so it can go back to its usual size while the file is made
+    const file = new Promise<Blob | null>((resolve) => this.renderer.domElement.toBlob(resolve, "image/jpeg", 0.93));
+    this.resize();
+    this.render();
+    return file;
+  }
+
+  private setSharpness(pixels: number) {
+    this.renderer.setPixelRatio(pixels);
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(innerWidth, innerHeight);

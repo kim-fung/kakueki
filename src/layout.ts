@@ -217,6 +217,7 @@ export class Layout {
   build() {
     for (const { s, material, shapes } of this.surfaces.values()) {
       const mesh = new THREE.Mesh(shapes.length > 1 ? mergeGeometries(shapes) : shapes[0], material);
+      mesh.userData.ground = true;
       mesh.receiveShadow = material instanceof THREE.MeshStandardMaterial;
       mesh.castShadow = material.userData.castShadow === true;
       if (mesh.castShadow) mesh.layers.set(STILL);

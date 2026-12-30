@@ -22,6 +22,8 @@ import {
 } from "./service.ts";
 import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, strongestBrake, tripTime, type SimEvent } from "./sim.ts";
 import { INK, stampPicture } from "./stamps.ts";
+import { FlyingCamera, Ground, LIMITS, clockText, fileName, inSeason, keepNear, missingIn, photoControls, tiltText, zoomText, type Scene } from "./photo.ts";
+import { hourDuring } from "./sun.ts";
 import { ROUTES, type RouteId } from "./track.ts";
 import { Train, showNextStop } from "./train.ts";
 import { setStopMarkers } from "./stations.ts";
@@ -68,7 +70,7 @@ function loadCollection() {
   }
 }
 
-type Mode = "menu" | "loading" | "playing" | "paused" | "finished";
+type Mode = "menu" | "loading" | "playing" | "paused" | "photo" | "finished";
 let mode: Mode = "menu";
 let view: View = "cab";
 /** The service set up in the menu. The one being driven is `sim.service`. */
@@ -222,9 +224,12 @@ function journeyShare() {
   return Math.min(Math.max((sim.position - first) / (last - first), 0), 1);
 }
 
+const skyShare = () => skyBefore + (1 - skyBefore) * journeyShare();
+
 /** Moves the sky along with the journey and lights the city to match. */
 function updateConditions(dt: number) {
-  atmosphere.setProgress(skyBefore + (1 - skyBefore) * journeyShare(), dt);
+  if (photo?.scene.hour !== undefined) atmosphere.setHour(photo.scene.hour);
+  else atmosphere.setProgress(skyShare(), dt);
   const { conditions } = atmosphere;
   const state = conditions.night + conditions.wet * 10 + conditions.snow * 100 + conditions.mirrored * 1000;
   if (Math.abs(state - shownNight) < 0.004) return;
@@ -615,12 +620,16 @@ const summary = () => [
   ROUTES[service.route].data.name, FLEET[service.train].name, whenText(service), weatherNames[service.weather],
 ].map((text, i) => (i ? text.toLowerCase() : text)).join(", ");
 
+/** Photo mode takes a mouse, a keyboard and room for the controls. */
+const canPhotograph = () => matchMedia("(hover: hover) and (pointer: fine) and (min-width: 900px)").matches;
+
 const howToDrive = `<ol>
   <li>Close the doors with <b>D</b> once everyone is aboard.</li>
   <li>Press <b>↑</b> for power and <b>↓</b> to ease off, then brake.</li>
   <li>Slow to 45 at a yellow signal and stop before a red one.</li>
   <li>Stop just before the yellow marker, with the distance near 0, and open the doors.</li>
   <li>Drag to look around, scroll to lean in, and press <b>C</b> to change the view.</li>
+  ${canPhotograph() ? "<li>Press <b>F</b> for photo mode, to stop time and take pictures.</li>" : ""}
 </ol>`;
 
 function showHelp() {
@@ -880,9 +889,11 @@ function showPause() {
     ${mission ? `<h2>${mission.name} ${ja(mission.japanese)}</h2>${goalList(mission)}` : ""}
     ${mapPicture(metroMap({ service: sim.service, sim }))}
     <div class="actions"><button class="primary" id="resume" type="button">Resume</button>
+    ${canPhotograph() ? `<button id="photograph" type="button">Photo mode ${ja("撮影モード")}</button>` : ""}
     <button id="restart" type="button">Restart</button>
     <button id="menu" type="button">${leaveLabel()}</button>
     <button id="quality" type="button">${qualityLabel()}</button></div>`);
+  if (canPhotograph()) bind("photograph", openPhoto);
   // On a narrow screen, scroll the map to the train
   const map = panel.querySelector<HTMLElement>(".map")!;
   map.scrollLeft = (mapPoint(sim.service.route, sim.position)[0] / MAP.width) * map.scrollWidth - map.clientWidth / 2;
@@ -1180,11 +1191,231 @@ for (const type of ["pointermove", "pointerdown", "keydown", "focusin"]) addEven
 function pause() {
   if (mode !== "playing") return;
   mode = "paused";
+  hold();
+  showPause();
+}
+
+/** Quietens everything while the journey stands still. */
+function hold() {
   wake();
   void wakeLock?.release();
   audio.suspend();
   announcer.pause();
-  showPause();
+}
+
+// Photo mode
+/** The moment being photographed. Nothing changed here carries over to the journey. */
+let photo: { scene: Scene; from: Mode; shot: Shot; start: Shot; restore: () => void; ground: Ground; limits: typeof LIMITS; soaked: boolean; busyUntil: number } | undefined;
+const flying = new FlyingCamera();
+const held = new Set<string>();
+const INDOORS: Shot[] = ["cab", "cockpit", "seat"];
+/** Saved pictures are at least this many pixels wide. */
+const PICTURE = 2560;
+
+function openPhoto() {
+  if ((mode !== "playing" && mode !== "paused") || changing || !canPhotograph()) return;
+  if (mode === "playing") hold();
+  const shot: Shot = relaxing ? director.view : view;
+  photo = {
+    scene: { season: sim.service.season, weather: sim.weather }, from: mode, shot, start: shot,
+    restore: atmosphere.remember(), ground: new Ground(world.root), limits: LIMITS, soaked: false, busyUntil: 0,
+  };
+  mode = "photo";
+  held.clear();
+  panel.hidden = $("hud").hidden = true;
+  flying.copy(camera);
+  measureRoom();
+  const box = $("photo");
+  box.innerHTML = photoControls(photo.scene, INDOORS.includes(shot));
+  box.hidden = false;
+  box.classList.remove("away");
+  box.inert = false;
+  $<HTMLInputElement>("photo-time").value = String(hourDuring(sim.service.time, skyShare()));
+  showLens();
+  showScene();
+  for (const id of ["time", "zoom", "tilt"]) $("photo-" + id).addEventListener("input", () => {
+    const { valueAsNumber } = $<HTMLInputElement>("photo-" + id);
+    if (id === "time") photo!.scene.hour = valueAsNumber;
+    else if (id === "zoom") flying.zoom = 2 ** valueAsNumber;
+    else flying.tilt = valueAsNumber;
+    showLens();
+    showScene();
+  });
+  box.querySelectorAll<HTMLInputElement>("[type=radio]").forEach((input) => input.addEventListener("change", () => {
+    const before = photo!.scene.weather;
+    photo!.scene = input.name === "photo-season" ? inSeason(photo!.scene, input.value as Season) : { ...photo!.scene, weather: input.value as Weather };
+    if (input.name === "photo-season") world.setSeason(photo!.scene.season);
+    if (photo!.scene.weather !== before) {
+      atmosphere.setWeather(photo!.scene.weather);
+      photo!.soaked = true;
+      soakGlass();
+    }
+    showScene();
+  }));
+  bind("photo-outside", () => {
+    photo!.shot = "front";
+    rig.recentre(true);
+    rig.update("front", sim, 0, 0, train.ride);
+    startShot();
+  });
+  bind("photo-reset", () => {
+    photo!.shot = photo!.start;
+    stage(photo!.shot, 0);
+    rig.update(photo!.shot, sim, 0, 0, train.ride);
+    startShot();
+  });
+  bind("photo-hide", () => showControls(false));
+  bind("photo-close", closePhoto);
+  bind("photo-save", () => void savePhoto());
+  $("photo-save").focus({ preventScroll: true });
+}
+
+/** Lets the camera stay as far out as it already is, but no further. */
+function measureRoom() {
+  const { away, high } = keepNear(flying.position.clone(), sim.route, sim.position, sim.train.length);
+  photo!.limits = { away: Math.max(away, LIMITS.away), high: Math.max(high, LIMITS.high) };
+}
+
+/** Begins again from wherever the usual camera has just been put. */
+function startShot() {
+  flying.copy(camera);
+  measureRoom();
+  const inside = INDOORS.includes(photo!.shot);
+  const button = $("photo-outside");
+  if (!inside && document.activeElement === button) $("photo-reset").focus();
+  button.hidden = !inside;
+  $("photo-moves").hidden = inside;
+  showLens();
+}
+
+/** Shows the camera settings, and draws the scene smoothly for a moment. */
+function showLens() {
+  const zoom = $<HTMLInputElement>("photo-zoom");
+  const tilt = $<HTMLInputElement>("photo-tilt");
+  const time = $<HTMLInputElement>("photo-time");
+  zoom.value = String(Math.log2(flying.zoom));
+  tilt.value = String(flying.tilt);
+  for (const [input, text] of [[zoom, zoomText(flying.zoom)], [tilt, tiltText(flying.tilt)], [time, clockText(time.valueAsNumber)]] as const) {
+    setText(`${input.id}-value`, text);
+    input.setAttribute("aria-valuetext", text);
+  }
+  photo!.busyUntil = performance.now() + 600;
+}
+
+function showScene() {
+  const { season, weather } = photo!.scene;
+  const missing = missingIn(season);
+  for (const input of $("photo").querySelectorAll<HTMLInputElement>("[name=photo-weather]")) {
+    input.checked = input.value === weather;
+    input.disabled = missing.includes(input.value as Weather);
+  }
+  photo!.busyUntil = performance.now() + 600;
+}
+
+/** Wets the windscreen as if it had been raining or snowing for a while, or dries it. */
+function soakGlass() {
+  const { rain, snow } = atmosphere.falling;
+  cab.clearGlass();
+  if (rain || snow) for (let i = 0; i < 90; i++) cab.updateGlass(1 / 30, sim.velocity, Math.max(rain, snow), snow > rain);
+}
+
+function showControls(on: boolean) {
+  $("photo").classList.toggle("away", !on);
+  $("photo").inert = !on;
+  sayPhoto(on ? "" : "Press H to show the controls.");
+}
+
+let photoTimer = 0;
+function sayPhoto(text: string, warn = false) {
+  clearTimeout(photoTimer);
+  $("photo-status").textContent = text;
+  $("photo-status").classList.toggle("warn", warn);
+  if (text) photoTimer = window.setTimeout(() => ($("photo-status").textContent = ""), 3500);
+}
+
+let saving = false;
+async function savePhoto() {
+  if (saving || !photo) return;
+  saving = true;
+  try {
+    // The last change may not have been drawn yet
+    photo.busyUntil = performance.now() + 600;
+    await pictures(1);
+    const file = await atmosphere.takePicture(PICTURE);
+    if (!file) throw new Error("No picture");
+    const { stations } = sim.route.data;
+    const nearest = stations.reduce((a, b) => (Math.abs(b.stop - sim.position) < Math.abs(a.stop - sim.position) ? b : a));
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = fileName(nearest.name, new Date());
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    const flash = $("flash");
+    flash.classList.remove("on");
+    void flash.offsetWidth;
+    flash.classList.add("on");
+    sayPhoto("Picture saved to your downloads.");
+  } catch {
+    sayPhoto("The picture couldn't be saved. Try again, or lower the graphics on the pause screen.", true);
+  }
+  saving = false;
+}
+
+function closePhoto() {
+  if (!photo) return;
+  const { from, soaked, restore } = photo;
+  photo = undefined;
+  held.clear();
+  sayPhoto("");
+  $("photo").hidden = true;
+  $("photo").innerHTML = "";
+  $("hud").hidden = false;
+  world.setSeason(sim.service.season);
+  restore();
+  if (soaked) soakGlass();
+  resize();
+  if (from === "paused") {
+    mode = "paused";
+    showPause();
+  } else resume();
+}
+
+/** Handles a key in photo mode. Returns whether it did anything. */
+function photoKey(event: KeyboardEvent): boolean {
+  const { code } = event;
+  const control = event.target instanceof HTMLButtonElement || event.target instanceof HTMLInputElement;
+  if (code === "Escape" || code === "KeyF" || code === "KeyP") {
+    if (!event.repeat) closePhoto();
+  } else if (code === "KeyH") {
+    if (!event.repeat) showControls($("photo").inert);
+  } else if (code === "Enter" && !(event.target instanceof HTMLButtonElement)) {
+    if (!event.repeat) void savePhoto();
+  } else if (/^(Key[WASDQE]|Shift(Left|Right))$/.test(code) || (code.startsWith("Arrow") && !(control && !(event.target instanceof HTMLButtonElement)))) {
+    held.add(code);
+  } else return false;
+  return true;
+}
+addEventListener("keyup", (event) => held.delete(event.code));
+addEventListener("blur", () => held.clear());
+
+const pressed = (more: string, less: string) => Number(held.has(more)) - Number(held.has(less));
+
+/** Whether the photo needs drawing at full speed. A still one only needs an occasional refresh. */
+const photoBusy = () => photo !== undefined && (held.size > 0 || flying.moving || performance.now() < photo.busyUntil);
+
+function updatePhoto(dt: number) {
+  const { shot, ground, limits } = photo!;
+  stage(shot, 0);
+  rig.frame.visible = false;
+  flying.turn(pressed("ArrowLeft", "ArrowRight") * dt * 1.1, pressed("ArrowUp", "ArrowDown") * dt * 1.1);
+  if (!INDOORS.includes(shot)) {
+    flying.move(pressed("KeyD", "KeyA"), pressed("KeyE", "KeyQ"), pressed("KeyW", "KeyS"), held.has("ShiftLeft") || held.has("ShiftRight"), dt, !reducedMotion.matches);
+    if (flying.moving) {
+      keepNear(flying.position, sim.route, sim.position, sim.train.length, limits);
+      ground.lift(flying.position);
+    }
+  }
+  flying.apply(camera);
 }
 
 // Controls
@@ -1206,6 +1437,7 @@ const actions = {
   },
   horn: () => audio.horn(),
   change: changeTrains,
+  photo: openPhoto,
   pause,
   mute: () => {
     audio.setMuted(!audio.muted);
@@ -1248,11 +1480,15 @@ function changeNotch(notch: number) {
 const keys: Record<string, keyof typeof actions> = {
   ArrowUp: "power", KeyW: "power", ArrowDown: "brake", KeyS: "brake", KeyN: "neutral",
   KeyX: "emergency", KeyD: "doors", KeyC: "camera", KeyH: "horn", KeyM: "mute", KeyB: "music",
-  KeyP: "pause", Escape: "pause", KeyQ: "lookLeft", KeyE: "lookRight", KeyR: "recentre", KeyT: "change",
+  KeyP: "pause", Escape: "pause", KeyQ: "lookLeft", KeyE: "lookRight", KeyR: "recentre", KeyT: "change", KeyF: "photo",
 };
 
 addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (mode === "photo") {
+    if (photoKey(event)) event.preventDefault();
+    return;
+  }
   // Number keys jump straight to a view, and Shift+C goes back one
   const direct = VIEWS[Number(/^Digit([1-9])$/.exec(event.code)?.[1]) - 1];
   if (mode === "playing" && !event.repeat && (direct || (event.code === "KeyC" && event.shiftKey))) {
@@ -1262,8 +1498,9 @@ addEventListener("keydown", (event) => {
   }
   const action = keys[event.code];
   if (!action) return;
-  if (mode === "paused" && action === "pause" && !event.repeat) {
-    resume();
+  if (mode === "paused" && !event.repeat && (action === "pause" || action === "photo")) {
+    if (action === "pause") resume();
+    else openPhoto();
     return;
   }
   if (mode !== "playing" || !allowed(action)) return;
@@ -1287,21 +1524,35 @@ viewport.addEventListener("pointerdown", (event) => {
 });
 viewport.addEventListener("pointermove", (event) => {
   if (!viewport.hasPointerCapture(event.pointerId)) return;
-  rig.turn((event.clientX - dragged.x) * 0.0034, (event.clientY - dragged.y) * 0.0034);
+  const [yaw, pitch] = [(event.clientX - dragged.x) * 0.0034, (event.clientY - dragged.y) * 0.0034];
+  if (photo) {
+    flying.turn(yaw, pitch);
+    showLens();
+  } else rig.turn(yaw, pitch);
   dragged = { x: event.clientX, y: event.clientY };
 });
 viewport.addEventListener("lostpointercapture", () => viewport.classList.remove("dragging"));
-viewport.addEventListener("dblclick", () => rig.recentre());
+viewport.addEventListener("dblclick", () => !photo && rig.recentre());
 viewport.addEventListener("wheel", (event) => {
   event.preventDefault();
-  rig.zoom(Math.exp(-event.deltaY * 0.0012));
+  const closer = Math.exp(-event.deltaY * 0.0012);
+  if (photo) {
+    flying.zoom *= closer;
+    showLens();
+  } else rig.zoom(closer);
 }, { passive: false });
 document.addEventListener("visibilitychange", () => document.hidden && pause());
 
 // Rendering
 function updateCamera(dt: number) {
-  const { route, position: front } = sim;
   const shown = mode === "menu" ? menuView : relaxing ? director.view : view;
+  stage(shown, dt);
+  rig.update(shown, sim, reducedMotion.matches ? 0 : Math.min(sim.velocity / 14, 1) * 0.008, dt, train.ride);
+}
+
+/** Gets the train ready to be seen from one of the views. */
+function stage(shown: Shot, dt: number) {
+  const { route, position: front } = sim;
   const inside = shown === "cab" || shown === "cockpit";
   train.setLeadingCarVisible(!inside);
   cab.root.visible = inside;
@@ -1313,7 +1564,6 @@ function updateCamera(dt: number) {
     cab.root.position.set(p.x, route.heightAt(s), p.z);
     cab.root.rotation.set(Math.atan(route.gradeAt(s)), -p.heading, 0, "YXZ");
   }
-  rig.update(shown, sim, reducedMotion.matches ? 0 : Math.min(sim.velocity / 14, 1) * 0.008, dt, train.ride);
   if (inside) atmosphere.shelter(cab.root, 3.1);
   else if (shown === "seat") {
     atmosphere.shelter(train.ride.car, 20);
@@ -1357,6 +1607,8 @@ const slowFrames = {
 let previousTime = 0;
 let accumulator = 0;
 let drawn = 0;
+/** Seconds the scene has been moving for, so that it stays exactly as it was while the game stands still. */
+let sceneTime = 0;
 
 /** Resolves once this many more pictures of the scene have been drawn. */
 async function pictures(count: number) {
@@ -1369,7 +1621,7 @@ const RESTING = 100;
 
 function frame(time: number) {
   // On a phone the menu covers nearly all of the scene
-  if ((mode === "paused" || (mode === "menu" && detail.phone)) && time - previousTime < RESTING) return;
+  if ((mode === "paused" || (mode === "photo" && !photoBusy()) || (mode === "menu" && detail.phone)) && time - previousTime < RESTING) return;
   const elapsed = (time - previousTime) / 1000;
   const dt = Math.min(elapsed, 0.1);
   previousTime = time;
@@ -1404,11 +1656,11 @@ function frame(time: number) {
     wiping = rain || snow ? 12 : wiping - dt;
     if (wiping > 0 && cab.root.visible) cab.updateGlass(dt, sim.velocity, tunnel ? 0 : Math.max(rain, snow), snow > rain);
   }
-  const clock = mode === "paused" ? sim.clock % 1000 : (time / 1000) % 1000;
-  const bangs = world.update(mode === "playing" || mode === "menu" ? dt : 0, clock, sim.position, atmosphere.reach);
+  const moving = mode === "paused" || mode === "photo" ? 0 : dt;
+  sceneTime = (sceneTime + moving) % 1000;
+  const bangs = world.update(mode === "playing" || mode === "menu" ? dt : 0, sceneTime, sim.position, atmosphere.reach);
   if (bangs && mode === "playing") audio.firework();
 
-  const moving = mode === "paused" ? 0 : dt;
   train.update(route, sim.position);
   train.breathe(moving, sim.velocity, Math.max(sim.notch, 0) / 4, atmosphere.conditions.night, route.inTunnel(sim.position, 12));
   const side = route.doorSideAt(route.data.stations[sim.doorsOpen ? sim.current : sim.target ?? sim.current].stop);
@@ -1432,9 +1684,10 @@ function frame(time: number) {
   oncoming.setDoors(sim.opposing?.waiting === true, moving, route.doorSideAt(oncomingPosition));
   world.setSignals((signal) => sim.aspect(signal));
   world.setCrossingLights(sim.clock, sim.position);
-  updateCamera(moving);
+  if (photo) updatePhoto(dt);
+  else updateCamera(moving);
   updateConditions(moving);
-  atmosphere.update(clock, dt, route, sim.position, sim.velocity);
+  atmosphere.update(sceneTime, dt, route, sim.position, sim.velocity);
   atmosphere.render();
   drawn++;
 }
@@ -1446,5 +1699,5 @@ await pictures(2);
 hideLoading();
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { game: { get sim() { return sim; }, get train() { return train; }, director, rig, metroMap, set view(v: View) { view = v; }, get world() { return world; }, renderer, atmosphere, camera, scene: atmosphere.scene } });
+  Object.assign(window, { game: { flying, get photo() { return photo; }, get sim() { return sim; }, get train() { return train; }, director, rig, metroMap, set view(v: View) { view = v; }, get world() { return world; }, renderer, atmosphere, camera, scene: atmosphere.scene } });
 }

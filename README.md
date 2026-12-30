@@ -46,6 +46,7 @@ The trains, scenery, music and sounds are all made in code. There are no model, 
 | T | Change trains, when stopped where another line begins or carries on |
 | B | Music on or off, in relax mode |
 | M | Mute |
+| F | Photo mode, on a computer |
 | P / Esc | Pause |
 
 There are on-screen buttons for touch.
@@ -54,6 +55,7 @@ There are on-screen buttons for touch.
 - **Hills:** hold the brake before you set off uphill, or the train rolls back. Brake early on the way down.
 - **Falling rain and snow:** strong power or braking makes the wheels slip. The last page before you set off lists the notches to avoid.
 - **Graphics:** the game starts on High, or Medium on a phone, and lowers itself if it runs slowly. You can also choose a setting on the start or pause screen.
+- **Photo mode 撮影モード:** press F while driving, or choose it on the pause screen. Time stops, and you can fly around the train, change the hour, season and weather, and save the picture. Your drive carries on just as you left it. It needs a mouse and keyboard, so it isn't on phones.
 - **No voice?** Announcements use your device's Japanese voice. Without one you still get the captions. On Windows, add Japanese under **Settings > Time & language > Speech**.
 
 ## Features 特徴
@@ -123,6 +125,10 @@ There are on-screen buttons for touch.
 | Stamp book 駅スタンプ | Start screen スタート画面 |
 |---|---|
 | ![The stamp book, with a rubber stamp for every station visited](public/stamp-book.jpg) | ![The start screen, with picture cards for driving, missions, autopilot, relax mode and today's challenge](public/start.jpg) |
+
+| Photo mode 撮影モード | A picture taken with it 撮った写真 |
+|---|---|
+| ![Photo mode, with a red metro train on the viaduct at dusk above controls for the time, season, weather, zoom and tilt](public/photo-mode.jpg) | ![The steam train arriving among red maples on an autumn morning, seen from low down beside the track](public/photo.jpg) |
 
 </details>
 
@@ -240,9 +246,9 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite. Good p
 - **Station districts:** `places.ts` and `sights.ts`, drawn in `citysights.ts`, `centralsights.ts` and `countrysights.ts`
 - **Building blocks:** `site.ts` and `layout.ts` (placing objects beside the track), `kit.ts` (shared materials), `seasons.ts` (how plants and the ground change through the year), `models.ts` and `textures.ts` (shapes and surfaces), `figures.ts` and `people.ts` (people and crowds)
 - **Trains:** `nose.ts` (streamlined noses), `carside.ts` (painted sides), `cabin.ts` (seats and still passengers inside), `passengers.ts` (people who move about in the car you sit in), `cab.ts` (the driver's cab and its instruments)
-- **Light and weather:** `atmosphere.ts`, `shadows.ts`, `shading.ts` and `detail.ts` (what phones and the lowest graphics leave out)
+- **Light and weather:** `atmosphere.ts`, `shadows.ts`, `shading.ts`, `sun.ts` (where the sun is through the day) and `detail.ts` (what phones and the lowest graphics leave out)
 - **Sound:** `audio.ts`, `music.ts` and `announcer.ts`
-- **Screen:** `camera.ts` and `director.ts` (views, and which one relax mode picks), `map.ts` (the metro map and the line strip), `setup.ts` (the start screen), `loading.ts` (the station sign shown while loading, drawn in `index.html`), `collection.ts` and `stamps.ts` (rewards and the stamp book)
+- **Screen:** `camera.ts` and `director.ts` (views, and which one relax mode picks), `map.ts` (the metro map and the line strip), `setup.ts` (the start screen), `photo.ts` (photo mode's camera and controls), `loading.ts` (the station sign shown while loading, drawn in `index.html`), `collection.ts` and `stamps.ts` (rewards and the stamp book)
 
 </details>
 
