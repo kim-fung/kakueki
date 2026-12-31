@@ -219,6 +219,32 @@ export const canal: Builder = (site, span) => {
   });
 };
 
+/** Pampas grass, the autumn plant of moon-viewing. */
+export function pampas({ kit, random }: Site) {
+  const plume = canvasTexture(128, 128, (ctx) => {
+    for (let i = 0; i < 16; i++) {
+      const [a, top] = [18 + random() * 92, 8 + random() * 34];
+      ctx.strokeStyle = "#9aa060";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(64 + (a - 64) * 0.4, 128);
+      ctx.quadraticCurveTo(64 + (a - 64) * 0.5, 70, a, top);
+      ctx.stroke();
+      ctx.strokeStyle = "#f0e4c8";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(a, top);
+      ctx.lineTo(a + (a > 64 ? 9 : -9), top + 26);
+      ctx.stroke();
+    }
+  });
+  const grass = cityMaterial({ map: plume, alphaTest: 0.35, side: THREE.DoubleSide }, 0.7, 0.4);
+  grass.userData.castShadow = false;
+  kit.seasons.only(grass, ["autumn", "winter"]);
+  return { tuft: clumpShape(), grass };
+}
+
 /** Tsukimidai: avenues of golden ginkgo and pampas grass, under a full moon where rabbits pound rice cakes. */
 export const tower: Builder = (site, span) => {
   const { layout, kit, data, random } = site;
@@ -258,29 +284,7 @@ export const tower: Builder = (site, span) => {
   layout.add(bar([0, 0, 0], [0, 1.9, 0], 0.07, 0x8a5c36), kit.props, s, layout.place(s - 9.6, x - 2.9, 2.3, 0));
   layout.add(tube(0.3, 0.9, 0, 0, 0, 0x8a5c36, 12), kit.props, s, layout.place(s - 9.6, x - 2.9, 4.4, 0));
 
-  // Pampas grass, the autumn plant of moon-viewing
-  const plume = canvasTexture(128, 128, (ctx) => {
-    for (let i = 0; i < 16; i++) {
-      const [a, top] = [18 + random() * 92, 8 + random() * 34];
-      ctx.strokeStyle = "#9aa060";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(64 + (a - 64) * 0.4, 128);
-      ctx.quadraticCurveTo(64 + (a - 64) * 0.5, 70, a, top);
-      ctx.stroke();
-      ctx.strokeStyle = "#f0e4c8";
-      ctx.lineWidth = 6;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(a, top);
-      ctx.lineTo(a + (a > 64 ? 9 : -9), top + 26);
-      ctx.stroke();
-    }
-  });
-  const grass = cityMaterial({ map: plume, alphaTest: 0.35, side: THREE.DoubleSide }, 0.7, 0.4);
-  grass.userData.castShadow = false;
-  kit.seasons.only(grass, ["autumn", "winter"]);
-  const tuft = clumpShape();
+  const { tuft, grass } = pampas(site);
 
   // Two rows of ginkgo on each side, with grass between them and fallen leaves below
   const fallen = cityMaterial({ map: grainTexture("#a8923e", ["#e0b832", "#ecca4e", "#8a8a3c", "#c99f28", "#6f7a3a"], 9000, 4), side: THREE.DoubleSide }, 0.6);

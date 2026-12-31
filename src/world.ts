@@ -3,7 +3,9 @@ import type { Conditions } from "./kit.ts";
 import { setGroundPlane, setSnow, setSnowLine, setStreetLight, setTunnels, setWet } from "./models.ts";
 import { buildCoast } from "./coast.ts";
 import { buildMountains } from "./mountain.ts";
+import { decorate } from "./decorations.ts";
 import { buildElevated } from "./elevated.ts";
+import type { EventId } from "./events.ts";
 import { buildInterchange } from "./interchange.ts";
 import { buildPlaces } from "./places.ts";
 import { buildFestival, buildFireworks, buildPavements } from "./life.ts";
@@ -30,6 +32,8 @@ export interface World extends Passengers {
   setSignals(aspect: (signal: number) => Aspect): void;
   /** How many people and cars are about, from 0 to 1. Leave it out for a journey that isn't tied to the clock. Call before `prepare`. */
   setBustle(busy?: number): void;
+  /** Puts up the decorations for an event, or takes them down. The conditions have to be set again after this. */
+  setEvent(event?: EventId): void;
   /** Call when this world comes into view, and when the season changes. */
   setSeason(season: Season): void;
   /** Call when another world takes this one's place, to free the memory it takes up. */
@@ -104,6 +108,8 @@ export function createWorld(id: RouteId): World {
     return { span: z, ends: new THREE.Vector4(a.x, a.z, b.x, b.z), levels: new THREE.Vector2(route.heightAt(z.from), route.heightAt(z.to)) };
   });
 
+  const decorations = new Map<EventId, ReturnType<typeof decorate>>();
+  let decorated: ReturnType<typeof decorate> | undefined;
   const along = (position: number) => (site.way > 0 ? position : route.flip(position));
 
   return {
@@ -127,6 +133,17 @@ export function createWorld(id: RouteId): World {
     setCrossingLights: (time, trainPosition) => setCrossingLights(time, along(trainPosition)),
     setSignals: (aspect) => now.setSignals(aspect),
     setBustle(busy) { site.bustle = busy; },
+    setEvent(event) {
+      if (event && !decorations.has(event)) decorations.set(event, decorate(site, event));
+      const next = event && decorations.get(event);
+      if (next === decorated) return;
+      if (decorated) {
+        site.layout.root.remove(decorated.layout.root);
+        decorated.layout.rest();
+      }
+      decorated = next;
+      if (next) site.layout.root.add(next.layout.root);
+    },
     setSeason(season) {
       site.kit.seasons.set(season);
       const line = route.data.snowLine;
@@ -149,7 +166,7 @@ export function createWorld(id: RouteId): World {
       updateRunout(dt, time, trainPosition, reach);
       updateFestival?.(dt, trainPosition);
       for (const update of site.updates) update(dt, time, trainPosition);
-      return updateFireworks?.(dt, trainPosition) ?? 0;
+      return (updateFireworks?.(dt, trainPosition) ?? 0) + (decorated?.update(dt, time, trainPosition, reach) ?? 0);
     },
   };
 }

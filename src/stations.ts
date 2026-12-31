@@ -210,7 +210,7 @@ export interface Passengers {
   setGates(station: number | undefined, dt: number): void;
 }
 
-const isBusy = (site: Site, stop: number) => site.deck > 0 || site.route.sceneryAt(stop) === "city";
+export const isBusy = (site: Site, stop: number) => site.deck > 0 || site.route.sceneryAt(stop) === "city";
 const signs = new Map<string, THREE.MeshBasicMaterial>();
 /** The name board of a station, which looks the same everywhere it is put up. */
 function nameBoard({ kit }: Site, { kanji, name }: { kanji: string; name: string }) {

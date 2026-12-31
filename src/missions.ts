@@ -1,6 +1,8 @@
 import { PERFECT } from "./collection.ts";
+import type { EventId } from "./events.ts";
 import { changesOn } from "./network.ts";
 import { DEFAULT_SERVICE, createPlan, servedStations, type Incident, type Plan, type Service, type Weather } from "./service.ts";
+import type { Rise } from "./sun.ts";
 import { tripTime, type Sim, type StationResult } from "./sim.ts";
 import { ROUTES, routeOf, type RouteId } from "./track.ts";
 
@@ -38,6 +40,10 @@ export interface Mission {
   incidents?: Incident[];
   /** The line to change to on the way. */
   change?: RouteId;
+  /** The event it belongs to, which decorates the line whatever the date. */
+  event?: EventId;
+  /** Where the sun goes on the way, if not on its usual course. */
+  sun?: Rise;
 }
 
 /** A goal that is lost the moment something goes wrong, and only met by reaching the end. */
@@ -125,7 +131,7 @@ const changeTo = (line: RouteId, station: string): Goal => ({
 
 const service = (choices: Partial<Service>): Service => ({ ...DEFAULT_SERVICE, short: false, ...choices });
 
-/** Goals to drive for, roughly from the easiest to the hardest. */
+/** Goals to drive for, roughly from the easiest to the hardest. Those on the way back and those for events come last. */
 export const MISSIONS: Mission[] = [
   {
     id: "first", name: "First day", japanese: "初乗務",
@@ -204,6 +210,66 @@ export const MISSIONS: Mission[] = [
     incidents: [{ kind: "held", at: 3000, seconds: 25 }, { kind: "slow", from: 6500, to: 6660, kmh: 35 }],
     goals: [everyStop(), neverLate(10), noSlipping(), score(90)],
   },
+  {
+    id: "market", name: "Fish for the market", japanese: "朝市の魚",
+    story: "This morning's catch is on board, packed in ice. Bring it up the coast to the city while it's fresh, and don't tip the crates.",
+    service: service({ route: "shiokaze", back: true, train: "railcar", season: "summer", time: "sunrise" }),
+    goals: [everyStop(), gently(), neverLate(20)],
+  },
+  {
+    id: "homeward", name: "The way home", japanese: "家路",
+    story: "The offices are closing and everyone wants to be home for dinner. Three platforms are full to the edge.",
+    service: service({ route: "hoshimi", back: true, train: "metro", season: "autumn", time: "sunset" }),
+    incidents: [2, 3, 5].map((station) => ({ kind: "crowd", station, seconds: 6 })),
+    goals: [everyStop(), neverLate(0), within(2)],
+  },
+  {
+    id: "ski", name: "Back from the slopes", japanese: "週末のスキー列車",
+    story: "The weekend is over and the snow is still falling. Take the skiers over the pass and down to the sea.",
+    service: service({ route: "yukimi", back: true, train: "express", season: "winter", time: "day", weather: "snow" }),
+    incidents: [{ kind: "slow", from: 5900, to: 6060, kmh: 35 }],
+    goals: [neverLate(10), noEmergency(), noSlipping(), withinLimit()],
+  },
+  {
+    id: "sea", name: "A day by the sea", japanese: "海が見たい",
+    story: "It's the first warm day of the year. Leave the rooftops behind, change trains and follow the coast to the lighthouse.",
+    service: service({ route: "tenku", back: true, train: "commuter", season: "spring", time: "day" }),
+    change: "shiokaze",
+    goals: [changeTo("shiokaze", "Kazamizaka"), neverLate(5), perfectRow(3)],
+  },
+  {
+    id: "hatsuhinode", name: "First sunrise", japanese: "初日の出", event: "newyear",
+    story: "It's the first morning of the year. Leave the hot springs in the dark, and reach the lighthouse as the sun comes up over the sea.",
+    service: service({ route: "yukimi", back: true, train: "local", season: "winter", time: "sunrise", from: 3 }),
+    sun: { from: -9, to: 5, bearing: 122 },
+    goals: [everyStop(), neverLate(0), withinLimit()],
+  },
+  {
+    id: "yozakura", name: "Under the blossom", japanese: "夜桜", event: "hanami",
+    story: "The lanterns are coming on below the castle, and the trees are in full bloom. Drive so gently that not a petal falls.",
+    service: service({ route: "tenku", back: true, train: "metro", season: "spring", time: "sunset" }),
+    goals: [everyStop(), gently(), within(2)],
+  },
+  {
+    id: "hanabi", name: "Home from the fireworks", japanese: "花火の帰り道", event: "hanabi",
+    story: "The sky over the bay is still full of light, and half the city is on the platforms. Get them all home.",
+    service: service({ route: "shiokaze", back: true, train: "commuter", season: "summer", time: "night" }),
+    incidents: [2, 3].map((station) => ({ kind: "crowd", station, seconds: 6 })),
+    goals: [everyStop(), neverLate(10), within(1)],
+  },
+  {
+    id: "tsukimi", name: "The moon train", japanese: "お月見列車", event: "tsukimi",
+    story: "The old steam engine is out for the harvest moon. Take your time over the stops, but not over the timetable.",
+    service: service({ route: "hoshimi", back: true, train: "steam", season: "autumn", time: "night" }),
+    goals: [neverLate(10), perfectRow(3), noReds()],
+  },
+];
+
+/** The missions in the order they are listed, under a heading each. */
+export const MISSION_GROUPS: { name: string; japanese: string; missions: Mission[] }[] = [
+  { name: "First to last", japanese: "本線", missions: MISSIONS.filter((m) => !m.service.back && !m.event) },
+  { name: "The way back", japanese: "折り返し", missions: MISSIONS.filter((m) => m.service.back && !m.event) },
+  { name: "Seasonal events", japanese: "季節の行事", missions: MISSIONS.filter((m) => m.event) },
 ];
 
 /** Other trains and surprises are the same every time, so a mission can be learnt. */

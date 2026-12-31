@@ -5,7 +5,7 @@ import { Atmosphere, QUALITIES, type Quality } from "./atmosphere.ts";
 import { TrainAudio } from "./audio.ts";
 import { Collection, MISSION_REWARDS, PERFECT, REWARDS, STAMP_STATIONS, type Reward, type RewardId } from "./collection.ts";
 import {
-  SEASON_NAMES, STEPS, STEP_NAMES, TIME_NAMES, WEATHER_NAMES, ja, lineCards, missionCards, picks, pictureButtons, preload, preview, progress, seasonCards, skyPicture, timeCards, trainCards, trainPicture, weatherCards, type Step, type Way,
+  SEASON_NAMES, STEPS, eventDates, STEP_NAMES, TIME_NAMES, WEATHER_NAMES, ja, lineCards, missionCards, picks, pictureButtons, preload, preview, progress, seasonCards, skyPicture, timeCards, trainCards, trainPicture, weatherCards, type Step, type Way,
 } from "./setup.ts";
 import { Cab } from "./cab.ts";
 import { detail } from "./detail.ts";
@@ -13,17 +13,18 @@ import { CameraRig, VIEWS, VIEW_NAMES, type Shot, type View } from "./camera.ts"
 import { Autopilot } from "./autopilot.ts";
 import { Director } from "./director.ts";
 import { SHIFTS, dayTotals, dayWeather, departures, dutyPlan, isOver, readDay, recordDrive, startDay, type Departure } from "./day.ts";
+import { EVENTS, dateText, eventOn, suits, type EventId } from "./events.ts";
 import { FLEET, type TrainId } from "./fleet.ts";
 import { busyAt, isLate } from "./hours.ts";
 import { hideLoading, isEarly, isLoading, shown, showLoading, signFor } from "./loading.ts";
 import { changesOn, connectionAt, mostPossible, totalScore, type Connection, type Leg } from "./network.ts";
-import { MISSIONS, missionPlan, missionTrip, tripOf, type Goal, type GoalState, type Mission } from "./missions.ts";
+import { MISSIONS, MISSION_GROUPS, missionPlan, missionTrip, tripOf, type Goal, type GoalState, type Mission } from "./missions.ts";
 import { LINE_COLORS, LineStrip, MAP, mapPoint, metroMap } from "./map.ts";
 import {
   DEFAULT_SERVICE, SEASONS, TIMES, createPlan, dailyChallenge, dayKey, isSlippery, servedStations, skiesIn, type Incident, type Season, type Service, type Sky, type Time, type Weather,
 } from "./service.ts";
 import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, strongestBrake, tripTime, type SimEvent, type StationResult } from "./sim.ts";
-import { INK, dayStamp, stampPicture } from "./stamps.ts";
+import { INK, dayStamp, eventStamp, stampPicture } from "./stamps.ts";
 import { FlyingCamera, Ground, LIMITS, clockText, fileName, inSeason, keepNear, missingIn, photoControls, tiltText, zoomText, type Scene } from "./photo.ts";
 import { hourDuring } from "./sun.ts";
 import { ROUTES, routeOf, type RouteId } from "./track.ts";
@@ -181,6 +182,13 @@ let train = swapTrain("player", service.train);
 let leader = swapTrain("leader", "local");
 let oncoming = swapTrain("oncoming", "local");
 
+/** The event that decorates the line. A mission has its own, and other journeys have the one that is on today if it suits their season. */
+function occasion(): EventId | undefined {
+  if (mission) return mission.event;
+  const today = eventOn(new Date());
+  return today && suits(today, sim.service.season) ? today.id : undefined;
+}
+
 /** Brings out the trains for the service about to run. */
 function assignTrains() {
   const { train: id } = sim.service;
@@ -193,6 +201,9 @@ function assignTrains() {
   oncoming = swapTrain("oncoming", passing[seed % passing.length], oncoming);
   setStopMarkers(Math.round(FLEET[id].length / 20));
   world.face(sim.route.way);
+  world.setEvent(occasion());
+  // New decorations have to be lit like everything around them
+  shownNight = NaN;
   world.setBustle(hours && busyAt(hours[0]));
   world.prepare(sim.train.doors, sim.train.length);
   cab.setTrain(id);
@@ -218,10 +229,14 @@ function resize() {
   atmosphere.resize();
 }
 
+/** Where the harvest moon stands ahead of trains going each way, in radians clockwise from north. On the coast it is over the sea. */
+const MOONRISE: Record<RouteId, [out: number, back: number]> = { hoshimi: [-0.5, 2.64], shiokaze: [0.7, 2.6], yukimi: [-0.1, 3.04], tenku: [0.35, 3.49] };
+
 function applyConditions() {
   world.setSeason(sim.service.season);
+  atmosphere.setHarvestMoon(occasion() === "tsukimi" ? MOONRISE[sim.service.route][sim.route.way > 0 ? 0 : 1] : undefined);
   // The sun sets over the sea on the lines that reach it
-  atmosphere.setService(sim.service.time, sim.weather, sim.route.data.coast !== undefined || sim.route.data.inland !== undefined);
+  atmosphere.setService(sim.service.time, sim.weather, sim.route.data.coast !== undefined || sim.route.data.inland !== undefined, mission?.sun);
   cab.clearGlass();
   wiping = 0;
 }
@@ -675,9 +690,9 @@ function showMissions() {
   const reward = next && REWARDS.find(({ id }) => id === next[1])!;
   const left = next ? next[0] - done : 0;
   showPanel(`<h1>Missions ${ja("任務")}</h1>
-    <p>${done ? `You've completed ${done} of ${MISSIONS.length}.` : "Each drive has goals to meet. The later ones are harder."}${reward ? ` ${left === 1 ? "One more earns" : `${left} ${done ? "more " : ""}missions earn`} the ${reward.name} ${reward.train ? `livery for the ${FLEET[reward.train].name}` : "horn"}.` : " That's every one of them."}
+    <p>${done ? `You've completed ${done} of ${MISSIONS.length}.` : "Each drive has goals to meet. The first few are the easiest."}${reward ? ` ${left === 1 ? "One more earns" : `${left} ${done ? "more " : ""}missions earn`} the ${reward.name} ${reward.train ? `livery for the ${FLEET[reward.train].name}` : "horn"}.` : " That's every one of them."}
       ${ja("目標をめざして運転しよう。")}</p>
-    ${pictureButtons(missionCards((id) => collection.completed(id)), "missions")}
+    ${MISSION_GROUPS.map((group) => `<h2>${group.name} ${ja(group.japanese)}</h2>${pictureButtons(missionCards((id) => collection.completed(id), group.missions), "missions")}`).join("")}
     <div class="actions"><button id="back" type="button">Back</button></div>`, "setup");
   for (const each of MISSIONS) bind(`mission-${each.id}`, () => showBriefing(each));
   bind("back", showMenu);
@@ -688,9 +703,11 @@ function showBriefing(chosen: Mission) {
   const { id, name, japanese, story, service: driven } = chosen;
   const { from, to, minutes } = missionTrip(chosen);
   const best = load(`mission-${id}`);
+  const event = EVENTS.find((e) => e.id === chosen.event);
   const facts: [string, string][] = [
     ["Train", `${FLEET[driven.train].name}. ${FLEET[driven.train].detail}.`],
-    ["Journey", `${from} to ${to} on the ${ROUTES[driven.route].data.name}, about ${minutes} minutes`],
+    ["Journey", `${from} to ${to} on the ${ROUTES[driven.route].data.name}${chosen.change ? ` and the ${ROUTES[chosen.change].data.name}` : ""}, about ${minutes} minutes`],
+    ...(event ? [["Event", `${event.name}. Drive it whenever you like. In ordinary drives, the decorations are out from ${eventDates(event)}.`] as [string, string]] : []),
     ["Conditions", `${capital(whenText(driven))}, ${weatherNames[driven.weather]}. ${weatherNote(driven)}`],
     ["Help", driven.expert ? "None. This one is driven without braking hints." : "Shows when and how hard to brake"],
   ];
@@ -885,10 +902,14 @@ function showMenu() {
   const verb = { drive: "Start driving", auto: "Start autopilot", relax: "Start watching" }[way];
   const today = dayKey(new Date());
   const best = load(bestKey(service, today));
+  const event = eventOn(new Date());
+  const special = event && MISSIONS.find((m) => m.event === event.id);
   const missionsDone = MISSIONS.filter(({ id }) => collection.completed(id)).length;
   showPanel(`<h1>kakueki ${ja("各駅")}</h1>
     <p>Drive the trains of a fictional Japanese city, from neon streets to snowy mountains.
       ${ja("ネオンの街、海辺の線路、雪の山。架空の街の電車を運転しよう。")}</p>
+    ${event ? `<button class="event" id="event" type="button"><img src="${preview(`mission-${special!.id}`)}" width="576" height="324" alt="" />
+      <span class="text"><b>${event.name} ${ja(event.japanese)}</b><small>${event.detail}, until ${dateText(event.to)}.</small></span><em>${special!.name}</em></button>` : ""}
     <h2>How would you like to travel? ${ja("旅のスタイル")}</h2>
     ${pictureButtons([
       { value: "drive", name: "Drive", japanese: "運転する", detail: "Pick a line, a train and the weather", picture: "mode-drive" },
@@ -913,6 +934,7 @@ function showMenu() {
   }
   bind("start", begin);
   bind("missions", showMissions);
+  if (special) bind("event", () => showBriefing(special));
   bind("day", () => (day && !isOver(day) ? showBoard() : showDayStart()));
   bind("daily", () => {
     mission = duty = undefined;
@@ -1041,6 +1063,11 @@ function showBook() {
     <p>${count ? `You have ${count} of ${STAMP_STATIONS.length} stamps.` : "Drive to a station to collect its stamp."} Stop within ${PERFECT * 100} cm of the marker for a gold star.
       ${ja("駅に着くと、スタンプがもらえます。")}</p>
     ${pages}
+    <h2>Seasonal events ${ja("季節の行事")}</h2>
+    <ul class="stamps">${EVENTS.map((event) => {
+      const stamped = collection.completed(MISSIONS.find((m) => m.event === event.id)!.id);
+      return `<li>${eventStamp(event, stamped)}<b>${event.name}</b><span class="hidden">${stamped ? ", stamped" : ", not stamped yet"}</span></li>`;
+    }).join("")}</ul>
     ${days ? `<h2>Full days ${ja("一日乗務")}</h2>
       <div class="dayend">${dayStamp(days.date, days.best >= 0.9)}<p>You've worked ${days.count === 1 ? "one full day" : `${days.count} full days`}. ${days.count === 1 ? "You" : "On your best one you"} scored ${Math.floor(days.best * 100)}% of the points.</p></div>` : ""}
     <h2>Rewards ${ja("ごほうび")}</h2>
@@ -1874,6 +1901,7 @@ function frame(time: number) {
       crossing: route.data.crossings.some((c) => Math.abs(c - sim.position) < 90),
       rain: atmosphere.falling.rain, tunnel, bridge: route.onBridge(sim.position, -10), sea: sim.position > (route.data.coast ?? Infinity) || sim.position < (route.data.inland ?? 0),
     });
+    audio.evening(occasion(), atmosphere.conditions.night > 0.5 && !tunnel && Math.abs(sim.velocity) < 7);
     const { rain, snow } = atmosphere.falling;
     wiping = rain || snow ? 12 : wiping - dt;
     if (wiping > 0 && cab.root.visible) cab.updateGlass(dt, sim.velocity, tunnel ? 0 : Math.max(rain, snow), snow > rain);

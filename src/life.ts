@@ -58,7 +58,7 @@ export function buildPavements(site: Site) {
   };
 }
 
-const lanternTexture = (text: string, paper: string, ink: string) => canvasTexture(128, 128, (ctx) => {
+export const lanternTexture = (text: string, paper: string, ink: string) => canvasTexture(128, 128, (ctx) => {
   const g = ctx.createLinearGradient(0, 0, 0, 128);
   g.addColorStop(0, "#2a1a12");
   g.addColorStop(0.08, paper);
@@ -74,6 +74,13 @@ const lanternTexture = (text: string, paper: string, ink: string) => canvasTextu
   ctx.textBaseline = "middle";
   for (const x of [32, 96]) ctx.fillText(text, x, 66);
 });
+
+/** A round paper lantern, with a simpler shape for the distance. */
+export function lanternShape() {
+  const shape = new THREE.SphereGeometry(0.23, 12, 8).scale(1, 1.25, 1);
+  Object.assign(shape.userData, { far: new THREE.SphereGeometry(0.23, 7, 4).scale(1, 1.25, 1), simpler: 60 });
+  return shape;
+}
 
 const stallTexture = (text: string, a: string, b: string) => canvasTexture(512, 128, (ctx) => {
   for (let i = 0; i < 8; i++) {
@@ -92,8 +99,7 @@ const stallTexture = (text: string, a: string, b: string) => canvasTexture(512, 
 /** Lanterns, food stalls, a small shrine and a crowd in summer kimono, or in coats once it is cold. */
 export function buildFestival(site: Site, span: Span) {
   const { layout, kit, random } = site;
-  const lantern = new THREE.SphereGeometry(0.23, 12, 8).scale(1, 1.25, 1);
-  Object.assign(lantern.userData, { far: new THREE.SphereGeometry(0.23, 7, 4).scale(1, 1.25, 1), simpler: 60 });
+  const lantern = lanternShape();
   const lanterns = [
     kit.bright(new THREE.MeshBasicMaterial({ map: lanternTexture("祭", "#e8402a", "#fff2d8") }), 0.75, 1.9),
     kit.bright(new THREE.MeshBasicMaterial({ map: lanternTexture("蛍", "#fff0cf", "#c22a1c") }), 0.75, 1.5),
@@ -209,8 +215,9 @@ const BURSTS = 7;
 const SPARKS = 170;
 const PALETTES = [[1, 0.35, 0.2], [0.4, 0.75, 1], [1, 0.82, 0.35], [0.55, 1, 0.6], [0.95, 0.5, 1], [1, 0.95, 0.85]];
 
-/** Fireworks that burst over the festival on clear, dark evenings. */
-export function buildFireworks(site: Site, at: { s: number; lateral: number; festival: Span }) {
+/** Fireworks that burst over the festival on clear, dark evenings. `s` can depend on where the train is. */
+export function buildFireworks(site: Site, at: { s: number | ((position: number) => number); lateral: number; festival: Span; scale?: number }) {
+  const { scale = 1 } = at;
   const total = BURSTS * SPARKS;
   const positions = new Float32Array(total * 3);
   const colors = new Float32Array(total * 3);
@@ -218,7 +225,7 @@ export function buildFireworks(site: Site, at: { s: number; lateral: number; fes
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  const material = lightFog(new THREE.PointsMaterial({ map: site.kit.glow, size: 9, vertexColors: true, fog: false }));
+  const material = lightFog(new THREE.PointsMaterial({ map: site.kit.glow, size: 9 * Math.sqrt(scale), vertexColors: true, fog: false }));
   const points = new THREE.Points(geometry, material);
   points.frustumCulled = false;
   points.visible = false;
@@ -227,14 +234,14 @@ export function buildFireworks(site: Site, at: { s: number; lateral: number; fes
   site.kit.changes.push((c) => { dark = c.night > 0.55 && c.wet === 0 && c.snow === 0 && !c.late; });
 
   const bursts = Array.from({ length: BURSTS }, (_, i) => ({ age: -i * 1.3 - 1, height: 0, x: 0, z: 0, color: PALETTES[0], second: PALETTES[1], ring: false, burst: false }));
-  const launch = (index: number) => {
+  const launch = (index: number, position: number) => {
     const b = bursts[index];
-    const p = site.route.offsetAt(at.s + (Math.random() - 0.5) * 150, at.lateral + (Math.random() - 0.5) * 120);
+    const p = site.route.offsetAt((typeof at.s === "number" ? at.s : at.s(position + site.way * 330)) + (Math.random() - 0.5) * 150, at.lateral + (Math.random() - 0.5) * 120);
     Object.assign(b, {
       age: 0, x: p.x, z: p.z, height: 140 + Math.random() * 80, burst: false, ring: Math.random() < 0.3,
       color: PALETTES[Math.floor(Math.random() * PALETTES.length)], second: PALETTES[Math.floor(Math.random() * PALETTES.length)],
     });
-    const speed = 40 + Math.random() * 24;
+    const speed = (40 + Math.random() * 24) * scale;
     for (let i = 0; i < SPARKS; i++) {
       const u = Math.random() * 2 - 1;
       const angle = Math.random() * Math.PI * 2;
@@ -254,7 +261,7 @@ export function buildFireworks(site: Site, at: { s: number; lateral: number; fes
       b.age += dt;
       const rise = 1.7;
       if (b.age > rise + 3.2) b.age = -Math.random() * 3.5;
-      if (b.age >= 0 && b.age - dt < 0) launch(index);
+      if (b.age >= 0 && b.age - dt < 0) launch(index, position);
       const t = b.age - rise;
       if (t >= 0 && !b.burst) {
         b.burst = true;

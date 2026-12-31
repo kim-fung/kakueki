@@ -65,6 +65,11 @@ export class Site {
     });
   }
 
+  /** The same place, for a group of things that come and go together. They need a call to `finish` of their own. */
+  apart(seed: number): Site {
+    return Object.assign(Object.create(this) as Site, { layout: new Layout(this.route), random: seeded(seed), updates: [], glows: [], wires: [] });
+  }
+
   /** Whether the train is up to `before` metres short of a stretch or `after` metres past it, whichever way it goes. */
   near(position: number, { from, to }: Span, before: number, after: number) {
     const [low, high] = this.way > 0 ? [before, after] : [after, before];

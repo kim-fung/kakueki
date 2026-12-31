@@ -1,3 +1,4 @@
+import type { EventId } from "./events.ts";
 import type { HornId } from "./collection.ts";
 import type { TrainId } from "./fleet.ts";
 import { Music } from "./music.ts";
@@ -34,6 +35,8 @@ const HORNS: Record<HornId, { notes: Voice["horn"]; type: OscillatorType }> = {
   whistle: { type: "sine", notes: [[523, 0, 0.35], [659, 0, 0.35], [784, 0.02, 0.35], [523, 0.5, 1.7], [659, 0.5, 1.7], [784, 0.52, 1.7], [932, 0.54, 1.6]] },
   // A deep note with the uneven overtones of bronze, each fading at its own pace
   bell: { type: "sine", notes: [[131, 0, 4.2], [262, 0, 3], [313, 0.01, 2.4], [393, 0.01, 1.5], [529, 0, 0.9], [703, 0, 0.4]] },
+  // Don, don, dodon-don
+  drum: { type: "triangle", notes: [0, 0.38, 0.76, 0.9, 1.14].flatMap((at) => [[92, at, 0.34], [61, at, 0.5], [184, at, 0.07]] as Voice["horn"]) },
 };
 /** The express motors climb a short scale as they pull away. */
 const SCALE = [175, 196, 220, 233, 262, 294, 330, 349];
@@ -55,6 +58,7 @@ export class TrainAudio {
   private music?: Music;
   private musicWanted = false;
   private lastJoint = 0;
+  private nextCall = 0;
   private lastBell = 0;
   muted = false;
   private voice = VOICES.local;
@@ -227,6 +231,21 @@ export class TrainAudio {
   firework() {
     this.tone(62, 0.9, 0.7, 0.2, "sine");
     this.tone(41, 0.93, 0.9, 0.16, "triangle");
+  }
+
+  /** What can be heard outside during an event at night: a temple bell far away at New Year, and crickets under the harvest moon. */
+  evening(event: EventId | undefined, near: boolean) {
+    if (!this.ctx || !near || (event !== "newyear" && event !== "tsukimi")) return;
+    const now = this.ctx.currentTime;
+    if (now < this.nextCall) return;
+    if (event === "newyear") {
+      this.nextCall = now + 13;
+      for (const [frequency, delay, length] of HORNS.bell.notes) this.tone(frequency * 0.75, delay, length * 1.4, 0.035, "sine");
+    } else {
+      this.nextCall = now + 1.6 + Math.random() * 1.8;
+      const pitch = 3900 + Math.random() * 500;
+      for (let i = 0; i < 9; i++) this.tone(pitch, i * 0.055, 0.045, 0.006, "sine");
+    }
   }
 
   chime(notes: number[]) {

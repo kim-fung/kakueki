@@ -64,7 +64,8 @@ There are on-screen buttons for touch.
 - **Eight trains 車両:** each looks, drives and sounds different, and has its own cab.
 - **Ways to play 運転モード:** drive with hints or without them, work a full day, take on a mission, sit back with autopilot, watch in relax mode, or try today's challenge, which is the same for everyone.
 - **A full day 一日乗務:** six short journeys from the first train at dawn to the last one at night, about half an hour of driving. Pick each train from the departure board. Platforms fill up at rush hour, and windows go dark late at night. Your day is saved after every journey, and a finished one earns a stamp.
-- **Twelve missions 任務:** short jobs with goals of their own, such as three perfect stops in a row or bringing the last train home through the snow.
+- **Twenty missions 任務:** short jobs with goals of their own, such as three perfect stops in a row, bringing the last train home through the snow, or taking the morning's catch up the coast to the city.
+- **Seasonal events 季節の行事:** the stations are decorated for New Year, cherry blossom season, the summer fireworks and the harvest moon, on the days they happen. Each event has a mission you can drive at any time of year.
 - **Four seasons 四季:** cherry blossom, green summers, red leaves or snow, on every line and at any time of day.
 - **Nine views 視点:** in the driver's seat, among the passengers, beside the track, from above and more. The cab's instruments follow what the train is doing.
 - **A busy world 街のにぎわい:** other trains, working signals, passengers who queue, board, find a seat and get up for their stop, Japanese announcements with captions, and weather that can change along the way.
@@ -79,6 +80,19 @@ There are on-screen buttons for touch.
 ### Four seasons 四季の景色
 
 ![The same stretch of line at Hotarugaoka four times: cherry blossom in spring, green trees in summer, red leaves in autumn, and snow in winter](public/seasons.jpg)
+
+### Seasonal events 季節の行事
+
+![Four events: a pine and bamboo decoration and straw rope on a platform at New Year, pink paper lanterns beside cherry trees, fireworks over the bay, and a large harvest moon above the fairground station](public/events.jpg)
+
+| Event | Japanese | When | What to look for |
+|---|---|---|---|
+| **New Year** | お正月 | 26 December to 7 January | Pine and bamboo, straw ropes, and kites on clear days |
+| **Cherry blossom** | お花見 | 20 March to 15 April | Paper lanterns, falling petals, and picnics at Hotarugaoka and Shiromi |
+| **Summer fireworks** | 花火大会 | 15 July to 31 August | Fireworks on clear nights, red lanterns, and people in summer robes |
+| **Moon viewing** | お月見 | 10 September to 10 October | A great golden moon, rice dumplings, rabbits and pampas grass |
+
+Outside those dates, choose the event's mission to see it. The decorations stay away if you pick a different season.
 
 ### Eight trains 八つの車両
 
@@ -121,11 +135,11 @@ There are on-screen buttons for touch.
 
 | Missions 任務 | People on board 車内の乗客 |
 |---|---|
-| ![The mission page, with twelve picture cards and the finished ones ticked](public/missions.jpg) | ![Passengers standing up and waiting at the doors of a commuter train as it reaches a station, while others stay in their seats](public/passengers.jpg) |
+| ![The mission page, with a picture card for each mission and the finished ones ticked](public/missions.jpg) | ![Passengers standing up and waiting at the doors of a commuter train as it reaches a station, while others stay in their seats](public/passengers.jpg) |
 
 | Stamp book 駅スタンプ | Start screen スタート画面 |
 |---|---|
-| ![The stamp book, with a rubber stamp for every station visited](public/stamp-book.jpg) | ![The start screen, with picture cards for driving, a full day, missions, autopilot, relax mode and today's challenge](public/start.jpg) |
+| ![The stamp book, with a rubber stamp for every station visited](public/stamp-book.jpg) | ![The start screen, with the New Year event above picture cards for driving, a full day, missions, autopilot, relax mode and today's challenge](public/start.jpg) |
 
 | Full day 一日乗務 | Evening rush 夕ラッシュ |
 |---|---|
@@ -249,9 +263,9 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite. Good p
 <details>
 <summary><b>All the other files</b></summary>
 
-- **Driving:** `service.ts` and `fleet.ts` (what can be driven, and how other trains behave), `missions.ts` (the missions and their goals), `day.ts` (the full day: its journeys, departure board and weather), `hours.ts` (how busy each hour is), `network.ts` (changing trains, and the score for a whole trip), `autopilot.ts` (drives the train by itself, also in the tests)
+- **Driving:** `service.ts` and `fleet.ts` (what can be driven, and how other trains behave), `missions.ts` (the missions and their goals), `events.ts` (when the seasonal events are), `day.ts` (the full day: its journeys, departure board and weather), `hours.ts` (how busy each hour is), `network.ts` (changing trains, and the score for a whole trip), `autopilot.ts` (drives the train by itself, also in the tests)
 - **Along the line:** `railway.ts` (track, signals), `stations.ts`, `island.ts` and `platform.ts` (platforms, passengers and screen doors), `interchange.ts` (the other line's platforms and trains), `elevated.ts` (the viaduct and the streets below it), `runout.ts` (the track beyond the first station)
-- **Scenery:** `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `coast.ts` (the sea and shore), `mountain.ts` (the valley, gorge and hot spring town), `foxsights.ts` (the fox shrine), `life.ts` (people, the festival)
+- **Scenery:** `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `coast.ts` (the sea and shore), `mountain.ts` (the valley, gorge and hot spring town), `foxsights.ts` (the fox shrine), `life.ts` (people, the festival), `decorations.ts` (what the seasonal events put up)
 - **Station districts:** `places.ts` and `sights.ts`, drawn in `citysights.ts`, `centralsights.ts` and `countrysights.ts`
 - **Building blocks:** `site.ts` and `layout.ts` (placing objects beside the track), `kit.ts` (shared materials), `seasons.ts` (how plants and the ground change through the year), `models.ts` and `textures.ts` (shapes and surfaces), `figures.ts` and `people.ts` (people and crowds)
 - **Trains:** `nose.ts` (streamlined noses), `carside.ts` (painted sides), `cabin.ts` (seats and still passengers inside), `passengers.ts` (people who move about in the car you sit in), `cab.ts` (the driver's cab and its instruments)

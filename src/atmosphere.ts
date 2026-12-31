@@ -6,7 +6,7 @@ import { setSimple, setSkyLight } from "./models.ts";
 import type { Time, Weather } from "./service.ts";
 import { FinishPass, Glow, Reflections, SoftShading } from "./shading.ts";
 import { keepShadows } from "./shadows.ts";
-import { sunAt, sunDuring, type Sun } from "./sun.ts";
+import { sunAt, sunDuring, type Rise, type Sun } from "./sun.ts";
 import type { Route } from "./track.ts";
 
 export const QUALITIES = ["low", "medium", "high"] as const;
@@ -129,7 +129,7 @@ const SKY_VERTEX = `
 const SKY_FRAGMENT = `
   varying vec3 vDirection;
   uniform vec3 zenith, horizon, fog, glow, sunDirection, moonDirection, cloudLight, cloudShade;
-  uniform float cover, haze, stars, disc, drift;
+  uniform float cover, haze, stars, disc, drift, harvest;
 
   float hash(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -166,7 +166,11 @@ const SKY_FRAGMENT = `
       float point = 1.0 - smoothstep(0.0, 0.3, length(fract(grid) - 0.5));
       color += vec3(0.8, 0.88, 1.0) * step(0.991, star) * point * (0.35 + 2.0 * fract(star * 713.0)) * stars * smoothstep(0.04, 0.3, y);
       float moon = dot(d, moonDirection);
-      color += vec3(0.9, 0.94, 1.0) * (smoothstep(0.99965, 0.99975, moon) * 2.6 + pow(max(moon, 0.0), 900.0) * 0.12) * stars * disc;
+      // The harvest moon is larger and golden, with its darker plains showing
+      vec3 shine = mix(vec3(0.9, 0.94, 1.0), vec3(1.0, 0.82, 0.5), harvest);
+      float plains = harvest * 0.4 * smoothstep(0.4, 0.62, noise(d.xy * 46.0) * 0.65 + noise(d.zy * 95.0) * 0.35);
+      float face = smoothstep(mix(0.99965, 0.9983, harvest), mix(0.99975, 0.9985, harvest), moon) * mix(2.6, 1.5, harvest) * (1.0 - plains);
+      color += shine * (face + pow(max(moon, 0.0), mix(900.0, 260.0, harvest)) * mix(0.12, 0.3, harvest)) * stars * disc;
     }
 
     vec2 plane = d.xz / (y + 0.12) * 1.3 + 40.0 + drift;
@@ -187,7 +191,7 @@ const SKY_FRAGMENT = `
 
 function createSky() {
   const vectors = ["zenith", "horizon", "fog", "glow", "sunDirection", "moonDirection", "cloudLight", "cloudShade"] as const;
-  const numbers = ["cover", "haze", "stars", "disc", "drift"] as const;
+  const numbers = ["cover", "haze", "stars", "disc", "drift", "harvest"] as const;
   const uniforms = {
     ...Object.fromEntries(vectors.map((name) => [name, { value: new THREE.Vector3() }])) as Record<(typeof vectors)[number], { value: THREE.Vector3 }>,
     ...Object.fromEntries(numbers.map((name) => [name, { value: 0 }])) as Record<(typeof numbers)[number], { value: number }>,
@@ -306,12 +310,15 @@ export class Atmosphere {
   private before: WeatherEffect = this.effect;
   private turning = 1;
   private litTurning = 1;
+  private course?: Rise;
   /** Mirrors the sun's path, so it can set over the sea. */
   private flipped = false;
   private height = NaN;
   private litHeight = NaN;
   private bearing = 0;
   private litBearing = 0;
+  /** Compass bearing of the harvest moon, in radians. */
+  private moonrise = 0;
   private lightDirection = new THREE.Vector3(0, 1, 0);
   private exposure = 1;
   private adaptation = 1;
@@ -369,10 +376,18 @@ export class Atmosphere {
     this.resize();
   }
 
-  setService(time: Time, weather: Weather, flipped = false) {
+  /** `course` is for a journey where the sun goes its own way. */
+  setService(time: Time, weather: Weather, flipped = false, course?: Rise) {
     this.time = time;
-    this.flipped = flipped;
+    this.course = course;
+    this.flipped = flipped && !course;
     this.setWeather(weather);
+  }
+
+  /** Brings out the harvest moon in a certain direction, or the usual one. Call before setting the service. */
+  setHarvestMoon(bearing?: number) {
+    this.sky.uniforms.harvest.value = bearing === undefined ? 0 : 1;
+    this.moonrise = bearing ?? 0;
   }
 
   /** Changes the weather at once. */
@@ -427,7 +442,7 @@ export class Atmosphere {
 
   /** Moves the sun to match how much of the journey is done, from 0 to 1, and carries on any change in the weather. */
   setProgress(progress: number, dt = 0) {
-    this.moveSun(sunDuring(this.time, clamp01(progress)), dt);
+    this.moveSun(sunDuring(this.time, clamp01(progress), this.course), dt);
   }
 
   /** Moves the sun to where it is at an hour of the day, from 0 to 24, and carries on any change in the weather. */
@@ -478,7 +493,8 @@ export class Atmosphere {
       return new THREE.Vector3(Math.sin(angle) * Math.cos(up), Math.sin(up), -Math.cos(angle) * Math.cos(up));
     };
     const sun = direction(height, bearing);
-    const moon = direction(34, 0.92);
+    const { harvest } = uniforms;
+    const moon = harvest.value ? direction(21, this.moonrise) : direction(34, 0.92);
     const moonlit = height < -6;
     this.lightDirection.copy(moonlit ? moon : direction(Math.max(height, 4), bearing));
 

@@ -1,5 +1,19 @@
 # Changelog 更新履歴
 
+## 4.1.0
+
+- **Seasonal events 季節の行事:** the lines are decorated at four times of the year, by the date on your device.
+  - **New Year** (26 December to 7 January): pine and bamboo, straw ropes and kites.
+  - **Cherry blossom** (20 March to 15 April): paper lanterns, falling petals and picnics.
+  - **Summer fireworks** (15 July to 31 August): fireworks on clear nights, over the sea, the river or the castle moat.
+  - **Moon viewing** (10 September to 10 October): a great harvest moon, rice dumplings and pampas grass.
+  - The start screen says when one is on. The decorations are out when the season is mixed or matches the event.
+- **Eight new missions 任務**, twenty in all. Four go the way back, such as bringing skiers down from the snow to the sea. The other four belong to the events and can be driven all year.
+  - The mission page is now in three groups.
+  - Each event's mission earns a stamp of its own in the stamp book, and completing all twenty missions earns a new horn, the festival drum.
+- Both directions of a line are now in sight on smaller laptop screens without scrolling.
+- Fixed: on phones, the setup steps were at the bottom of the page and partly covered by the buttons. They're back at the top.
+
 ## 4.0.1
 
 - Fixed: on the way back along the Hoshimi and Tenku lines, the train ahead began in the same place as yours, which pushed you back behind it and left you waiting at the start.

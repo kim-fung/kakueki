@@ -1,4 +1,5 @@
 import { STAMP_STATIONS, type Stamp } from "./collection.ts";
+import type { EventId } from "./events.ts";
 import { LINE_COLORS } from "./map.ts";
 
 /** Points of a star, for a polygon. */
@@ -75,6 +76,25 @@ export function dayStamp(day: string, star5 = false) {
       <text x="60" y="91" text-anchor="middle" font-size="14" font-weight="800" fill="currentColor" stroke="none" lang="ja">一日乗務</text>
       <text x="60" y="102" text-anchor="middle" font-size="8.5" font-weight="700" fill="currentColor" stroke="none">${year}.${month}.${date}</text>
     </g>${star5 ? `<g transform="translate(103 17)" color="#c98a12">${star(0, 0, 14)}</g>` : ""}</svg>`;
+}
+
+/** What the stamp of each event shows, and its colour. */
+const SEASONAL: Record<EventId, [ink: string, scene: string]> = {
+  newyear: ["#b3262e", `${line("M42 74V34l9 7v33M56 74V24l9 8v42M70 74V40l8 6v28", 3)}${solid("M34 78q-6-14 3-22q0 8 5 12q-1-12 7-17q-1 12 4 17h14q5-5 4-17q8 5 7 17q5-4 5-12q9 8 3 22z")}${dot(90, 32, 8)}`],
+  hanami: ["#c0426b", `${[0, 1, 2, 3, 4].map((i) => `<path transform="rotate(${i * 72} 60 52)" d="M60 50q-11-9-8-21l5 3l3-5l3 5l5-3q3 12-8 21z" fill="currentColor" stroke="none"/>`).join("")}<circle cx="60" cy="52" r="4" fill="#f3ead6" stroke="none"/>${solid("M28 34q7-1 8 7q-8 0-8-7zM86 70q8-1 8 7q-8 1-8-7zM30 70q7 0 6 7q-7-1-6-7z")}`],
+  hanabi: ["#1f5fa8", `${Array.from({ length: 12 }, (_, i) => { const [x, y] = [Math.cos((i * Math.PI) / 6), Math.sin((i * Math.PI) / 6)]; return line(`M${(60 + x * 9).toFixed(1)} ${(48 + y * 9).toFixed(1)}L${(60 + x * 20).toFixed(1)} ${(48 + y * 20).toFixed(1)}`) + dot(60 + x * 25, 48 + y * 25, 2.2); }).join("")}${dot(60, 48, 3.5)}${star(90, 70, 6)}${star(30, 72, 5)}`],
+  tsukimi: ["#8a5a14", `<circle cx="66" cy="44" r="19" fill="currentColor" stroke="none"/><path d="M58 52q-3-7 3-9l-2-9q4 0 4 8l3-8q4 2 0 9q6 3 3 9z" fill="#f3ead6" stroke="none"/>${line("M26 80q3-22 14-38M32 80q2-16 14-26")}${solid("M38 44q8-10 14-8q-3 9-14 8zM45 55q8-8 13-5q-4 8-13 5z")}${dot(84, 76, 4)}${dot(93, 76, 4)}${dot(88.500, 69, 4)}`],
+};
+
+/** The stamp for an event, or its outline until its mission is complete. */
+export function eventStamp({ id, japanese }: { id: EventId; japanese: string }, stamped: boolean) {
+  const [ink, scene] = SEASONAL[id];
+  const text = (y: number, fill: string) => `<text x="60" y="${y}" text-anchor="middle" font-size="15" font-weight="800" fill="${fill}" stroke="none" lang="ja">${japanese}</text>`;
+  if (!stamped) return `<svg viewBox="0 0 120 120" aria-hidden="true" fill="none"><g stroke="#8b93a6" stroke-width="2.5" stroke-dasharray="6 6" opacity="0.6">${FRAMES[0](4)}</g>${text(66, "#c3c8d2")}</svg>`;
+  return `<svg viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="6" fill="#f3ead6"/>
+    <g filter="url(#ink)" transform="rotate(4 60 60) translate(60 60) scale(0.93) translate(-60 -60)" color="${ink}" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <g stroke-width="4">${FRAMES[0](2)}</g><g stroke-width="1.4">${FRAMES[0](7)}</g>
+      <g transform="translate(60 50) scale(0.92) translate(-60 -52)">${scene}</g>${text(96, "currentColor")}</g></svg>`;
 }
 
 /** The rubber stamp of a station, on a scrap of paper. */

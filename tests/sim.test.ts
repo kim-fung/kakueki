@@ -9,13 +9,14 @@ import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
 import { ISLAND_OFFSET, ISLAND_ROOM, PLATFORM_BACK, PLATFORM_FRONT, ROUTES, TURNED, otherEnd, routeOf, type RouteId } from "../src/track.ts";
 import { VIEWS } from "../src/camera.ts";
 
+import { EVENTS, dateText, eventOn, suits } from "../src/events.ts";
 import { createAnnouncements } from "../src/announcer.ts";
 import { sideOpenings } from "../src/carside.ts";
 import { Collection, MISSION_REWARDS, REWARDS, STAMP_STATIONS, type Saved } from "../src/collection.ts";
 import { Layout } from "../src/layout.ts";
 import { signFor } from "../src/loading.ts";
 import { mapPoint } from "../src/map.ts";
-import { MISSIONS, missionPlan, missionTrip, tripOf, type Mission } from "../src/missions.ts";
+import { MISSIONS, MISSION_GROUPS, missionPlan, missionTrip, tripOf, type Mission } from "../src/missions.ts";
 import { changesOn, connectionAt, type Leg } from "../src/network.ts";
 import { MOST, Passengers, type Motion, type Place, type Room } from "../src/passengers.ts";
 import { figureGeometry } from "../src/figures.ts";
@@ -848,7 +849,7 @@ function attempt(mission: Mission, step: (sim: Sim, pilot: Autopilot) => void) {
     const sim = new Sim(undefined, service, missionPlan(mission, service));
     const pilot = new Autopilot();
     const change = () => {
-      const to = !legs.length && sim.doorsOpen && sim.results.length ? connectionAt(service.route, sim.current) : undefined;
+      const to = !legs.length && sim.doorsOpen && sim.results.length ? connectionAt(service.route, sim.current, service.back) : undefined;
       return to?.route === mission.change ? to : undefined;
     };
     for (let t = 0; t < 2400 && !sim.finished && !change(); t += DT) {
@@ -874,6 +875,25 @@ test("a careful driver can complete every mission", () => {
     assert.ok(minutes >= 5 && minutes <= 16, `${mission.id} takes ${minutes} minutes`);
     for (const i of mission.incidents ?? []) if (i.kind === "crowd") assert.ok(new Sim(undefined, mission.service).stops.slice(1, -1).includes(i.station), mission.id);
   }
+});
+
+test("events come out on their own days, and each has a mission in its season", () => {
+  const on = (day: string) => eventOn(new Date(`${day}T12:00:00`))?.id;
+  assert.deepEqual(["2026-12-25", "2026-12-26", "2026-12-31", "2027-01-01", "2027-01-07", "2027-01-08"].map(on), [undefined, "newyear", "newyear", "newyear", "newyear", undefined]);
+  assert.deepEqual(["2027-03-19", "2027-04-15", "2027-07-15", "2027-08-31", "2027-09-10", "2027-10-11"].map(on), [undefined, "hanami", "hanabi", "hanabi", "tsukimi", undefined]);
+  assert.equal(dateText([1, 7]), "7 January");
+  for (const event of EVENTS) {
+    const own = MISSIONS.filter((m) => m.event === event.id);
+    assert.equal(own.length, 1, event.id);
+    assert.equal(own[0].service.season, event.season);
+    assert.deepEqual(SEASONS.filter((season) => suits(event, season)).sort(), ["mixed", event.season].sort());
+  }
+});
+
+test("every line has a mission on the way back, and every mission is listed once", () => {
+  assert.deepEqual(MISSION_GROUPS.flatMap((g) => g.missions), MISSIONS);
+  const [, back] = MISSION_GROUPS;
+  assert.deepEqual(back.missions.map((m) => m.service.route).sort(), [...routes].sort());
 });
 
 test("driving straight through everything completes no mission", () => {
@@ -929,7 +949,7 @@ test("every reward can be earned, once, and switched off", () => {
   assert.deepEqual([...earned].sort(), REWARDS.map((r) => r.id).sort());
   assert.deepEqual(trains.map((train) => book.paintFor(train)), ["starlight", "breeze", "bluesky", "snowfall", "midnight", "leaf", "meteor", "evergreen"]);
   // Only one horn at a time
-  assert.equal(book.horn, "bell");
+  assert.equal(book.horn, "drum");
   book.use("melody", true);
   assert.equal(book.horn, "melody");
   book.use("whistle", true);

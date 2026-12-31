@@ -1,5 +1,6 @@
+import { EVENTS, dateText, type SeasonalEvent } from "./events.ts";
 import { FLEET, type TrainId } from "./fleet.ts";
-import { MISSIONS } from "./missions.ts";
+import { MISSIONS, type Mission } from "./missions.ts";
 import { SEASONS, TIMES, skiesIn, type Season, type Sky, type Time } from "./service.ts";
 import { ROUTES } from "./track.ts";
 
@@ -87,10 +88,18 @@ export const seasonCards = (route: string) => SEASONS.map((season) => card(seaso
 export const timeCards = (route: string, season: Season) => TIMES.map((time) => card(time, TIME_NAMES[time], skyPicture(route, season, time)));
 export const weatherCards = (route: string, season: Season) => skiesIn(season).map((sky) => card(sky, WEATHER_NAMES[sky], skyPicture(route, season, sky)));
 
-export const missionCards = (done: (id: string) => boolean): Card[] => MISSIONS.map(({ id, name, japanese, service }, i) => ({
-  value: `mission-${id}`, name: `${i + 1}. ${name}`, japanese, done: done(id), picture: `mission-${id}`,
-  detail: `${FLEET[service.train].name}, ${ROUTES[service.route].data.name}`,
-}));
+/** When an event is on, such as "26 December to 7 January". */
+export const eventDates = ({ from, to }: SeasonalEvent) => `${dateText(from)} to ${dateText(to)}`;
+
+/** Missions for events say when that is, as they can be driven all year. */
+export const missionCards = (done: (id: string) => boolean, missions: Mission[] = MISSIONS): Card[] => missions.map((mission) => {
+  const { id, name, japanese, service, event } = mission;
+  const occasion = EVENTS.find((e) => e.id === event);
+  return {
+    value: `mission-${id}`, name: occasion ? name : `${MISSIONS.indexOf(mission) + 1}. ${name}`, japanese, done: done(id), picture: `mission-${id}`,
+    detail: occasion ? `${occasion.name}, ${eventDates(occasion)}` : `${FLEET[service.train].name}, ${ROUTES[service.route].data.name}`,
+  };
+});
 
 /** Fetches a page's pictures early, so they are there when the page opens. */
 export function preload(step: Step | undefined, route: string, season: Season, painted: (train: TrainId) => string | undefined) {

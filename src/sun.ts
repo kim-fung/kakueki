@@ -6,8 +6,15 @@ export interface Sun {
   bearing: number;
 }
 
+/** How high the sun is at the start and end of a journey, and its compass bearing. */
+export interface Rise {
+  from: number;
+  to: number;
+  bearing: number;
+}
+
 /** How high the sun is at the start and end of a journey, and where it stands. */
-const JOURNEYS: Record<Time, { from: number; to: number; bearing: number }> = {
+const JOURNEYS: Record<Time, Rise> = {
   sunrise: { from: -6, to: 17, bearing: 58 },
   day: { from: 47, to: 40, bearing: 140 },
   sunset: { from: 13, to: -11, bearing: -56 },
@@ -24,8 +31,7 @@ const COURSE: [hour: number, height: number, bearing: number][] = [
 const HOURS: Record<Time, [from: number, to: number]> = { sunrise: [5.5, 9], day: [11.25, 11.25], sunset: [16.5, 19.5], night: [21.25, 21.25] };
 
 /** The sun during a journey, from 0 at the start to 1 at the end. */
-export function sunDuring(time: Time, progress: number): Sun {
-  const { from, to, bearing } = JOURNEYS[time];
+export function sunDuring(time: Time, progress: number, { from, to, bearing }: Rise = JOURNEYS[time]): Sun {
   return { height: from + (to - from) * progress, bearing };
 }
 

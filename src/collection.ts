@@ -7,7 +7,7 @@ const GOOD_SHARE = 0.8;
 const PERFECT_STOPS = 5;
 
 export type PaintId = "starlight" | "breeze" | "snowfall" | "meteor" | "bluesky" | "leaf" | "midnight" | "evergreen";
-export type HornId = "melody" | "whistle" | "bell";
+export type HornId = "melody" | "whistle" | "bell" | "drum";
 export type RewardId = PaintId | HornId;
 
 export interface Reward {
@@ -32,10 +32,11 @@ export const REWARDS: Reward[] = [
   { id: "leaf", train: "railcar", name: "New leaf", japanese: "若葉塗装", detail: "Livery for the Country railcar", goal: "Complete 3 missions" },
   { id: "midnight", train: "metro", name: "Midnight", japanese: "真夜中塗装", detail: "Livery for the Metro", goal: "Complete 6 missions" },
   { id: "evergreen", train: "steam", name: "Evergreen", japanese: "常磐塗装", detail: "Livery for the Steam train", goal: "Complete 9 missions" },
-  { id: "bell", name: "Temple bell", japanese: "梵鐘", detail: "Horn for every train", goal: "Complete every mission" },
+  { id: "bell", name: "Temple bell", japanese: "梵鐘", detail: "Horn for every train", goal: "Complete 12 missions" },
+  { id: "drum", name: "Festival drum", japanese: "祭り太鼓", detail: "Horn for every train", goal: "Complete every mission" },
 ];
 /** How many missions earn each reward. */
-export const MISSION_REWARDS: [count: number, id: RewardId][] = [[3, "leaf"], [6, "midnight"], [9, "evergreen"], [12, "bell"]];
+export const MISSION_REWARDS: [count: number, id: RewardId][] = [[3, "leaf"], [6, "midnight"], [9, "evergreen"], [12, "bell"], [20, "drum"]];
 const LINE_REWARDS: Record<RouteId, RewardId> = { hoshimi: "starlight", shiokaze: "breeze", yukimi: "snowfall", tenku: "bluesky" };
 
 /** The stations that have a stamp, once each, under the first line that calls there. */
