@@ -4,7 +4,7 @@ import { test } from "node:test";
 import * as THREE from "three";
 import { Autopilot } from "../src/autopilot.ts";
 import { FLEET, LONGEST_TRAIN, type TrainId } from "../src/fleet.ts";
-import { SEASONS, SKIES, WEATHERS, createPlan, dailyChallenge, dayKey, seasonOn, seeded, servedStations, skiesIn, weatherIn, type Season, type Service } from "../src/service.ts";
+import { SEASONS, SKIES, WEATHERS, createPlan, dailyChallenge, dayKey, seasonOn, seeded, servedStations, stopsOf, skiesIn, weatherIn, type Season, type Service } from "../src/service.ts";
 import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
 import { ISLAND_OFFSET, ISLAND_ROOM, PLATFORM_BACK, PLATFORM_FRONT, ROUTES, TURNED, otherEnd, routeOf, type RouteId } from "../src/track.ts";
 import { VIEWS } from "../src/camera.ts";
@@ -169,6 +169,25 @@ test("a train on its way back changes to a line that goes the same way, or the o
     "Todaimae: shiokaze > yukimi to Kitsunebi", "Mikazukibashi: shiokaze > hoshimi to Hoshimachi", "Kazamizaka: shiokaze > tenku to Akariza",
     "Tsukimidai: yukimi > hoshimi to Hoshimachi", "Todaimae: yukimi > shiokaze to Kazamizaka", "Kazamizaka: tenku > shiokaze to Todaimae", "Subarudai: tenku > hoshimi to Hoshimachi",
   ]);
+});
+
+test("nothing stands in the way when a trip begins, whichever way it goes and wherever it starts", () => {
+  for (const route of routes) for (const back of [false, true]) for (const train of trains) {
+    const { stations } = routeOf({ route, back }).data;
+    for (const from of stopsOf({ route, back, train }).slice(0, -1)) for (let seed = 1; seed <= 4; seed++) {
+      const service: Partial<Service> = { route, back, train, from, short: false };
+      const sim = new Sim(undefined, service, createPlan(new Sim(undefined, service).service, seed));
+      const label = JSON.stringify({ route, back, train, from, seed });
+      const gap = sim.leader ? sim.leader.position - LONGEST_TRAIN - sim.position : Infinity;
+      assert.ok(gap > 300, `the train ahead is ${gap} m away ${label}`);
+      const held = sim.plan.incidents.find((i) => i.kind === "held");
+      if (sim.leader && held) assert.ok(held.at > sim.leader.position + 500, `held too soon ${label}`);
+      for (let t = 0; t < 40 && !sim.boarded; t += DT) sim.step(DT);
+      sim.toggleDoors();
+      for (let t = 0; t < 3; t += DT) sim.step(DT);
+      assert.equal(sim.position, stations[from].stop, `moved before setting off ${label}`);
+    }
+  }
 });
 
 test("the first announcement says where the train is heading", () => {

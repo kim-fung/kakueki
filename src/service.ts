@@ -116,13 +116,12 @@ export function createPlan(service: Service, seed: number, surprises = true, now
   const { data } = routeOf(service);
   const served = servedStations(service);
   const end = data.stations[served[served.length - 1]].stop;
-  /** How far along the line this service begins. */
-  const joined = data.stations[served[0]].stop - data.stations[0].stop;
+  const start = data.stations[served[0]].stop;
 
   const plan: Plan = {
     seed,
     leader: {
-      start: joined + between(600, 720),
+      start: start + between(440, 560),
       speed: between(11.4, 13.2),
       dwell: data.stations.map(() => between(12, 20)),
     },
@@ -140,7 +139,7 @@ export function createPlan(service: Service, seed: number, surprises = true, now
   for (let i = 0; i < count; i++) {
     const kind = kinds.splice(Math.floor(random() * kinds.length), 1)[0];
     if (kind === "held") {
-      plan.incidents.push({ kind, at: between(joined + 1450, Math.max(end - 900, joined + 1500)), seconds: between(18, 35) });
+      plan.incidents.push({ kind, at: between(start + 1290, Math.max(end - 900, start + 1340)), seconds: between(18, 35) });
     } else if (kind === "slow") {
       const leg = 1 + Math.floor(random() * (served.length - 1));
       const before = data.stations[served[leg - 1]].stop;

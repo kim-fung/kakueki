@@ -1,5 +1,9 @@
 # Changelog 更新履歴
 
+## 4.0.1
+
+- Fixed: on the way back along the Hoshimi and Tenku lines, the train ahead began in the same place as yours, which pushed you back behind it and left you waiting at the start.
+
 ## 4.0.0
 
 - **Both directions 折り返し運転:** drive every line the other way too. Choose the direction under the lines on the setup screen.
