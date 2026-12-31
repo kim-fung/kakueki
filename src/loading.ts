@@ -1,7 +1,7 @@
 import { FLEET } from "./fleet.ts";
 import { LINE_COLORS, stationCode } from "./map.ts";
 import { servedStations, type Service } from "./service.ts";
-import { ROUTES } from "./track.ts";
+import { routeOf } from "./track.ts";
 
 /** What the station sign on the loading screen says. */
 export interface Sign {
@@ -15,11 +15,12 @@ export interface Sign {
 
 /** The sign at the station where a journey begins. */
 export function signFor(service: Service): Sign {
-  const { stations, name: line } = ROUTES[service.route].data;
+  const route = routeOf(service);
+  const { stations, name: line } = route.data;
   const [first, second] = servedStations(service);
   const { kanji, name } = stations[first];
   return {
-    code: stationCode(service.route, first), color: LINE_COLORS[service.route], kanji, name,
+    code: stationCode(service.route, route.numberOf(first)), color: LINE_COLORS[service.route], kanji, name,
     next: { kanji: stations[second].kanji, name: stations[second].name },
     train: `${line}, ${FLEET[service.train].name.toLowerCase()}`,
   };

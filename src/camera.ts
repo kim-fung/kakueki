@@ -130,6 +130,8 @@ export class CameraRig {
       point.set(p.x, y + route.heightAt(s), p.z);
     };
     frame.visible = view === "window";
+    /** The side with the view: across the other track, or away from the platforms of a single line. */
+    const open = route.data.otherTrack ? 1 : route.way;
     const underground = closeness(front - length / 2, route.data.tunnels) > 0.4;
     if (view === "platform" && !this.platformStop(sim)) view = "trackside";
     if (view === "orbit" && underground) view = "front";
@@ -154,21 +156,23 @@ export class CameraRig {
     } else if (view === "chase") {
       const back = front - length - 22;
       const low = near(back);
-      set(eye, back, 9.5 - low * 4.2, 12 - low * 8.4);
+      set(eye, back, (9.5 - low * 4.2) * open, 12 - low * 8.4);
       set(target, front + 5, 0, 1 + low);
     } else if (view === "front") {
       const s = front + 13;
       const low = near(s);
-      set(eye, s, 4.7 - low * 1.2, 3.1 - low * 0.3);
-      set(target, front - 9, 0.6, 2.2);
+      set(eye, s, (4.7 - low * 1.2) * open, 3.1 - low * 0.3);
+      set(target, front - 9, 0.6 * open, 2.2);
     } else if (view === "window") {
       const s = front - length * 0.6;
-      set(eye, s, 1.42, 2.62 + Math.sin(front * 0.5) * sway);
-      set(target, s + 9, 14, 2.3);
+      set(eye, s, 1.42 * open, 2.62 + Math.sin(front * 0.5) * sway);
+      set(target, s + 9, 14 * open, 2.3);
     } else if (view === "platform") {
       const stop = this.platformStop(sim)!;
       const side = route.doorSideAt(stop);
-      set(eye, stop + 4.5, side * 3.5, 2.85);
+      // On the way back, the stairs of an island are just past the front of the train
+      const [past, aside] = route.way < 0 && route.data.stations.some((st) => st.island && st.stop === stop) ? [9, 2.3] : [4.5, 3.5];
+      set(eye, stop + past, side * aside, 2.85);
       set(target, Math.min(Math.max(front - 4, stop - 90), stop + 60), side * (front > stop + 4 ? -1 : 0.4), 2.2);
     } else if (view === "orbit") {
       const { heading } = route.trackAt(front - length * 0.45);
@@ -228,6 +232,6 @@ export class CameraRig {
       ? [[-5.2, 2.2], [data.otherTrack + 5.1, 1.7], [-6.4, 5.6], [data.otherTrack + 6.6, 7.2]]
       : [[5.4, 2.1], [-4.1, 2], [7.5, 4.6], [6.2, 1.5]];
     const [lateral, y] = styles[Math.floor(s / 37) % styles.length];
-    Object.assign(spot, { s, lateral, y });
+    Object.assign(spot, { s, lateral: data.otherTrack ? lateral : lateral * route.way, y });
   }
 }

@@ -2,7 +2,7 @@ import { PERFECT } from "./collection.ts";
 import { changesOn } from "./network.ts";
 import { DEFAULT_SERVICE, createPlan, servedStations, type Incident, type Plan, type Service, type Weather } from "./service.ts";
 import { tripTime, type Sim, type StationResult } from "./sim.ts";
-import { ROUTES, type RouteId } from "./track.ts";
+import { ROUTES, routeOf, type RouteId } from "./track.ts";
 
 /** Everything a goal looks at: the stops made so far, and what has happened since the last one. */
 export interface Trip {
@@ -224,13 +224,13 @@ export const tripOf = (sim: Sim, before: { route: RouteId; results: StationResul
 
 /** Where a mission begins and ends and how long it takes, following its change of line if it has one. */
 export function missionTrip({ service: driven, change }: Mission): { from: string; to: string; minutes: number } {
-  const { stations } = ROUTES[driven.route].data;
+  const { stations } = routeOf(driven).data;
   const stops = servedStations(driven);
   const from = stations[stops[0]].name;
   const there = change && changesOn(driven).find(({ connection }) => connection.route === change);
   if (!there) return { from, to: stations[stops.at(-1)!].name, minutes: Math.round(tripTime(driven) / 60) };
   return {
-    from, to: ROUTES[change].data.stations.at(-1)!.name,
+    from, to: routeOf(there.connection).data.stations.at(-1)!.name,
     minutes: Math.round((tripTime(driven, there.station) + tripTime({ ...driven, ...there.connection })) / 60),
   };
 }

@@ -29,6 +29,8 @@ export class Site {
   readonly updates: ((dt: number, time: number, trainPosition: number) => void)[] = [];
   /** Points along other lines that buildings and streets have to keep clear of. */
   readonly obstacles: THREE.Vector3[] = [];
+  /** 1 while the player's train goes from the first station to the last, and -1 on its way back. */
+  way: 1 | -1 = 1;
   /** How busy it is, from 0 to 1, on a journey that is tied to the clock. */
   bustle?: number;
   /** Ground beside the line that is already taken, so nothing else is built there. */
@@ -52,6 +54,21 @@ export class Site {
   /** The share of cars, bicycles and festival-goers that are about. */
   get traffic() {
     return this.bustle === undefined ? 1 : 0.2 + this.bustle;
+  }
+
+  /** The same place for whatever belongs to trains on their way back, with everything measured as they see it. */
+  turned(): Site {
+    const { route, updates } = this;
+    return Object.assign(Object.create(this) as Site, {
+      route: route.back, data: route.back.data, layout: this.layout.turned(),
+      updates: { push: (update: Site["updates"][number]) => updates.push((dt, time, position) => update(dt, time, route.flip(position))) },
+    });
+  }
+
+  /** Whether the train is up to `before` metres short of a stretch or `after` metres past it, whichever way it goes. */
+  near(position: number, { from, to }: Span, before: number, after: number) {
+    const [low, high] = this.way > 0 ? [before, after] : [after, before];
+    return position > from - low && position < to + high;
   }
 
   pick<T>(items: readonly T[]): T {

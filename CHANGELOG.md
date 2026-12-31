@@ -1,5 +1,16 @@
 # Changelog 更新履歴
 
+## 4.0.0
+
+- **Both directions 折り返し運転:** drive every line the other way too. Choose the direction under the lines on the setup screen.
+  - It's the same track and city seen from the other end, so climbs become descents, the sea is on the left of the Shiokaze Line and the castle passes on the right.
+  - Trains on their way back have signals, speed signs, stopping points, departure boards and waiting passengers of their own. On the Hoshimi and Tenku lines they use the second track. On the single lines their doors open on the right.
+  - At the end of a line, you can head back along it in the same trip.
+  - The full day, today's challenge and relax mode go both ways as well. Each direction keeps its own best score.
+- Every place where two lines meet now has a train to change to. The change button says where that train is going.
+- The first announcement of a trip says where the train is heading.
+- The city now carries on beyond the first station of every line, where the track used to stop.
+
 ## 3.12.0
 
 - **Full day 一日乗務:** work from the first train at dawn to the last one at night, in six short journeys that take about half an hour of driving altogether. Choose Full day on the start screen.

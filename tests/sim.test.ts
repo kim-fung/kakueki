@@ -6,7 +6,7 @@ import { Autopilot } from "../src/autopilot.ts";
 import { FLEET, LONGEST_TRAIN, type TrainId } from "../src/fleet.ts";
 import { SEASONS, SKIES, WEATHERS, createPlan, dailyChallenge, dayKey, seasonOn, seeded, servedStations, skiesIn, weatherIn, type Season, type Service } from "../src/service.ts";
 import { BOARDING_TIME, MIN_NOTCH, Sim, type SimEvent } from "../src/sim.ts";
-import { ISLAND_OFFSET, ISLAND_ROOM, PLATFORM_BACK, PLATFORM_FRONT, ROUTES, otherEnd, type RouteId } from "../src/track.ts";
+import { ISLAND_OFFSET, ISLAND_ROOM, PLATFORM_BACK, PLATFORM_FRONT, ROUTES, TURNED, otherEnd, routeOf, type RouteId } from "../src/track.ts";
 import { VIEWS } from "../src/camera.ts";
 
 import { createAnnouncements } from "../src/announcer.ts";
@@ -88,6 +88,104 @@ for (const route of routes) {
     });
   }
 }
+
+for (const route of routes) {
+  test(`a careful driver does well on the way back: ${route}`, () => {
+    for (const train of trains) for (const weather of ["clear", "rain", "auto"] as const) for (let seed = 1; seed <= 3; seed++) {
+      const { sim, events } = complete({ route, back: true, train, weather, expert: seed % 2 === 0, short: false }, seed);
+      const label = JSON.stringify({ train, weather, seed, incidents: sim.plan.incidents });
+      assert.equal(sim.finished, true, `never finished ${label} at ${sim.position}`);
+      assert.equal(events.some((e) => e.type === "red-passed"), false, `red ${label}`);
+      assert.equal(sim.results.length, sim.stops.length - 1);
+      assert.equal(sim.results.at(-1)!.station, ROUTES[route].data.stations[0].name);
+      for (const r of sim.results) assert.ok(r.total >= 80, `${label} ${JSON.stringify(r)}`);
+    }
+  });
+}
+
+test("the way back is the same track, seen from the other end", () => {
+  for (const id of routes) {
+    const [out, back] = [ROUTES[id], ROUTES[id].back];
+    assert.equal(back.back, out);
+    assert.equal(routeOf({ route: id, back: true }), back);
+    const { length } = out.data;
+    for (let s = 5; s < length - 5; s += 7) {
+      // Trains on their way back use the second track, where there is one
+      const [there, here] = [out.offsetAt(s, out.secondTrackAt(s)), back.trackAt(back.flip(s))];
+      assert.ok(Math.hypot(there.x - here.x, there.z - here.z) < 0.01, `${id} at ${s}`);
+      const ahead = back.trackAt(back.flip(s) + 1);
+      assert.ok((ahead.x - here.x) * Math.sin(here.heading) - (ahead.z - here.z) * Math.cos(here.heading) > 0.97, `${id} faces the wrong way at ${s}`);
+      // The first track is as far to their right as theirs is to its right
+      const other = back.offsetAt(back.flip(s), back.secondTrackAt(back.flip(s)));
+      assert.ok(Math.hypot(other.x - out.trackAt(s).x, other.z - out.trackAt(s).z) < 0.01, `${id} tracks don't match at ${s}`);
+      assert.ok(Math.abs(out.heightAt(s) - back.heightAt(back.flip(s))) < 1e-6);
+      assert.ok(Math.abs(out.gradeAt(s) + back.gradeAt(back.flip(s))) < 1e-9);
+      assert.equal(out.inTunnel(s), back.inTunnel(back.flip(s)));
+      assert.equal(out.placeAt(s), back.placeAt(back.flip(s) - 1e-6));
+      assert.ok(out.limitAt(s) === back.limitAt(back.flip(s)) || out.data.limits.some((z) => z.from === s));
+    }
+    const { stations, signals, crossings, roads = [], loop, limits } = back.data;
+    assert.deepEqual(stations.map((st) => st.name), out.data.stations.map((st) => st.name).reverse());
+    stations.forEach((st, i) => {
+      const there = out.data.stations[back.numberOf(i)];
+      assert.equal(back.along(st.stop), there.stop - TURNED);
+      // The longest train has some platform to spare at both ends
+      assert.ok(there.stop - TURNED > there.stop - PLATFORM_BACK + 9 && there.stop - TURNED + LONGEST_TRAIN < there.stop + PLATFORM_FRONT - 9);
+      const [from, to] = [there.stop - PLATFORM_BACK, there.stop + PLATFORM_FRONT].map((s) => back.flip(s));
+      assert.ok(signals.every((s) => s < to || s > from), `a signal stands on the platform at ${st.name}`);
+      assert.ok(signals.some((s) => s > st.stop + 14 && s < st.stop + 60), `${st.name} has no departure signal`);
+      assert.equal(back.doorSideAt(st.stop), st.island || !out.data.otherTrack ? 1 : -1, st.name);
+      if (i) assert.ok(back.secondTrackAt(st.stop) === (st.island ? ISLAND_OFFSET : out.data.otherTrack));
+    });
+    assert.deepEqual(signals, [...signals].sort((a, b) => a - b));
+    for (const s of signals) assert.ok([...crossings, ...roads].every((c) => Math.abs(c - s) > 8) && limits.every((z) => !z.from || Math.abs(z.from - s) > 4), `${id} signal at ${s}`);
+    if (loop) {
+      assert.equal(stations[loop.station].island, true);
+      assert.ok(signals.some((s) => s < loop.from && s > loop.from - 90) && signals.some((s) => s > stations[loop.station].stop && s < loop.to - 40), id);
+    }
+  }
+});
+
+test("every train calls at the same stations on the way back, and a short trip still stops along the way", () => {
+  for (const route of routes) for (const train of trains) {
+    const count = ROUTES[route].data.stations.length;
+    const [out, back] = [false, true].map((back) => servedStations({ route, back, train, short: false }));
+    assert.deepEqual(back.map((i) => count - 1 - i).reverse(), out);
+    assert.ok(servedStations({ route, back: true, train, short: true }).length >= 3);
+  }
+});
+
+test("a train on its way back changes to a line that goes the same way, or the only way it can", () => {
+  const found = routes.flatMap((route) => ROUTES[route].data.stations.flatMap((_, i) => {
+    const to = connectionAt(route, i, true);
+    const name = routeOf({ route, back: true }).data.stations[i].name;
+    if (!to) return [];
+    assert.equal(routeOf(to).data.stations[to.from].name, name);
+    assert.ok(to.from < ROUTES[to.route].data.stations.length - 1);
+    return [`${name}: ${route} > ${to.route} to ${routeOf(to).data.stations.at(-1)!.name}`];
+  }));
+  assert.deepEqual(found, [
+    "Mikazukibashi: hoshimi > shiokaze to Kazamizaka", "Subarudai: hoshimi > tenku to Akariza", "Tsukimidai: hoshimi > yukimi to Todaimae",
+    "Todaimae: shiokaze > yukimi to Kitsunebi", "Mikazukibashi: shiokaze > hoshimi to Hoshimachi", "Kazamizaka: shiokaze > tenku to Akariza",
+    "Tsukimidai: yukimi > hoshimi to Hoshimachi", "Todaimae: yukimi > shiokaze to Kazamizaka", "Kazamizaka: tenku > shiokaze to Todaimae", "Subarudai: tenku > hoshimi to Hoshimachi",
+  ]);
+});
+
+test("the first announcement says where the train is heading", () => {
+  for (const [back, japanese, english] of [[false, "からくり町行き", "Karakuricho"], [true, "灯座行き", "Akariza"]] as const) {
+    const said = createAnnouncements(new Sim(undefined, { route: "tenku", back, train: "local", short: false })).boarding(0);
+    assert.ok(said.japanese.endsWith(`各駅停車、${japanese}です。`), said.japanese);
+    assert.match(said.speech, /ゆきです。$/);
+    assert.ok(said.english.endsWith(`local service to ${english}.`), said.english);
+  }
+});
+
+test("the full day and the daily challenge go both ways", () => {
+  const ways = Array.from({ length: 30 }, (_, seed) => departures(startDay(seed * 977, "2027-01-05", "mixed", false))).flat().map(({ service }) => service.back);
+  assert.ok(ways.includes(true) && ways.includes(false));
+  const month = Array.from({ length: 30 }, (_, i) => dailyChallenge(`2027-01-${i + 1}`).service.back);
+  assert.ok(month.includes(true) && month.includes(false));
+});
 
 test("traffic varies between runs but repeats for the same seed", () => {
   const service = new Sim().service;
@@ -611,7 +709,7 @@ test("every change of trains leads to a line with stops still to come", () => {
     const to = connectionAt(route, i);
     return to ? [`${route} ${i} > ${to.route} ${to.from}`] : [];
   }));
-  assert.deepEqual(found, ["hoshimi 2 > yukimi 5", "hoshimi 4 > tenku 1", "hoshimi 5 > shiokaze 1", "shiokaze 0 > tenku 4", "shiokaze 1 > hoshimi 5", "shiokaze 5 > yukimi 0", "yukimi 5 > hoshimi 2", "tenku 1 > hoshimi 4", "tenku 4 > shiokaze 0"]);
+  assert.deepEqual(found, ["hoshimi 2 > yukimi 5", "hoshimi 4 > tenku 1", "hoshimi 5 > shiokaze 1", "shiokaze 0 > tenku 4", "shiokaze 1 > hoshimi 5", "shiokaze 5 > yukimi 0", "yukimi 0 > shiokaze 0", "yukimi 5 > hoshimi 2", "tenku 1 > hoshimi 4", "tenku 4 > shiokaze 0"]);
   for (const train of trains) {
     for (const route of routes) assert.ok(changesOn({ route, train, short: false }).length, `${train} never changes on ${route}`);
   }
@@ -935,7 +1033,7 @@ test("a full day offers different trains for every shift, on journeys of a sensi
       for (const { service, minutes, leaves } of trains) {
         assert.ok(shift.trains.includes(service.train) && minutes >= 3 && minutes <= 8 && leaves < shift.at + 15 * 60);
         assert.ok(servedStations(service).length >= 3);
-        assert.ok(!day.done.some((d) => d.route === service.route && d.from === service.from), "nothing comes up twice");
+        assert.ok(!day.done.some((d) => d.route === service.route && d.back === service.back && d.from === service.from), "nothing comes up twice");
       }
       const driven = new Set(day.done.map((d) => d.route));
       assert.ok(driven.size === routes.length || trains.some((t) => !driven.has(t.service.route)), "there is always a line that is new today");

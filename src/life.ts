@@ -34,7 +34,7 @@ export function buildPavements(site: Site) {
   site.kit.changes.push((c) => { bikes.visible = c.snow === 0; });
 
   return (dt: number, position: number) => {
-    const start = position - BEHIND;
+    const start = position - (site.way > 0 ? BEHIND : WINDOW - BEHIND);
     /** Keeps someone within the moving stretch, which carries on past the end they leave by. */
     const wrap = (s: number) => start + ((((s - start) % WINDOW) + WINDOW) % WINDOW);
     const open = (side: number, s: number, margin: number) => streets.get(side)!.some((z) => s > z.from + margin && s < z.to - margin);
@@ -198,7 +198,7 @@ export function buildFestival(site: Site, span: Span) {
   move(0);
   for (const crowd of crowds) crowd.settle();
   return (dt: number, position: number) => {
-    if (position > span.from - 500 && position < span.to + 150) move(dt);
+    if (site.near(position, span, 500, 150)) move(dt);
   };
 }
 
@@ -210,7 +210,7 @@ const SPARKS = 170;
 const PALETTES = [[1, 0.35, 0.2], [0.4, 0.75, 1], [1, 0.82, 0.35], [0.55, 1, 0.6], [0.95, 0.5, 1], [1, 0.95, 0.85]];
 
 /** Fireworks that burst over the festival on clear, dark evenings. */
-export function buildFireworks(site: Site, at: { s: number; lateral: number; from: number; to: number }) {
+export function buildFireworks(site: Site, at: { s: number; lateral: number; festival: Span }) {
   const total = BURSTS * SPARKS;
   const positions = new Float32Array(total * 3);
   const colors = new Float32Array(total * 3);
@@ -246,7 +246,7 @@ export function buildFireworks(site: Site, at: { s: number; lateral: number; fro
 
   /** Returns how many shells burst this frame, so they can be heard. */
   return (dt: number, position: number) => {
-    const near = position > at.from && position < at.to;
+    const near = site.near(position, at.festival, 620, 330);
     points.visible = dark && near;
     if (!points.visible) return 0;
     let bangs = 0;

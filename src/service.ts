@@ -1,5 +1,5 @@
 import { FLEET, type TrainId } from "./fleet.ts";
-import { ROUTES, type RouteId } from "./track.ts";
+import { routeOf, type RouteId } from "./track.ts";
 
 export const TIMES = ["sunrise", "day", "sunset", "night"] as const;
 export const WEATHERS = ["clear", "rain", "snow", "fog"] as const;
@@ -15,6 +15,8 @@ export const SKIES: readonly Sky[] = ["auto", ...WEATHERS];
 /** Everything the player chooses before setting off. */
 export interface Service {
   route: RouteId;
+  /** Goes from the last station of the line to the first. Stations are then counted from the last one. */
+  back?: boolean;
   train: TrainId;
   season: Season;
   time: Time;
@@ -57,11 +59,18 @@ export function seeded(seed: number): () => number {
   };
 }
 
-export function servedStations(service: Pick<Service, "route" | "train" | "short" | "from">): number[] {
+/** Every station a kind of train calls at, in the order it reaches them. */
+export function stopsOf({ route, back, train }: Pick<Service, "route" | "back" | "train">): number[] {
+  const stops = FLEET[train].stops[route];
+  const line = routeOf({ route, back });
+  return back ? stops.map((station) => line.numberOf(station)).reverse() : stops;
+}
+
+export function servedStations(service: Pick<Service, "route" | "back" | "train" | "short" | "from">): number[] {
   const { from = 0 } = service;
-  const stops = [from, ...FLEET[service.train].stops[service.route].filter((station) => station > from)];
+  const stops = [from, ...stopsOf(service).filter((station) => station > from)];
   // Even a short trip has a stop along the way
-  return service.short ? stops.filter((station, i) => i < 3 || station <= ROUTES[service.route].data.short) : stops;
+  return service.short ? stops.filter((station, i) => i < 3 || station <= routeOf(service).data.short) : stops;
 }
 
 export const isSlippery = (weather: Sky) => weather === "rain" || weather === "snow";
@@ -80,12 +89,12 @@ export const weatherIn = (season: Season, weather: Weather): Weather =>
 export const skiesIn = (season: Season) => SKIES.filter((sky) => sky !== "snow" || season === "mixed" || season === "winter");
 
 /** Decides where along the line the weather changes, always well before the next station. */
-function createForecast({ route, weather, season, from = 0 }: Service, seed: number, now?: Weather): Plan["forecast"] {
+function createForecast({ route, back, weather, season, from = 0 }: Service, seed: number, now?: Weather): Plan["forecast"] {
   if (weather !== "auto") return [{ from: 0, weather }];
   const random = seeded(seed ^ 0x5eed);
   const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)];
   const forecast = [{ from: 0, weather: now ?? weatherIn(season, pick(FIRST)) }];
-  const stations = ROUTES[route].data.stations.slice(from);
+  const stations = routeOf({ route, back }).data.stations.slice(from);
   let steady = 0;
   stations.slice(1).forEach(({ stop }, i) => {
     const before = stations[i].stop;
@@ -104,7 +113,7 @@ function createForecast({ route, weather, season, from = 0 }: Service, seed: num
 export function createPlan(service: Service, seed: number, surprises = true, now?: Weather): Plan {
   const random = seeded(seed);
   const between = (lo: number, hi: number) => lo + random() * (hi - lo);
-  const { data } = ROUTES[service.route];
+  const { data } = routeOf(service);
   const served = servedStations(service);
   const end = data.stations[served[served.length - 1]].stop;
   /** How far along the line this service begins. */
@@ -162,14 +171,14 @@ export function dailyChallenge(day: string): { service: Service; seed: number } 
   const random = seeded(seed);
   const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)];
   const season = seasonOn(day);
+  /** Picked in the order they are listed, so each day stays as it is. */
+  const picked = { route: pick(DAILY_ROUTES), train: pick(DAILY_TRAINS), time: pick(TIMES), weather: weatherIn(season, pick(WEATHERS)) };
   return {
     seed,
     service: {
-      route: pick(DAILY_ROUTES),
-      train: pick(DAILY_TRAINS),
+      ...picked,
+      back: random() < 0.5,
       season,
-      time: pick(TIMES),
-      weather: weatherIn(season, pick(WEATHERS)),
       expert: true,
       auto: false,
       short: true,

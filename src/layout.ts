@@ -63,6 +63,16 @@ export class Layout {
     return this.route.heightAt(s) + this.base;
   }
 
+  /** Places things along the same line as trains on their way back see it, among everything already here. */
+  turned(): Layout {
+    const { route } = this;
+    return Object.assign(Object.create(this) as Layout, {
+      route: route.back,
+      add: (geometry: THREE.BufferGeometry, material: THREE.Material, s: number, matrix: THREE.Matrix4, color?: THREE.Color) => this.add(geometry, material, route.flip(s), matrix, color),
+      addMesh: <T extends THREE.Object3D>(mesh: T, s: number) => this.addMesh(mesh, route.flip(s)),
+    });
+  }
+
   private stretch(s: number, length: number, reach = Infinity) {
     const index = Math.floor(s / length);
     const key = `${length}:${index}:${reach}`;
@@ -264,11 +274,12 @@ export class Layout {
     for (const { group } of this.groups.values()) group.matrixWorldAutoUpdate = false;
   }
 
-  /** Shows only the stretches near the train. */
-  show(position: number, reach: number) {
+  /** Shows only the stretches near the train, which can see further ahead than behind. */
+  show(position: number, reach: number, way = 1) {
     const early = detail.simple ? EARLIER : { reach: 1, simpler: 1 };
     for (const { group, from, to, reach: own, shapes } of this.groups.values()) {
-      group.visible = to > position - Math.min(own * early.reach, 420, reach) && from < position + Math.min(own * early.reach, reach);
+      const [ahead, behind] = [Math.min(own * early.reach, reach), Math.min(own * early.reach, 420, reach)];
+      group.visible = to > position - (way > 0 ? behind : ahead) && from < position + (way > 0 ? ahead : behind);
       if (!group.visible || !shapes.length) continue;
       const distance = Math.max(from - position, position - to);
       for (const { mesh, near, far, simpler } of shapes) mesh.geometry = distance > simpler * early.simpler ? far : near;

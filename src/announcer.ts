@@ -1,7 +1,7 @@
 import { connectionAt } from "./network.ts";
 import type { Incident } from "./service.ts";
 import type { Sim } from "./sim.ts";
-import { ROUTES } from "./track.ts";
+import { routeOf } from "./track.ts";
 
 export interface Announcement {
   /** Text for the voice. Station names are in kana so they are never misread. */
@@ -16,17 +16,21 @@ export function createAnnouncements({ route, service, train, stops, opposing }: 
   /** "Densha" is only for electric trains. */
   const vehicle = train.engine ? "列車" : "電車";
   const isTerminus = (station: number) => station === stops[stops.length - 1];
+  const last = stations[stops[stops.length - 1]];
   const announcement = (template: string, station: number, english: string): Announcement => {
     const fill = (station: string, line: string, service: string) =>
       template.replaceAll("{name}", station).replaceAll("{line}", line).replaceAll("{service}", service);
     const { kana, kanji } = stations[station];
-    return { speech: fill(kana, lineKana, train.kana), japanese: fill(kanji, lineKanji, train.kanji), english };
+    return {
+      speech: fill(kana, lineKana, train.kana).replace("{bound}", `${last.kana}ゆき`),
+      japanese: fill(kanji, lineKanji, train.kanji).replace("{bound}", `${last.kanji}行き`), english,
+    };
   };
   /** Adds the line you can change to at a station, if it goes any further. */
   const withTransfers = (station: number, said: Announcement): Announcement => {
-    const connection = connectionAt(service.route, station);
+    const connection = connectionAt(service.route, station, service.back);
     if (!connection) return said;
-    const line = ROUTES[connection.route].data;
+    const line = routeOf(connection).data;
     const change = (name: string) => (run === "last" ? `${name}の、本日の運転は終了しました。` : `${name}は、お乗り換えです。`);
     if (run === "last") return {
       speech: said.speech + change(line.kana), japanese: said.japanese + change(line.kanji),
@@ -44,8 +48,8 @@ export function createAnnouncements({ route, service, train, stops, opposing }: 
         : run === "first" ? ["おはようございます。", `本日の始発${vehicle}です。`, " This is the first train of the day."]
         : [run === "morning" ? "おはようございます。" : "", "", ""];
       return announcement(
-        `${before}{name}、{name}です。この${vehicle}は、{line}、{service}です。${after}`, station,
-        `${before ? "Good morning. " : ""}This is ${stations[station].name}. ${name} ${train.name.toLowerCase()} service.${english}`,
+        `${before}{name}、{name}です。この${vehicle}は、{line}、{service}、{bound}です。${after}`, station,
+        `${before ? "Good morning. " : ""}This is ${stations[station].name}. ${name} ${train.name.toLowerCase()} service to ${last.name}.${english}`,
       );
     },
     doorsClosing: (station: number) => announcement(
@@ -63,7 +67,7 @@ export function createAnnouncements({ route, service, train, stops, opposing }: 
       crowd: ["発車まで、しばらくお待ちください。", station, "We will be leaving shortly. Thank you for waiting."],
     } satisfies Record<Incident["kind"], [string, number, string]>)[kind]),
     approaching: (station: number) => {
-      const [side, way] = stations[station].island ? ["右側", "right"] : ["左側", "left"];
+      const [side, way] = route.doorSideAt(stations[station].stop) > 0 ? ["右側", "right"] : ["左側", "left"];
       return announcement(`まもなく、{name}です。${side}のドアが開きます。`, station, `Arriving soon at ${stations[station].name}. Doors open on the ${way}.`);
     },
     arrived: (station: number) => run === "last" && isTerminus(station) ? announcement(

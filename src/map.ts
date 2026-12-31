@@ -137,7 +137,7 @@ export function metroMap(journey?: { service: Pick<Service, "route" | "train">; 
         <text ${place} font-size="14" font-weight="700" fill="#ffd23e" stroke="#141a27" stroke-width="4" paint-order="stroke">You are here</text></g>`
       : `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" rx="3" fill="#cfd6e2" stroke="#141a27" stroke-width="2"/>`;
   };
-  const others = sim ? [sim.leader, sim.opposing].flatMap((t) => (t && !t.gone ? [train(t.position, false)] : [])).join("") : "";
+  const others = sim ? [sim.leader, sim.opposing].flatMap((t) => (t && !t.gone ? [train(sim.route.along(t.position), false)] : [])).join("") : "";
   const label = sim ? "Map of every line showing where your train is" : "Map of the Hoshimi, Shiokaze, Yukimi and Tenku lines, which meet at Tsukimidai, Subarudai, Mikazukibashi, Kazamizaka and Todaimae";
   const { top, width, height } = MAP;
   // The rivers pass under the lines where the bridges are
@@ -152,7 +152,7 @@ export function metroMap(journey?: { service: Pick<Service, "route" | "train">; 
     <path d="M664 ${top} Q640 -40 668 10 T692 180 Q690 300 560 336 T408 430 V480" fill="none" stroke="#1d4a66" stroke-width="20"/>
     <text x="800" y="452" text-anchor="middle" font-size="14" fill="#9cc6da" letter-spacing="3">Shiokaze Bay 潮風湾</text>
     <path d="M290 480 l4 -26 h8 l4 26z M292 452 h12 v-7 h-12z" fill="#f8f4ec"/>
-    ${ids.map(line).join("")}${interchanges}${others}${sim ? train(sim.position, true) : ""}</svg>`;
+    ${ids.map(line).join("")}${interchanges}${others}${sim ? train(sim.route.along(sim.position), true) : ""}</svg>`;
 }
 
 /** The strip along the top of the display, like the one above the doors of a real train. */

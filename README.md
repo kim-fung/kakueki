@@ -43,7 +43,7 @@ The trains, scenery, music and sounds are all made in code. There are no model, 
 | Scroll | Zoom in or out |
 | R / double-click | Look straight ahead again |
 | H | Horn |
-| T | Change trains, when stopped where another line begins or carries on |
+| T | Change trains, when stopped where two lines meet |
 | B | Music on or off, in relax mode |
 | M | Mute |
 | F | Photo mode, on a computer |
@@ -60,7 +60,7 @@ There are on-screen buttons for touch.
 
 ## Features 特徴
 
-- **Four lines, 22 stations 路線と駅:** a city line, a coast line, a mountain line and one on a viaduct above the streets. Every station has a place of its own, from a neon crossing to a fox shrine with a trail of red gates. Where two lines meet, you can change trains and carry on in the same trip if the other line still has stops ahead. At four stations the platform stands between the tracks, so the doors open on the right.
+- **Four lines, 22 stations 路線と駅:** a city line, a coast line, a mountain line and one on a viaduct above the streets. Every station has a place of its own, from a neon crossing to a fox shrine with a trail of red gates. Drive each line in either direction, and turn round at the end to head back. Where two lines meet, you can change trains and carry on in the same trip. At four stations the platform stands between the tracks, so the doors open on the right.
 - **Eight trains 車両:** each looks, drives and sounds different, and has its own cab.
 - **Ways to play 運転モード:** drive with hints or without them, work a full day, take on a mission, sit back with autopilot, watch in relax mode, or try today's challenge, which is the same for everyone.
 - **A full day 一日乗務:** six short journeys from the first train at dawn to the last one at night, about half an hour of driving. Pick each train from the departure board. Platforms fill up at rush hour, and windows go dark late at night. Your day is saved after every journey, and a finished one earns a stamp.
@@ -131,6 +131,10 @@ There are on-screen buttons for touch.
 |---|---|
 | ![The departure board for the evening rush, with three trains to choose from below the times and scores of the day's six journeys](public/departure-board.jpg) | ![Lines of passengers along the platform at Teramachi at sunset, as a green commuter train arrives](public/rush-hour.jpg) |
 
+| The way back 折り返し運転 | The sea on the other side 左手に海 |
+|---|---|
+| ![A red metro train on the Tenku Line heading back to Akariza at sunset, with cherry trees, a moat and the white castle on its right](public/way-back.jpg) | ![The driver's view on the Shiokaze Line towards Kazamizaka, with the sea on the left and a pier ahead](public/way-back-cab.jpg) |
+
 | Photo mode 撮影モード | A picture taken with it 撮った写真 |
 |---|---|
 | ![Photo mode, with a red metro train on the viaduct at dusk above controls for the time, season, weather, zoom and tilt](public/photo-mode.jpg) | ![The steam train arriving among red maples on an autumn morning, seen from low down beside the track](public/photo.jpg) |
@@ -154,7 +158,7 @@ In English it would simply be "the local". It is the slowest train on the line, 
 <details>
 <summary><b>What the lines and stations are called 路線と駅の名前</b></summary>
 
-The city and its railway are fictional, and the stations are listed in the order you reach them.
+The city and its railway are fictional, and the stations are listed from the first to the last. On the way back you reach them in the opposite order.
 
 #### Hoshimi Line 星見線: "stargazing"
 
@@ -246,7 +250,7 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite. Good p
 <summary><b>All the other files</b></summary>
 
 - **Driving:** `service.ts` and `fleet.ts` (what can be driven, and how other trains behave), `missions.ts` (the missions and their goals), `day.ts` (the full day: its journeys, departure board and weather), `hours.ts` (how busy each hour is), `network.ts` (changing trains, and the score for a whole trip), `autopilot.ts` (drives the train by itself, also in the tests)
-- **Along the line:** `railway.ts` (track, signals), `stations.ts`, `island.ts` and `platform.ts` (platforms, passengers and screen doors), `interchange.ts` (the other line's platforms and trains), `elevated.ts` (the viaduct and the streets below it)
+- **Along the line:** `railway.ts` (track, signals), `stations.ts`, `island.ts` and `platform.ts` (platforms, passengers and screen doors), `interchange.ts` (the other line's platforms and trains), `elevated.ts` (the viaduct and the streets below it), `runout.ts` (the track beyond the first station)
 - **Scenery:** `town.ts` (streets, buildings), `terrain.ts` (rivers, hills, tunnels), `coast.ts` (the sea and shore), `mountain.ts` (the valley, gorge and hot spring town), `foxsights.ts` (the fox shrine), `life.ts` (people, the festival)
 - **Station districts:** `places.ts` and `sights.ts`, drawn in `citysights.ts`, `centralsights.ts` and `countrysights.ts`
 - **Building blocks:** `site.ts` and `layout.ts` (placing objects beside the track), `kit.ts` (shared materials), `seasons.ts` (how plants and the ground change through the year), `models.ts` and `textures.ts` (shapes and surfaces), `figures.ts` and `people.ts` (people and crowds)

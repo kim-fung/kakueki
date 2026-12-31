@@ -1,5 +1,5 @@
 import { FLEET, type TrainId } from "./fleet.ts";
-import { SEASONS, createPlan, seeded, servedStations, weatherIn, type Plan, type Season, type Service, type Time, type Weather } from "./service.ts";
+import { SEASONS, createPlan, seeded, servedStations, stopsOf, weatherIn, type Plan, type Season, type Service, type Time, type Weather } from "./service.ts";
 import { PERFECT } from "./collection.ts";
 import { tripTime, type Sim } from "./sim.ts";
 import { ROUTES, type RouteId } from "./track.ts";
@@ -42,6 +42,8 @@ export interface Departure {
 /** How one journey of the day went. */
 export interface Drive {
   route: RouteId;
+  /** Went from the last station of the line towards the first. */
+  back?: boolean;
   train: TrainId;
   from: number;
   to: number;
@@ -75,7 +77,7 @@ export function readDay(text: string | null): Day | undefined {
     const day = JSON.parse(text ?? "") as Day;
     const count = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n >= 0;
     const good = Number.isInteger(day.seed) && /^\d{4}-\d\d-\d\d$/.test(day.date) && SEASONS.includes(day.season) && Array.isArray(day.done) && day.done.length <= SHIFTS.length
-      && day.done.every((d) => Object.hasOwn(ROUTES, d.route) && Object.hasOwn(FLEET, d.train) && [d.from, d.to].every((s) => ROUTES[d.route].data.stations[s])
+      && day.done.every((d) => Object.hasOwn(ROUTES, d.route) && Object.hasOwn(FLEET, d.train) && [d.from, d.to].every((s) => ROUTES[d.route].data.stations[s]) && [undefined, true, false].includes(d.back)
         && [d.leaves, d.score, d.most, d.stops, d.onTime, d.perfect, d.metres].every(count));
     const known = new Set(Object.values(ROUTES).flatMap(({ data }) => data.stations.map(({ name }) => name)));
     return good ? { ...day, expert: day.expert === true, stamps: Array.isArray(day.stamps) ? day.stamps.filter((name) => known.has(name)) : [] } : undefined;
@@ -101,7 +103,7 @@ const LENGTH = { least: 3, most: 7.5 };
 /** Trains to choose from each time. */
 const CHOICES = 3;
 
-/** The trains to choose from next: different lines and different trains, with lines not driven yet today first. */
+/** The trains to choose from next: different lines and different trains, going either way, with lines not driven yet today first. */
 export function departures(day: Day): Departure[] {
   const shift = SHIFTS[day.done.length];
   const random = seeded(day.seed ^ Math.imul(day.done.length + 1, 0x9e3779b1));
@@ -114,11 +116,11 @@ export function departures(day: Day): Departure[] {
   for (const route of routes) {
     if (found.length === CHOICES) break;
     const last = ROUTES[route].data.stations.length - 1;
-    const options = shuffled(shift.trains.filter((train) => !used.has(train)).flatMap((train) => FLEET[train].stops[route].filter((from) => from < last).map((from): Service => ({
-      route, train, from, season: day.season, time: shift.time, weather, expert: day.expert, auto: false, short: true,
-    }))));
+    const options = shuffled(shift.trains.filter((train) => !used.has(train)).flatMap((train) => [false, true].flatMap((back) => stopsOf({ route, back, train }).filter((from) => from < last).map((from): Service => ({
+      route, back, train, from, season: day.season, time: shift.time, weather, expert: day.expert, auto: false, short: true,
+    })))));
     for (const service of options) {
-      if (servedStations(service).length < 3 || driven(route).some((d) => d.from === service.from)) continue;
+      if (servedStations(service).length < 3 || driven(route).some((d) => (d.back ?? false) === service.back && d.from === service.from)) continue;
       const minutes = tripTime(service) / 60;
       if (minutes < LENGTH.least || minutes > LENGTH.most) continue;
       used.add(service.train);
@@ -154,7 +156,7 @@ export function recordDrive({ service, results, stops, route, maxScore, score }:
   const { stations } = route.data;
   const made = results.filter((r) => !r.missed);
   return {
-    route: service.route, train: service.train, from, to, leaves, score, most: maxScore,
+    route: service.route, back: service.back, train: service.train, from, to, leaves, score, most: maxScore,
     stops: made.length, onTime: made.filter((r) => r.lateBy <= 10).length, perfect: made.filter((r) => Math.abs(r.error) < PERFECT).length,
     metres: stations[to].stop - stations[from].stop,
   };

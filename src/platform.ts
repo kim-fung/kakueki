@@ -43,7 +43,7 @@ const [WHITE, POST, RUBBER, PLINTH] = [0xf0f2f3, 0xc4cacf, 0x24282d, 0x6a7076].m
 
 const [OPEN, SHUT] = [new THREE.Color(3, 1.3, 0.15), new THREE.Color(0.03, 0.36, 0.14)];
 
-/** Waist-high screen doors along the edge of a platform. They line up with the doors of whichever train is running. */
+/** Waist-high screen doors along the edge of a platform. They line up with the doors of whichever train is running. `wanted` says whether to show them. */
 export class Gates {
   private fixed: Pieces;
   private moving: Pieces;
@@ -53,23 +53,23 @@ export class Gates {
   private span: [from: number, to: number] = [0, 0];
   private ajar = 0;
   private stop: number;
-  /** Lateral position of the gates at each platform edge. */
-  private edges: number[];
+  /** Lateral position of the gates. */
+  private edge: number;
   private stripe: THREE.Color;
 
-  constructor(site: Site, stop: number, edges: ((x: number) => number)[], color: string) {
+  constructor(site: Site, stop: number, side: number, color: string, wanted: () => boolean) {
     this.stop = stop;
-    this.edges = edges.map((at) => at(LINE));
+    this.edge = side * LINE;
     this.stripe = new THREE.Color(color);
     glass ??= cityMaterial({ color: 0xa9c4cc, roughness: 0.08, metalness: 0.6, transparent: true, opacity: 0.3, depthWrite: false }, 0.3, 0);
-    this.fixed = new Pieces(site, site.kit.props, 420);
-    this.moving = new Pieces(site, site.kit.props, 420);
-    this.panes = new Pieces(site, glass, 160, false);
-    this.lamps = new Pieces(site, new THREE.MeshBasicMaterial(), 100, false);
+    this.fixed = new Pieces(site, site.kit.props, 210);
+    this.moving = new Pieces(site, site.kit.props, 210);
+    this.panes = new Pieces(site, glass, 80, false);
+    this.lamps = new Pieces(site, new THREE.MeshBasicMaterial(), 50, false);
     const group = new THREE.Group();
     group.add(...[this.fixed, this.moving, this.panes, this.lamps].map((p) => p.mesh));
     site.layout.addMesh(group, stop);
-    site.updates.push((_, __, position) => { group.visible = Math.abs(position - stop) < FITTINGS; });
+    site.updates.push((_, __, position) => { group.visible = wanted() && Math.abs(position - stop) < FITTINGS; });
   }
 
   fit(doors: number[], length: number) {
@@ -78,17 +78,16 @@ export class Gates {
     this.ajar = 0;
     const { fixed, lamps } = this;
     fixed.mesh.count = lamps.mesh.count = 0;
-    for (const x of this.edges) {
-      for (const [a, b] of this.walls()) {
-        const [middle, long] = [(a + b) / 2, b - a];
-        fixed.put(middle, x, 0.05, size(0.24, 0.1, long), PLINTH);
-        fixed.put(middle, x, 0.42, size(0.2, 0.68, long - 0.1), WHITE);
-        fixed.put(middle, x, 0.62, size(0.212, 0.1, long - 0.1), this.stripe);
-        fixed.put(middle, x, 1.28, size(0.22, 0.07, long - 0.1), WHITE);
-        for (const s of [a + 0.06, b - 0.06]) fixed.put(s, x, 0.66, size(0.23, 1.32, 0.12), POST);
-      }
-      for (const s of this.doors) for (const d of [-1, 1]) lamps.put(s + d * (REACH + 0.3), x, 1.33, size(0.07, 0.035, 0.26));
+    const x = this.edge;
+    for (const [a, b] of this.walls()) {
+      const [middle, long] = [(a + b) / 2, b - a];
+      fixed.put(middle, x, 0.05, size(0.24, 0.1, long), PLINTH);
+      fixed.put(middle, x, 0.42, size(0.2, 0.68, long - 0.1), WHITE);
+      fixed.put(middle, x, 0.62, size(0.212, 0.1, long - 0.1), this.stripe);
+      fixed.put(middle, x, 1.28, size(0.22, 0.07, long - 0.1), WHITE);
+      for (const s of [a + 0.06, b - 0.06]) fixed.put(s, x, 0.66, size(0.23, 1.32, 0.12), POST);
     }
+    for (const s of this.doors) for (const d of [-1, 1]) lamps.put(s + d * (REACH + 0.3), x, 1.33, size(0.07, 0.035, 0.26));
     fixed.done();
     this.place();
   }
@@ -102,22 +101,20 @@ export class Gates {
   private place() {
     const { moving, panes } = this;
     moving.mesh.count = panes.mesh.count = 0;
-    for (const [i, x] of this.edges.entries()) {
-      // Only the platform where the player's train stops ever opens
-      const eased = i ? 0 : THREE.MathUtils.smoothstep(this.ajar, 0, 1);
-      for (const [a, b] of this.walls()) panes.put((a + b) / 2, x, 1.01, size(0.05, 0.5, b - a - 0.2));
-      for (const door of this.doors) for (const way of [-1, 1]) {
-        const s = door + way * (REACH / 2 + eased * (REACH - 0.06));
-        moving.put(s, x, 0.42, size(0.09, 0.66, REACH), WHITE);
-        moving.put(s, x, 0.62, size(0.1, 0.1, REACH), this.stripe);
-        moving.put(s, x, 1.24, size(0.09, 0.06, REACH), POST);
-        moving.put(s - way * (REACH / 2 - 0.02), x, 0.68, size(0.11, 1.16, 0.045), RUBBER);
-        panes.put(s, x, 0.98, size(0.03, 0.46, REACH - 0.06));
-      }
+    const x = this.edge;
+    const eased = THREE.MathUtils.smoothstep(this.ajar, 0, 1);
+    for (const [a, b] of this.walls()) panes.put((a + b) / 2, x, 1.01, size(0.05, 0.5, b - a - 0.2));
+    for (const door of this.doors) for (const way of [-1, 1]) {
+      const s = door + way * (REACH / 2 + eased * (REACH - 0.06));
+      moving.put(s, x, 0.42, size(0.09, 0.66, REACH), WHITE);
+      moving.put(s, x, 0.62, size(0.1, 0.1, REACH), this.stripe);
+      moving.put(s, x, 1.24, size(0.09, 0.06, REACH), POST);
+      moving.put(s - way * (REACH / 2 - 0.02), x, 0.68, size(0.11, 1.16, 0.045), RUBBER);
+      panes.put(s, x, 0.98, size(0.03, 0.46, REACH - 0.06));
     }
     moving.done();
     panes.done();
-    for (let i = 0; i < this.lamps.mesh.count; i++) this.lamps.mesh.setColorAt(i, this.ajar && i < this.doors.length * 2 ? OPEN : SHUT);
+    for (let i = 0; i < this.lamps.mesh.count; i++) this.lamps.mesh.setColorAt(i, this.ajar ? OPEN : SHUT);
     this.lamps.done();
   }
 
@@ -131,8 +128,8 @@ export class Gates {
 
 let marks: { material: THREE.MeshStandardMaterial; shape: THREE.BufferGeometry } | undefined;
 
-/** Lines and footprints on the floor that show where to queue. `hand` is -1 for a platform on the right. Returns what moves them to match a train's doors. */
-export function buildQueueMarks(site: Site, stop: number, hand: number) {
+/** Lines and footprints on the floor that show where to queue. `hand` is -1 for a platform on the right, and `wanted` says whether to show them. Returns what moves them to match a train's doors. */
+export function buildQueueMarks(site: Site, stop: number, hand: number, wanted: () => boolean) {
   marks ??= {
     // Drawn with the train to the right
     material: cityMaterial({
@@ -169,7 +166,7 @@ export function buildQueueMarks(site: Site, stop: number, hand: number) {
   const mesh = new THREE.InstancedMesh(shape, material, 24);
   mesh.receiveShadow = true;
   site.layout.addMesh(mesh, stop);
-  site.updates.push((_, __, position) => { mesh.visible = Math.abs(position - stop) < 260; });
+  site.updates.push((_, __, position) => { mesh.visible = wanted() && Math.abs(position - stop) < 260; });
   return (doors: number[]) => {
     mesh.count = doors.length;
     doors.forEach((d, i) => mesh.setMatrixAt(i, site.layout.place(stop - d, -3.52 * hand, DECK + 0.016, hand < 0 ? Math.PI : 0)));

@@ -1,6 +1,6 @@
 import { FLEET, LONGEST_TRAIN, type TrainSpec } from "./fleet.ts";
-import { DEFAULT_SERVICE, createPlan, isSlippery, servedStations, type Incident, type Plan, type Service, type Weather } from "./service.ts";
-import { ROUTES, type Route } from "./track.ts";
+import { DEFAULT_SERVICE, createPlan, isSlippery, servedStations, stopsOf, type Incident, type Plan, type Service, type Weather } from "./service.ts";
+import { routeOf, type Route } from "./track.ts";
 
 export const MIN_NOTCH = -6;
 export const MAX_NOTCH = 4;
@@ -92,7 +92,7 @@ class Leader {
   }
 
   get gone(): boolean {
-    return this.position - LONGEST_TRAIN > this.route.data.length;
+    return this.position - LONGEST_TRAIN > this.route.end;
   }
 
   get held(): boolean {
@@ -217,8 +217,8 @@ export function runningTime(route: Route, train: TrainSpec, from: number, to: nu
 }
 
 /** Rough length of a trip in seconds, for the menu. It can end early, at the station `until`. */
-export function tripTime(service: Pick<Service, "route" | "train" | "short" | "weather" | "from">, until = Infinity): number {
-  const route = ROUTES[service.route];
+export function tripTime(service: Pick<Service, "route" | "back" | "train" | "short" | "weather" | "from">, until = Infinity): number {
+  const route = routeOf(service);
   const stops = servedStations(service).filter((station) => station <= until);
   return stops.slice(1).reduce((total, station, i) => {
     const from = route.data.stations[stops[i]].stop;
@@ -269,7 +269,7 @@ export class Sim {
   constructor(listener: (event: SimEvent) => void = () => {}, service: Partial<Service> = {}, plan?: Plan) {
     this.listener = listener;
     this.service = { ...DEFAULT_SERVICE, ...service };
-    this.route = ROUTES[this.service.route];
+    this.route = routeOf(this.service);
     this.train = FLEET[this.service.train];
     this.plan = plan ?? createPlan(this.service, 1, false);
     this.stops = servedStations(this.service);
@@ -278,7 +278,7 @@ export class Sim {
     this.weather = this.weatherAt(this.position);
     const { loop } = this.route.data;
     if (loop) this.opposing = new Opposing(this.route, this.plan, this.current <= loop.station ? this.timeToLoop() : undefined);
-    else this.leader = new Leader(this.route, this.train.stops[this.service.route], this.plan);
+    else this.leader = new Leader(this.route, stopsOf(this.service), this.plan);
     this.clock = START_CLOCK[this.service.time];
     this.dueAt = this.clock + BOARDING_TIME + this.legTime(0, 1);
   }

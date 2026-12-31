@@ -5,9 +5,9 @@ import { size } from "./layout.ts";
 import { LINE_CODES, LINE_COLORS } from "./map.ts";
 import { buildTrack } from "./railway.ts";
 import { Site } from "./site.ts";
-import { buildStations } from "./stations.ts";
+import { buildPassengers, buildStations } from "./stations.ts";
 import { concourseFront, transferSign } from "./textures.ts";
-import { PLATFORM_BACK, PLATFORM_FRONT, ROUTES, Route, otherEnd, type Span, type Transfer } from "./track.ts";
+import { PLATFORM_BACK, PLATFORM_FRONT, ROUTES, Route, otherEnd, plainLine, type Transfer } from "./track.ts";
 import { Train } from "./train.ts";
 
 /** How far the short piece of the other line runs past its platform. */
@@ -34,8 +34,7 @@ export function buildInterchange(site: Site, transfer: Transfer) {
   const length = stop + reach;
   const angle = (side * Math.PI) / 2;
   const plan = {
-    ...line, length, stations: [{ ...main, stop }], transfers: [], limits: [{ from: 0, kmh: 60 }],
-    signals: [], crossings: [], roads: undefined, slim: undefined, open: undefined, tunnels: [] as Span[], bridges: [], loop: undefined, festival: undefined, grove: undefined, coast: undefined, inland: undefined, grades: undefined, snowLine: undefined,
+    ...plainLine(line, length), stations: [{ ...main, stop }],
     places: [{ from: 0, to: length, kind: site.route.placeAt(main.stop)! }],
     scenery: [{ from: 0, to: length, kind: setting === "city" ? "city" as const : "wild" as const }],
     curves: {
@@ -76,7 +75,8 @@ export function buildInterchange(site: Site, transfer: Transfer) {
   else site.obstacles.push(...points);
 
   buildTrack(beside);
-  buildStations(beside, line.stations[line.stations.length - 1].kanji).prepare(FLEET.local.doors, FLEET.local.length);
+  buildStations(beside);
+  buildPassengers(beside, line.stations[line.stations.length - 1].kanji).prepare(FLEET.local.doors, FLEET.local.length);
   for (const { from } of plan.tunnels) buildShed(beside, from);
   if (beside.deck) buildViaduct(beside, [{ from: crossing - site.other - 15.5, to: crossing + 15.5 + site.other }]);
   beside.finish();
@@ -137,13 +137,18 @@ function joinPlatforms({ layout, kit, data }: Site, { station, lateral }: Transf
 }
 
 /** Signs under the canopy that point out the other line. */
-function hangSigns({ layout, kit, data }: Site, { station, line }: Transfer) {
+function hangSigns(site: Site, { station, line }: Transfer) {
+  const { kit, data } = site;
   const { stop } = data.stations[station];
   const other = ROUTES[line].data;
   const sign = kit.bright(new THREE.MeshBasicMaterial({ map: transferSign(other.kanji, other.name, LINE_CODES[line], LINE_COLORS[line]) }), 0.9, 0.95);
-  for (const at of [stop - 40, stop - 8]) {
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.75), sign);
-    mesh.applyMatrix4(layout.place(at, -4.2, 3.95));
+  const plate = new THREE.PlaneGeometry(3, 0.75);
+  // On the way back they hang over the other platform of a double line, and face the other way
+  const back = site.turned();
+  const there = back.data.stations[back.route.numberOf(station)].stop;
+  for (const [{ layout }, spots, x] of [[site, [stop - 40, stop - 8], -4.2], [back, [there - 62, there - 14], site.other ? -4.2 : 4.2]] as const) for (const at of spots) {
+    const mesh = new THREE.Mesh(plate, sign);
+    mesh.applyMatrix4(layout.place(at, x, 3.95));
     layout.addMesh(mesh, at);
   }
 }

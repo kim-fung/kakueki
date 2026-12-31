@@ -420,7 +420,7 @@ function buildTraffic(site: Site, streets: Map<number, Span[]>) {
       car.s += direction * car.speed * dt;
       if (car.s > to - 4) car.s = from + 4;
       if (car.s < from + 4) car.s = to - 4;
-      if (car.s < position - 160 || car.s > position + 650) continue;
+      if (!site.near(position, { from: car.s, to: car.s }, 650, 160)) continue;
       if (car.bus ? shownBuses >= MAX_BUSES : shown >= MAX_CARS) continue;
       const matrix = layout.place(car.s, site.out(car.side, 10), STREET_Y, direction > 0 ? 0 : Math.PI);
       if (car.bus) {

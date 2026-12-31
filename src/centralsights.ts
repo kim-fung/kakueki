@@ -86,7 +86,7 @@ const scramble: Builder = (site, span) => {
   walk(0);
   crowd.settle();
   site.updates.push((_, time, position) => {
-    if (position < X - 420 || position > X + 260) return;
+    if (!site.near(position, { from: X, to: X }, 420, 260)) return;
     walk(time);
     crowd.commit();
   });

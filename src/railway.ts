@@ -125,9 +125,12 @@ export function buildTrack(site: Site) {
     }
   }
 
-  buildGradePosts(site);
+}
 
-  // Speed limit signs
+/** Signs beside the track for speed limits and slopes. */
+export function buildSigns(site: Site) {
+  const { layout, kit, data } = site;
+  buildGradePosts(site);
   for (const zone of data.limits.slice(1)) {
     const mesh = new THREE.Mesh(kit.plate, kit.bright(new THREE.MeshBasicMaterial({ map: speedSign(zone.kmh) }), 0.85, 0.6));
     mesh.applyMatrix4(layout.place(zone.from, -2.9, 2.2));
@@ -242,7 +245,7 @@ export function buildCrossings(site: Site) {
     }
   }
   return (time: number, trainPosition: number) => {
-    const active = data.crossings.some((c) => trainPosition > c - 320 && trainPosition < c + 70);
+    const active = data.crossings.some((c) => site.near(trainPosition, { from: c, to: c }, 320, 70));
     const phase = Math.floor(time * 2) % 2;
     lampMaterials.forEach((m, i) => (active && phase === i ? m.color.setRGB(4, 0.25, 0.12) : m.color.setHex(0x3a0d0a)));
   };

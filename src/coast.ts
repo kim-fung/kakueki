@@ -4,7 +4,7 @@ import { block, cityMaterial, lightFog, merge, paint, tube, woodlandGeometry } f
 import type { Site } from "./site.ts";
 import { WATER_Y, addWater, buildTunnels, girderBridge, smooth } from "./terrain.ts";
 import { canvasTexture, grainTexture } from "./textures.ts";
-import type { Span } from "./track.ts";
+import { RUNOUT, type Span } from "./track.ts";
 
 const FLAT = -0.62;
 const SEABED = -9;
@@ -63,20 +63,20 @@ export function buildCoast(site: Site) {
     return low + 78 * climb + bumps * smooth((away - from) / 70);
   };
   const hillside = [-820, -640, -500, -400, -320, -260, -210, -170, -138, -110, -88, -70, -54, -40, -29, -20, -12];
-  layout.surface(0, end, hillside, hill, kit.forestFloor, 7, 9);
+  layout.surface(-RUNOUT, end, hillside, hill, kit.forestFloor, 7, 9);
 
   // City ground, and on the right the headland that hides the sea from it
-  layout.surface(0, 1530, [-460, -300, -180, -100, -64], () => FLAT, kit.ground, 6.7, 20);
+  layout.surface(-RUNOUT, 1530, [-460, -300, -180, -100, -64], () => FLAT, kit.ground, 6.7, 20);
   const headland = (s: number, lateral: number) => {
     const ridge = smooth((s - 1490) / 150) * (1 - smooth((s - 1690) / 150));
     const rise = ridge * smooth((lateral - 90) / 190) * (62 + 14 * Math.sin(lateral * 0.017) + 7 * Math.sin(lateral * 0.05 + s * 0.02));
     return FLAT - 0.03 + rise - 9 * smooth((s - HEADLAND + 60) / 60);
   };
   const across = [4.8, 12, 30, 60, 90, 120, 150, 190, 230, 280, 340, 420, 520, 650, 800, 1000, 1300];
-  layout.surface(0, 1480, across, headland, kit.ground, 6.7, 20);
+  layout.surface(-RUNOUT, 1480, across, headland, kit.ground, 6.7, 20);
   layout.surface(1480, HEADLAND, across, headland, kit.forestFloor, 7, 10);
 
-  for (const { from, to } of site.except(data.bridges)) {
+  for (const { from, to } of site.except(data.bridges, 0, -RUNOUT)) {
     layout.surface(from, to, [-66, -40, -12], () => FLAT, kit.forestFloor, 7, 20);
     layout.surface(from, to, [-12, -3], () => FLAT, kit.grass, 6, 20);
     layout.ribbon([[-3.2, FLAT], [0.5, FLAT]], from, to, kit.grass);

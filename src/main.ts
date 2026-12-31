@@ -26,7 +26,7 @@ import { MAX_NOTCH, MIN_NOTCH, Sim, notchLabel, strongestBrake, tripTime, type S
 import { INK, dayStamp, stampPicture } from "./stamps.ts";
 import { FlyingCamera, Ground, LIMITS, clockText, fileName, inSeason, keepNear, missingIn, photoControls, tiltText, zoomText, type Scene } from "./photo.ts";
 import { hourDuring } from "./sun.ts";
-import { ROUTES, type RouteId } from "./track.ts";
+import { ROUTES, routeOf, type RouteId } from "./track.ts";
 import { Train, showNextStop } from "./train.ts";
 import { setStopMarkers } from "./stations.ts";
 import { createWorld, setConditions, type World } from "./world.ts";
@@ -192,6 +192,7 @@ function assignTrains() {
   const passing = Object.keys(FLEET) as TrainId[];
   oncoming = swapTrain("oncoming", passing[seed % passing.length], oncoming);
   setStopMarkers(Math.round(FLEET[id].length / 20));
+  world.face(sim.route.way);
   world.setBustle(hours && busyAt(hours[0]));
   world.prepare(sim.train.doors, sim.train.length);
   cab.setTrain(id);
@@ -365,7 +366,7 @@ function updateHud() {
   $("doors").classList.toggle("ready", sim.canOpenDoors || (sim.doorsOpen && sim.boarded));
   const change = connectionHere();
   $("change").hidden = !change || changing !== undefined;
-  if (change) setText("change-name", `Change to the ${ROUTES[change.route].data.name}`);
+  if (change) setText("change-name", `Change to the ${lineText(change)}`);
 
   if (performance.now() > messageUntil) {
     const [text, warn] = currentAdvice(hint);
@@ -377,9 +378,21 @@ function updateHud() {
 /** The line you could change to right now. A challenge, mission or journey of a full day is a set trip, so it only has the change it asks for. */
 function connectionHere(): Connection | undefined {
   if (!sim.doorsOpen || challenge || duty || relaxing || !sim.results.length) return undefined;
-  const connection = connectionAt(sim.service.route, sim.current);
+  const connection = connectionAt(sim.service.route, sim.current, sim.service.back);
   return mission && (legs.length || connection?.route !== mission.change) ? undefined : connection;
 }
+
+/** The way back along the same line, once a trip has reached the end of it. */
+function returnHere(): Connection | undefined {
+  const { route, back = false } = sim.service;
+  if (!sim.finished || challenge || duty || relaxing || mission || sim.current !== sim.route.data.stations.length - 1) return undefined;
+  return { route, back: !back, from: 0 };
+}
+
+/** The last station of a line, the way a train is going. */
+const terminusOf = (service: Pick<Service, "route" | "back">) => routeOf(service).data.stations.at(-1)!;
+/** A line and where it is heading, such as "Hoshimi Line to Shin-Hoshimi". */
+const lineText = (service: Pick<Service, "route" | "back">) => `${ROUTES[service.route].data.name} to ${terminusOf(service).name}`;
 
 const GOAL_WORDS: Record<GoalState, string> = { open: "", done: ", done", failed: ", missed" };
 const goalItem = (goal: Goal, state: GoalState, text: string) =>
@@ -416,22 +429,22 @@ function changeTrains() {
   const to = connectionHere();
   if (!to || changing) return;
   changing = { to, left: 1 };
-  say(`Changing to the ${ROUTES[to.route].data.name}.`);
+  say(`Changing to the ${lineText(to)}.`);
   $("fade").classList.add("on");
 }
 
 /** Carries the trip on along another line, with the same kind of train. */
-function boardConnection({ route, from }: Connection) {
-  legs.push({ route: sim.service.route, results: sim.results });
+function boardConnection(to: Connection) {
+  legs.push({ route: sim.service.route, back: sim.service.back, results: sim.results });
   skyBefore += (1 - skyBefore) * journeyShare();
   weatherBefore = sim.weather;
   // A minute and a half to walk across the platform
   const clock = sim.clock + 90;
-  onward = { ...sim.service, route, from, short: false };
+  onward = { ...sim.service, ...to, short: false };
   setOff(() => {
     resetGame();
     sim.startAt(clock);
-  }, worlds.has(route));
+  }, worlds.has(to.route));
 }
 
 /** Presses the stamp for a station the player drove to, or set off from. */
@@ -542,12 +555,13 @@ function bindQuality() {
 
 /** A line's scores start afresh when it gains a station. */
 const SCORED: Record<RouteId, string> = { hoshimi: "hoshimi", shiokaze: "shiokaze6", yukimi: "yukimi7", tenku: "tenku2" };
-const bestKey = (service: Service, day?: string) => day ? `daily-${day}` : `best-${SCORED[service.route]}-${service.train}-${service.weather}-${service.expert ? "expert" : "relaxed"}-${service.short ? "short" : "full"}`;
+const bestKey = (service: Service, day?: string) => day ? `daily-${day}` : `best-${SCORED[service.route]}-${service.train}-${service.weather}-${service.expert ? "expert" : "relaxed"}-${service.short ? "short" : "full"}${service.back ? "-back" : ""}`;
 
 /** Applies one menu choice to the service being set up. */
 function choose(name: string, value: string) {
   if (name === "trip") service.short = value === "short";
   if (name === "route") service.route = value as RouteId;
+  if (name === "way") service.back = value === "back";
   if (name === "train") service.train = value as TrainId;
   if (name === "style") service.expert = value === "expert";
   if (name === "season") {
@@ -615,7 +629,7 @@ let menuView: Shot = "chase";
 
 /** Where a journey with the current choices ends, and how long it takes. */
 function journey(short: boolean) {
-  const { stations } = ROUTES[service.route].data;
+  const { stations } = routeOf(service).data;
   const stops = servedStations({ ...service, short });
   const minutes = Math.round(tripTime({ ...service, short }) / 60);
   const count = stops.length - 1;
@@ -630,7 +644,7 @@ function begin() {
 }
 
 const summary = () => [
-  ROUTES[service.route].data.name, FLEET[service.train].name, whenText(service), weatherNames[service.weather],
+  lineText(service), FLEET[service.train].name, whenText(service), weatherNames[service.weather],
 ].map((text, i) => (i ? text.toLowerCase() : text)).join(", ");
 
 /** Photo mode takes a mouse, a keyboard and room for the controls. */
@@ -705,13 +719,13 @@ const hourText = (seconds: number) => formatClock(seconds % 86400).slice(0, 5);
 
 /** Goes behind the scenes between journeys, with the train standing where it is and the sky at another hour. */
 function standBy(sky: [number, number], weather: Weather, time: Time) {
-  const { service: { route, train: id }, current } = sim;
+  const { service: { route, back, train: id }, current } = sim;
   duty = undefined;
   newTrip();
   mode = "menu";
   menuView = "chase";
   hours = sky;
-  sim = new Sim(onEvent, { route, train: id, season: day!.season, time, weather });
+  sim = new Sim(onEvent, { route, back, train: id, season: day!.season, time, weather });
   assignTrains();
   applyConditions();
   sim.current = current;
@@ -766,7 +780,7 @@ function showBoard() {
     ${timetable()}
     <h2>Pick your train ${ja("発車案内")}</h2>
     <ul class="board">${trains.map(({ service: { route, train: id, from = 0, season }, service: driven, leaves, minutes }, i) => {
-      const { stations, name } = ROUTES[route].data;
+      const { stations, name } = routeOf(driven).data;
       const stops = servedStations(driven);
       const [start, end] = [stations[from], stations[stops[stops.length - 1]]];
       return `<li><button id="departure-${i}" type="button" style="--route:${LINE_COLORS[route]}">
@@ -838,7 +852,7 @@ function showDayEnd() {
     <div class="dayend">${dayStamp(date, points >= 0.9)}
       <dl>${facts.map(([term, text]) => `<div><dt>${term}</dt><dd>${text}</dd></div>`).join("")}</dl></div>
     <table><thead><tr><th>Journey</th><th>Train</th><th>Score</th></tr></thead><tbody>${done.map((d, i) => {
-      const { stations, name } = ROUTES[d.route].data;
+      const { stations, name } = routeOf(d).data;
       return `<tr><td>${hourText(d.leaves)} ${SHIFTS[i].name}<small>${stations[d.from].name} to ${stations[d.to].name}, ${name}</small></td><td>${FLEET[d.train].name}</td><td>${d.score}/${d.most}</td></tr>`;
     }).join("")}</tbody></table>
     <div class="actions"><button id="menu" type="button">Main menu</button><button id="share" type="button">Share result</button><span></span>
@@ -912,6 +926,16 @@ function showMenu() {
   preload("line", service.route, service.season, painted);
 }
 
+/** Which way to go along the chosen line. */
+function directionPicks() {
+  const { stations } = ROUTES[service.route].data;
+  const [first, last] = [stations[0], stations.at(-1)!];
+  return picks("way", `Direction ${ja("行き先")}`, [
+    { value: "out", name: `To ${last.name}`, japanese: `${last.kanji}方面`, detail: `From ${first.name}` },
+    { value: "back", name: `To ${first.name}`, japanese: `${first.kanji}方面`, detail: `From ${last.name}` },
+  ], service.back ? "back" : "out");
+}
+
 /** The times and weather to choose from, as they look in the chosen season. */
 const skyPicks = () => picks("time", `Time ${ja("時間")}`, timeCards(service.route, service.season), service.time)
   + picks("weather", `Weather ${ja("天気")}`, weatherCards(service.route, service.season), service.weather);
@@ -924,7 +948,7 @@ function showStep(step: Step) {
   const [, japanese, title] = STEP_NAMES[step];
   const verb = { drive: "Start driving", auto: "Start autopilot", relax: "Start watching" }[way];
   const pages: Record<Step, () => string> = {
-    line: () => picks("route", "Line", lineCards(), service.route),
+    line: () => `${picks("route", "Line", lineCards(), service.route)}<div id="directions">${directionPicks()}</div>`,
     train: () => picks("train", "Train", trainCards(painted), service.train, 2),
     sky: () => picks("season", `Season ${ja("季節")}`, seasonCards(service.route), service.season)
       + `<div id="skies">${skyPicks()}</div>`,
@@ -949,6 +973,7 @@ function showStep(step: Step) {
     const { name, value } = target as HTMLInputElement;
     choose(name, value);
     if (name === "season") $("skies").innerHTML = skyPicks();
+    if (name === "route") $("directions").innerHTML = directionPicks();
     if (step === "ready") setText("note", readyNote());
   });
   panel.querySelectorAll<HTMLButtonElement>("[data-step]").forEach((button) =>
@@ -964,7 +989,7 @@ function readyPage() {
   const [time, weather] = [TIME_NAMES[service.time], WEATHER_NAMES[service.weather]];
   const sky = skyPicture(service.route, season, service.weather === "clear" ? service.time : service.weather);
   const chosen: [step: Step, picture: string, text: string, japanese: string][] = [
-    ["line", `line-${service.route}`, data.name, data.kanji],
+    ["line", `line-${service.route}`, lineText(service), `${data.kanji}・${terminusOf(service).kanji}方面`],
     ["train", trainPicture(service.train, painted(service.train)), FLEET[service.train].name, FLEET[service.train].kanji],
     ["sky", sky, `${capital(whenText(service))}, ${weatherNames[service.weather]}`, `${season === "mixed" ? "" : `${SEASON_NAMES[season][1]}・`}${time[1]}・${weather[1]}`],
   ];
@@ -986,7 +1011,7 @@ function readyPage() {
 }
 
 function readyNote() {
-  const { stations } = ROUTES[service.route].data;
+  const { stations } = routeOf(service).data;
   const change = changesOn(service).map(({ station, connection }) =>
     ` You can change to the ${ROUTES[connection.route].data.name} at ${stations[station].name}.`).join("");
   if (service.auto) return `The train drives itself, so nothing is scored.${change}`;
@@ -1056,9 +1081,9 @@ function showMap() {
   bind("back", showMenu);
 }
 
-function describe({ route, train, season, time, weather, short }: Service) {
-  const stops = servedStations({ route, train, short });
-  const { stations, name } = ROUTES[route].data;
+function describe({ route, back, train, season, time, weather, short }: Service) {
+  const stops = servedStations({ route, back, train, short });
+  const { stations, name } = routeOf({ route, back }).data;
   return `${name}, ${FLEET[train].name.toLowerCase()} to ${stations[stops[stops.length - 1]].name}, ${whenText({ season, time })}, ${weatherNames[weather]}`;
 }
 
@@ -1074,7 +1099,7 @@ function showPause() {
   if (canPhotograph()) bind("photograph", openPhoto);
   // On a narrow screen, scroll the map to the train
   const map = panel.querySelector<HTMLElement>(".map")!;
-  map.scrollLeft = (mapPoint(sim.service.route, sim.position)[0] / MAP.width) * map.scrollWidth - map.clientWidth / 2;
+  map.scrollLeft = (mapPoint(sim.service.route, sim.route.along(sim.position))[0] / MAP.width) * map.scrollWidth - map.clientWidth / 2;
   bind("resume", resume);
   bind("restart", startGame);
   bind("menu", leaveGame);
@@ -1091,14 +1116,15 @@ function verdict(share: number, passedRed: boolean): [string, string] {
   return share >= 0.4 ? ["Everyone got home", "無事に到着"] : ["Room for practice", "もう少し練習"];
 }
 
-/** Offers the next line when a trip ends where one begins. */
+/** Offers another line where a trip ends at one, or the way back at the end of the line. */
 function carryOnButton() {
-  const to = connectionHere();
-  return to ? `<button class="primary" id="onward" type="button">Carry on along the ${ROUTES[to.route].data.name} ${ja("のりかえ")}</button>` : "";
+  const [to, home] = [connectionHere(), returnHere()];
+  return to ? `<button class="primary" id="onward" type="button">Carry on along the ${ROUTES[to.route].data.name} ${ja("のりかえ")}</button>`
+    : home ? `<button class="primary" id="onward" type="button">Head back to ${terminusOf(home).name} ${ja("折り返し")}</button>` : "";
 }
 
 function bindCarryOn() {
-  const to = connectionHere();
+  const to = connectionHere() ?? returnHere();
   if (to) bind("onward", () => boardConnection(to));
 }
 
@@ -1106,7 +1132,7 @@ function bindCarryOn() {
 function showArrival() {
   const { stations } = sim.route.data;
   const trip = wholeTrip();
-  const [first, last] = [ROUTES[trip[0].route].data.stations[0], stations[sim.current]];
+  const [first, last] = [routeOf(trip[0]).data.stations[0], stations[sim.current]];
   const stops = trip.reduce((sum, leg) => sum + leg.results.length, 0);
   showPanel(`<h1>You've arrived ${ja("終点に到着")}</h1>
     <p>The autopilot drove you from ${first.name} to ${last.name}, stopping ${stops} times. Fancy a turn at the controls?
@@ -1119,7 +1145,7 @@ function showArrival() {
 }
 
 /** Every line driven on this trip, up to now. */
-const wholeTrip = (): Leg[] => [...legs, { route: sim.service.route, results: sim.results }];
+const wholeTrip = (): Leg[] => [...legs, { route: sim.service.route, back: sim.service.back, results: sim.results }];
 
 /** New stamps and rewards, for the results. */
 function haul() {
@@ -1135,7 +1161,7 @@ function haul() {
 
 /** Every stop's points, under its line if there was more than one. */
 function scoreTable(trip: Leg[]) {
-  const rows = trip.map((leg) => (trip.length === 1 ? "" : `<tr class="leg"><th colspan="5" scope="rowgroup">${ROUTES[leg.route].data.name} ${ja(ROUTES[leg.route].data.kanji)}</th></tr>`) + leg.results.map((r) => r.missed
+  const rows = trip.map((leg) => (trip.length === 1 ? "" : `<tr class="leg"><th colspan="5" scope="rowgroup">${lineText(leg)} ${ja(ROUTES[leg.route].data.kanji)}</th></tr>`) + leg.results.map((r) => r.missed
     ? `<tr><td>${r.station}</td><td colspan="3">Passed without stopping</td><td>0</td></tr>`
     : `<tr><td>${r.station}</td><td>${r.accuracy}/50</td><td>${r.punctuality}/30</td><td>${r.smoothness}/20</td><td>${r.total}</td></tr>`).join("")).join("");
   return `<table><thead><tr><th>Station</th><th>Stop</th><th>On time</th><th>Smooth</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -1167,7 +1193,7 @@ function showResults() {
   const extra = following ? `<button class="primary" id="following" type="button">Next mission: ${following.name}</button>` : carryOnButton();
   showPanel(`<h1>${title} ${ja(titleJa)}</h1>
     ${mission ? `<h2>${mission.name} ${ja(mission.japanese)}</h2>${goalList(mission)}` : ""}
-    <p>You scored ${score} out of ${maxScore}${single ? "" : ` on ${trip.length} lines`}.${!single && !mission ? "" : score > previous ? ` That's your best ${mission ? "on this mission" : challenge ? "today" : "on this service"}.` : ` Your best is ${previous}.`}
+    <p>You scored ${score} out of ${maxScore}${single ? "" : ` over ${trip.length} journeys`}.${!single && !mission ? "" : score > previous ? ` That's your best ${mission ? "on this mission" : challenge ? "today" : "on this service"}.` : ` Your best is ${previous}.`}
       ${sim.plan.incidents.length ? "<br />" + sim.plan.incidents.map(incidentRecap).join(" ") : ""}</p>
     ${haul()}
     ${scoreTable(trip)}
@@ -1369,9 +1395,10 @@ function updateRelax(dt: number) {
   departing -= dt;
   if (departing < 1.2) $("fade").classList.add("on");
   if (departing > 0) return;
-  // Change trains where the lines meet, or go to the start of the next one
+  // Change trains where the lines meet. Elsewhere, head back along the same line, and from there to the start of the next one
+  const { route, back } = relaxing;
   const lines = Object.keys(ROUTES) as RouteId[];
-  const next = connectionAt(relaxing.route, sim.current) ?? { route: lines[(lines.indexOf(relaxing.route) + 1) % lines.length], from: undefined };
+  const next = connectionAt(route, sim.current, back) ?? { route: back ? lines[(lines.indexOf(route) + 1) % lines.length] : route, back: !back, from: undefined };
   relaxing = { ...relaxing, ...next };
   weatherBefore = sim.weather;
   setOff(resetGame, worlds.has(relaxing.route));
@@ -1837,7 +1864,7 @@ function frame(time: number) {
     }
     if (sim.opposing) oncomingPosition = sim.opposing.position;
     else oncomingPosition -= 14 * dt;
-    if (!sim.opposing && oncomingPosition < -100) oncomingPosition = route.data.length;
+    if (!sim.opposing && oncomingPosition < route.start - 100) oncomingPosition = route.end;
     if (sim.doorsOpen) world.setBoarding(sim.current, sim.boardingTime / sim.boardingDuration, sim.position);
     updateHud();
     updateGoals();

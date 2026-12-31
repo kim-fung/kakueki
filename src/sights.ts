@@ -66,7 +66,7 @@ export function windowMaterial(site: Site, color = 0xffcf8a) {
 export function moving(site: Site, object: THREE.Object3D, s: number, reach: number, tick: (dt: number, time: number) => void) {
   site.layout.root.add(object);
   site.updates.push((dt, time, position) => {
-    object.visible = s > position - 420 && s < position + reach;
+    object.visible = site.near(position, { from: s, to: s }, reach, 420);
     if (object.visible) tick(dt, time);
   });
 }
@@ -141,7 +141,7 @@ export function fireflies(site: Site, count: number, span: Span, lateral: [numbe
   let out = false;
   kit.changes.push((c) => { out = c.night > 0.35 && c.wet === 0 && c.snow === 0; });
   site.updates.push((_, time, position) => {
-    points.visible = out && kit.seasons.has(["summer"]) && position > span.from - 260 && position < span.to + 120;
+    points.visible = out && kit.seasons.has(["summer"]) && site.near(position, span, 260, 120);
     if (!points.visible) return;
     flies.forEach(({ at, phase, pace }, i) => {
       const t = time * pace * 0.45 + phase;

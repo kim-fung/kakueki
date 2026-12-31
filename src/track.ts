@@ -108,12 +108,29 @@ export interface TrackPoint {
 
 export class Route {
   readonly data: RouteData;
+  /** 1 for a train that sets off from the first station, and -1 for one on its way back. */
+  readonly way: 1 | -1;
   private samples: TrackPoint[] = [{ x: 0, z: 0, heading: 0 }];
   /** Height of the rails at every metre, or empty on a level line. */
   private heights: number[] = [];
+  private turned?: Route;
 
-  constructor(data: RouteData) {
+  /** `out` is the line that this one goes back along. */
+  constructor(data: RouteData, out?: Route) {
     this.data = data;
+    this.way = out ? -1 : 1;
+    if (out) {
+      this.turned = out;
+      const { length } = data;
+      const steps = Array.from({ length: length + 1 }, (_, i) => length - i);
+      this.samples = steps.map((s) => {
+        const [x, step] = [out.secondTrackAt(s), out.secondTrackAt(s + 0.5) - out.secondTrackAt(s - 0.5)];
+        const p = out.offsetAt(s, x);
+        return { ...p, heading: p.heading + Math.PI + Math.atan(step) };
+      });
+      if (data.grades) this.heights = steps.map((s) => out.heightAt(s));
+      return;
+    }
     for (let i = 1; i <= data.length; i++) {
       const last = this.samples[i - 1];
       const heading = last.heading + this.curvature(i - 0.5);
@@ -123,6 +140,44 @@ export class Route {
     if (!data.grades) return;
     this.heights.push(0);
     for (let i = 1; i <= data.length; i++) this.heights.push(this.heights[i - 1] + this.gradeAt(i - 0.5));
+  }
+
+  /**
+   * The same line driven the other way. Distances are measured from its last station's end, sideways is measured from the track
+   * those trains use, and everything on the left is now on the right.
+   */
+  get back(): Route {
+    return (this.turned ??= new Route(turnedData(this.data), this));
+  }
+
+  /** A distance measured from the other end of the line. The same sum works both ways. */
+  flip(s: number): number {
+    return this.data.length - s;
+  }
+
+  /** A distance measured from the start of the line, whichever way this goes. */
+  along(s: number): number {
+    return this.way > 0 ? s : this.flip(s);
+  }
+
+  /** The number of a station counted from the start of the line, whichever way this goes. */
+  numberOf(station: number): number {
+    return this.way > 0 ? station : this.data.stations.length - 1 - station;
+  }
+
+  /** Where the rails run out ahead, past the last station. */
+  get end(): number {
+    return this.data.length + (this.way > 0 ? 0 : RUNOUT);
+  }
+
+  /** Where they run out behind. */
+  get start(): number {
+    return this.way > 0 ? -RUNOUT : 0;
+  }
+
+  /** The stretch beside a platform. */
+  private platform({ stop }: Station): Span {
+    return this.way > 0 ? { from: stop - PLATFORM_BACK, to: stop + PLATFORM_FRONT } : { from: stop - PLATFORM_FRONT - TURNED, to: stop + PLATFORM_BACK - TURNED };
   }
 
   /** How steeply the line climbs, as a fraction. Negative goes down. */
@@ -191,6 +246,12 @@ export class Route {
 
   /** World position of a point offset to the right of the track (negative is left). */
   offsetAt(s: number, lateral: number): TrackPoint {
+    if (this.way < 0) {
+      // Measured straight across the line, even where this track slants away from the other
+      const there = this.flip(s);
+      const p = this.back.offsetAt(there, this.back.secondTrackAt(there) - lateral);
+      return { ...p, heading: p.heading + Math.PI };
+    }
     const p = this.trackAt(s);
     return {
       x: p.x + Math.cos(p.heading) * lateral,
@@ -217,8 +278,10 @@ export class Route {
   /** How far the second track of a double line has swung out around an island platform, from 0 to 1. */
   swingAt(s: number): number {
     if (!this.data.otherTrack) return 0;
-    const station = this.data.stations.find(({ stop, island }) => island && s > stop - PLATFORM_BACK - ISLAND_ROOM && s < stop + PLATFORM_FRONT + ISLAND_ROOM);
-    return station ? between(s, { from: station.stop - PLATFORM_BACK - ISLAND_ROOM, to: station.stop + PLATFORM_FRONT + ISLAND_ROOM }, LOOP_TAPER) : 0;
+    const station = this.data.stations.find((st) => st.island && within([this.platform(st)], s, ISLAND_ROOM));
+    if (!station) return 0;
+    const { from, to } = this.platform(station);
+    return between(s, { from: from - ISLAND_ROOM, to: to + ISLAND_ROOM }, LOOP_TAPER);
   }
 
   /** How narrow a viaduct is, from 0 for the usual width to 1. */
@@ -233,7 +296,9 @@ export class Route {
 
   /** The side of the train that is next to the platform: -1 for the left and 1 for the right. */
   doorSideAt(s: number): -1 | 1 {
-    return this.data.stations.some(({ stop, island }) => island && s > stop - PLATFORM_BACK && s < stop + PLATFORM_FRONT) ? 1 : -1;
+    // The platforms of a single line are all on its left, so they are on the right on the way back
+    if (this.way < 0 && !this.data.otherTrack) return 1;
+    return this.data.stations.some((st) => st.island && within([this.platform(st)], s, 0)) ? 1 : -1;
   }
 }
 
@@ -248,6 +313,10 @@ const between = (s: number, { from, to }: Span, taper: number) => Math.min(ease(
 /** How far platforms reach behind and ahead of the stopping point. */
 export const PLATFORM_BACK = 126;
 export const PLATFORM_FRONT = 14;
+/** How far back from the usual stopping point a train going the other way stops, which leaves as much platform beyond each end of a long one. */
+export const TURNED = 116;
+/** Metres of track beyond the first station, where trains on their way back carry on out of sight. */
+export const RUNOUT = 480;
 /** Metres over which a slope begins and ends. */
 const GRADE_EASE = 50;
 /** Distance between the two tracks at an island platform, and over how many metres they part. */
@@ -258,6 +327,54 @@ export const ISLAND_ROOM = LOOP_TAPER + 5;
 
 function within(spans: Span[], s: number, margin: number) {
   return spans.some((z) => s > z.from - margin && s < z.to + margin);
+}
+
+/** Where the signals stand for trains on their way back, measured from the start of the line. */
+function turnedSignals({ stations, otherTrack, loop, crossings, roads = [], limits }: RouteData): number[] {
+  const signals: number[] = [];
+  /** Keeps out of the road, and away from signs. */
+  const add = (at: number) => {
+    let s = at;
+    while ([...crossings, ...roads].some((c) => Math.abs(c - s) < 13) || limits.some((z) => z.from && Math.abs(z.from - s) < 7)) s += 3;
+    signals.push(s);
+  };
+  stations.forEach(({ stop }, i) => {
+    // One lets a train leave, and one guards the platform or the passing loop
+    add(stop - TURNED - 35);
+    const next = stations[i + 1];
+    if (!next) return;
+    const guard = loop?.station === i ? loop.to + 50 : stop + 54;
+    add(guard);
+    const gap = next.stop - TURNED - 35 - guard;
+    const pieces = otherTrack ? Math.max(Math.round(gap / 260), 1) : gap > 900 ? 2 : 1;
+    for (let n = 1; n < pieces; n++) add(guard + Math.round((gap * n) / pieces));
+  });
+  return signals;
+}
+
+/** Everything about a line, measured from its other end for trains on their way back. */
+function turnedData(data: RouteData): RouteData {
+  const { length, stations, limits, loop, transfers, otherTrack, inland, coast } = data;
+  const flip = (s: number) => length - s;
+  const last = stations.length - 1;
+  const span = <T extends Span>(z: T): T => ({ ...z, from: flip(z.to), to: flip(z.from) });
+  const spans = <T extends Span>(zones: T[]) => zones.map(span).reverse();
+  const places = (all: number[]) => all.map(flip).reverse();
+  return {
+    ...data,
+    stations: stations.map((st) => ({ ...st, stop: flip(st.stop - TURNED) })).reverse(),
+    limits: limits.map(({ kmh }, i) => ({ from: flip(limits[i + 1]?.from ?? length), kmh })).reverse(),
+    signals: turnedSignals(data).map(flip).sort((a, b) => a - b),
+    crossings: places(data.crossings), roads: data.roads && places(data.roads),
+    slim: data.slim && spans(data.slim), open: data.open && spans(data.open),
+    curves: spans(data.curves).map((c) => ({ ...c, angle: -c.angle })), grades: data.grades && spans(data.grades).map((g) => ({ ...g, permille: -g.permille })),
+    tunnels: spans(data.tunnels), bridges: spans(data.bridges), scenery: spans(data.scenery), places: spans(data.places),
+    festival: data.festival && span(data.festival), grove: data.grove && span(data.grove),
+    loop: loop && { ...span(loop), station: last - loop.station },
+    transfers: transfers.map((t) => ({ ...t, station: last - t.station, lateral: otherTrack - t.lateral, at: t.at === undefined ? undefined : -TURNED - t.at })),
+    showcase: last - data.showcase,
+    inland: coast === undefined ? undefined : flip(coast), coast: inland === undefined ? undefined : flip(inland),
+  };
 }
 
 export const ROUTES: Record<RouteId, Route> = {
@@ -469,6 +586,15 @@ export const ROUTES: Record<RouteId, Route> = {
     ],
   }),
 };
+
+/** A line in the direction a train is going along it. */
+export const routeOf = ({ route, back }: { route: RouteId; back?: boolean }): Route => (back ? ROUTES[route].back : ROUTES[route]);
+
+/** A short piece of a line with nothing along it but its tracks, to build as scenery. */
+export const plainLine = (line: RouteData, length: number): RouteData => ({
+  ...line, length, stations: [], transfers: [], limits: [{ from: 0, kmh: 60 }], signals: [], crossings: [], curves: [], tunnels: [], bridges: [], places: [], scenery: [],
+  roads: undefined, slim: undefined, open: undefined, loop: undefined, festival: undefined, grove: undefined, coast: undefined, inland: undefined, grades: undefined, snowLine: undefined,
+});
 
 /** The same meeting of two lines, as the other line sees it. Lines can meet more than once. */
 export function otherEnd(id: RouteId, { station, line }: Transfer): Transfer {

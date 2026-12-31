@@ -7,7 +7,7 @@ import { buildFoxShrine } from "./foxsights.ts";
 import type { Site } from "./site.ts";
 import { addWater, buildTunnels, smooth } from "./terrain.ts";
 import { canvasTexture, grainTexture } from "./textures.ts";
-import type { Scenery, Span } from "./track.ts";
+import { RUNOUT, type Scenery, type Span } from "./track.ts";
 
 const FLAT = -0.62;
 /** How far below the bridge the gorge is, and how high its waterfall stands. */
@@ -38,9 +38,9 @@ export function buildMountains(site: Site) {
   const right = [3.2, 5, 8, 13, 24, 36, 38, 46, 48, 50, 57, 68, 84, 96, 110, 126, 145, 165, 190, 220, 255, 295, 340, 400, 460, ...steps].sort((a, b) => a - b);
   const [gorge] = data.bridges;
   for (const [from, to, material, step] of [
-    [0, gorge.from - 40, kit.forestFloor, 10], [gorge.from - 40, gorge.to + 40, rock, 5], [gorge.to + 40, CITY.from, kit.forestFloor, 10], [CITY.from, CITY.to, kit.ground, 20], [CITY.to, end, kit.forestFloor, 10],
+    [-RUNOUT, gorge.from - 40, kit.forestFloor, 10], [gorge.from - 40, gorge.to + 40, rock, 5], [gorge.to + 40, CITY.from, kit.forestFloor, 10], [CITY.from, CITY.to, kit.ground, 20], [CITY.to, end, kit.forestFloor, 10],
   ] as const) layout.surface(from, to, [...left, ...right], land, material, 7, step);
-  for (const { from, to } of site.except([...data.bridges.map((z) => ({ from: z.from - 4, to: z.to + 4 })), CITY])) {
+  for (const { from, to } of site.except([...data.bridges.map((z) => ({ from: z.from - 4, to: z.to + 4 })), CITY], 0, -RUNOUT)) {
     layout.ribbon([[-11, FLAT + 0.04], [7.5, FLAT + 0.04]], from, to, kit.grass, 6);
   }
 
@@ -131,10 +131,10 @@ function buildShore(site: Site, rock: THREE.Material) {
   const { layout, kit, route, data } = site;
   const start = data.stations[0].stop;
   addWater(site, start, SHORE_X + 1500, 3600, 3000, SEA_Y);
-  const length = 1200;
-  const centre = start + 280;
+  const length = 1680;
+  const centre = start + 40;
   const flat = (width: number, x: number, y: number, material: THREE.Material, bumps?: (x: number, z: number) => number) => {
-    const g = new THREE.PlaneGeometry(width, length, bumps ? 10 : 1, bumps ? 200 : 1).rotateX(-Math.PI / 2);
+    const g = new THREE.PlaneGeometry(width, length, bumps ? 10 : 1, bumps ? 280 : 1).rotateX(-Math.PI / 2);
     const { position, uv } = g.attributes;
     for (let i = 0; i < position.count; i++) {
       uv.setXY(i, position.getX(i) / 6, position.getZ(i) / 6);
@@ -612,7 +612,7 @@ function buildHotSprings(site: Site) {
     speed: random() < 0.3 ? 0 : site.between(0.4, 0.9), height: site.between(0.88, 1.04), walked: random() * 9,
   }));
   site.updates.push((dt, _, position) => {
-    if (position < from - 700 || position > to + 200) return;
+    if (!site.near(position, { from, to }, 700, 200)) return;
     people.forEach((p, i) => {
       p.walked += p.speed * dt;
       p.s += p.speed * p.direction * dt;
