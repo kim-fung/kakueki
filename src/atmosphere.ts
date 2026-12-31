@@ -2,8 +2,10 @@ import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import type { Conditions } from "./kit.ts";
+import type { Seen } from "./layout.ts";
 import { setSimple, setSkyLight } from "./models.ts";
 import type { Time, Weather } from "./service.ts";
+import { Relight } from "./relight.ts";
 import { FinishPass, Glow, Reflections, SoftShading } from "./shading.ts";
 import { keepShadows } from "./shadows.ts";
 import { sunAt, sunDuring, type Rise, type Sun } from "./sun.ts";
@@ -18,6 +20,8 @@ const SETTINGS: Record<Quality, { pixelRatio: number; shadows: number; bloom: bo
   high: { pixelRatio: 1.5, shadows: 3072, bloom: true, drops: 7000, distance: 1200 },
 };
 
+/** Milliseconds to wait at most for surfaces to be ready, after which the rest are finished along the way. */
+const PATIENCE = 6000;
 /** Each step down in sharpness that is tried before turning off any effects. */
 const SOFTER = 0.125;
 /** The fewest pixels to draw for each one on the page. The lowest setting has nothing else left to turn off, so it goes further. */
@@ -156,7 +160,9 @@ const SKY_FRAGMENT = `
   void main() {
     vec3 d = normalize(vDirection);
     float y = max(d.y, 0.0);
-    vec3 color = mix(horizon, zenith, smoothstep(0.0, 0.5, y));
+    vec3 color = mix(fog, fog * 0.55, smoothstep(0.0, 0.5, -d.y));
+    if (d.y >= 0.0) {
+    color = mix(horizon, zenith, smoothstep(0.0, 0.5, y));
     float facing = max(dot(d, normalize(vec3(sunDirection.x, max(sunDirection.y, 0.0), sunDirection.z))), 0.0);
     color += glow * (pow(facing, 3.0) * 0.28 + pow(facing, 12.0) * 0.35) * (1.0 - smoothstep(0.1, 0.75, y));
 
@@ -183,7 +189,7 @@ const SKY_FRAGMENT = `
     float spot = max(dot(d, sunDirection), 0.0);
     color += glow * (pow(spot, 1800.0) * 6.0 + pow(spot, 90.0) * 0.5) * disc * (1.0 - amount * 0.85);
     color = mix(color, fog, (1.0 - smoothstep(0.0, haze, y)) * 0.9);
-    if (d.y < 0.0) color = mix(fog, fog * 0.55, smoothstep(0.0, 0.5, -d.y));
+    }
     gl_FragColor = vec4(max(color, 0.0), 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -278,11 +284,17 @@ function createPrecipitation(snow: boolean) {
 const nearestFirst = (a: THREE.RenderItem, b: THREE.RenderItem) =>
   a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || Math.abs(a.z) - Math.abs(b.z) || a.id - b.id;
 
+const matrix = new THREE.Matrix4();
+
 /** Owns the sky, lighting, rain, snow and final image, which all change with the time and weather. */
 export class Atmosphere {
   readonly scene = new THREE.Scene();
   /** How lit, wet and snowy the world should look right now. */
   readonly conditions: Conditions = { night: 0, wet: 0, snow: 0, mirrored: 0, late: 0 };
+  /** Called just before drawing, with what is in view. */
+  trim: (seen: Seen) => void = () => {};
+  private view = new THREE.Frustum();
+  private lit = new THREE.Frustum();
   private renderer: THREE.WebGLRenderer;
   private camera: THREE.PerspectiveCamera;
   private light = new THREE.DirectionalLight(0xffffff, 1);
@@ -292,8 +304,7 @@ export class Atmosphere {
   private sky = createSky();
   private rain = createPrecipitation(false);
   private snow = createPrecipitation(true);
-  private generator: THREE.PMREMGenerator;
-  private environment?: THREE.WebGLRenderTarget;
+  private relight: Relight;
   private shadows: ReturnType<typeof keepShadows>;
   private composer: EffectComposer;
   private bloom: Glow;
@@ -314,9 +325,12 @@ export class Atmosphere {
   /** Mirrors the sun's path, so it can set over the sea. */
   private flipped = false;
   private height = NaN;
+  /** Not a number when the scene has to be relit at once. */
   private litHeight = NaN;
   private bearing = 0;
   private litBearing = 0;
+  /** Whether the sky has moved on again before the scene was relit. */
+  private behind = false;
   /** Compass bearing of the harvest moon, in radians. */
   private moonrise = 0;
   private lightDirection = new THREE.Vector3(0, 1, 0);
@@ -326,8 +340,15 @@ export class Atmosphere {
   constructor(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera) {
     this.renderer = renderer;
     this.camera = camera;
-    this.generator = new THREE.PMREMGenerator(renderer);
+    this.relight = new Relight(renderer);
     this.shadows = keepShadows(renderer, this.light, camera);
+    // Losing the graphics card, as phones do in the background, takes the kept shadows and the light of the sky with it
+    renderer.domElement.addEventListener("webglcontextrestored", () => {
+      this.shadows = keepShadows(renderer, this.light, camera);
+      this.relight.clear();
+      this.scene.environment = null;
+      this.height = this.litHeight = NaN;
+    });
     renderer.setOpaqueSort(nearestFirst);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -340,6 +361,7 @@ export class Atmosphere {
     area.right = area.top = 110;
     area.near = 1;
     area.far = 420;
+    area.updateProjectionMatrix();
     scene.add(
       light, light.target, this.hemisphere, this.headlight, this.headlight.target,
       this.sky.mesh, this.rain.object, this.snow.object,
@@ -388,6 +410,11 @@ export class Atmosphere {
   setHarvestMoon(bearing?: number) {
     this.sky.uniforms.harvest.value = bearing === undefined ? 0 : 1;
     this.moonrise = bearing ?? 0;
+  }
+
+  /** Draws every shadow afresh, for when the scenery has changed. */
+  refreshShadows() {
+    this.shadows.refresh();
   }
 
   /** Changes the weather at once. */
@@ -451,29 +478,36 @@ export class Atmosphere {
   }
 
   private moveSun({ height, bearing }: Sun, dt: number) {
-    if (!this.turnWeather(dt) && Math.abs(height - this.height) < 0.02 && Math.abs(bearing - this.bearing) < 0.1) return;
+    if (!this.turnWeather(dt) && !this.behind && Math.abs(height - this.height) < 0.02 && Math.abs(bearing - this.bearing) < 0.1) return;
     this.height = height;
     this.bearing = bearing;
     this.applyLook(height, THREE.MathUtils.degToRad(bearing * (this.flipped ? -1 : 1)));
     // Relighting the scene from the sky costs more, so it happens in small steps
     const step = Math.floor(this.turning * RELIGHTS) / RELIGHTS;
-    if (Math.abs(height - this.litHeight) < 0.6 && Math.abs(bearing - this.litBearing) < 4 && step === this.litTurning) return;
+    const atOnce = Number.isNaN(this.litHeight);
+    const due = !(Math.abs(height - this.litHeight) < 0.6 && Math.abs(bearing - this.litBearing) < 4 && step === this.litTurning);
+    this.behind = due && !atOnce && this.relight.busy;
+    if (!due || this.behind) return;
     this.litHeight = height;
     this.litBearing = bearing;
     this.litTurning = step;
     // Simple lighting only needs a few colours of the sky, which are already known
     if (this.quality === "low") {
       this.scene.environment = null;
-      this.environment?.dispose();
-      this.environment = undefined;
+      this.relight.clear();
       return;
     }
     this.sky.uniforms.disc.value = 0;
-    const next = this.generator.fromScene(this.sky.surroundings, 0, 0.1, 100);
+    this.relight.begin(this.sky.surroundings, atOnce);
     this.sky.uniforms.disc.value = 1;
-    this.scene.environment = next.texture;
-    this.environment?.dispose();
-    this.environment = next;
+    this.scene.environment = this.relight.texture;
+  }
+
+  /** Carries on relighting the scene, a little in each frame, or all of it at once. */
+  relightMore(all: boolean) {
+    if (!this.relight.busy) return;
+    this.relight.advance(all);
+    this.scene.environment = this.relight.texture;
   }
 
   private applyLook(height: number, bearing: number) {
@@ -640,7 +674,32 @@ export class Atmosphere {
     }
   }
 
+  /** What the camera sees, and everything whose shadow might fall there. */
+  private get seen(): Seen {
+    const { camera, light, view, lit } = this;
+    const aim = (frustum: THREE.Frustum, from: THREE.Camera) => frustum.setFromProjectionMatrix(matrix.multiplyMatrices(from.projectionMatrix, from.matrixWorldInverse));
+    camera.updateMatrixWorld();
+    aim(view, camera);
+    if (!light.castShadow) return [view];
+    const { camera: above } = light.shadow;
+    above.position.copy(light.position);
+    above.lookAt(light.target.position);
+    above.updateMatrixWorld();
+    return [view, aim(lit, above)];
+  }
+
+  /** Gets every kind of surface in the scene ready to draw, so that none holds up the journey when it first appears. */
+  async prepare() {
+    const { renderer, scene, camera, composer } = this;
+    // They come out differently for the screen than for a picture that has effects added to it
+    if (SETTINGS[this.quality].bloom) renderer.setRenderTarget(composer.readBuffer);
+    const ready = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    await Promise.race([ready, new Promise((resolve) => setTimeout(resolve, PATIENCE))]);
+  }
+
   render() {
+    this.trim(this.seen);
     if (SETTINGS[this.quality].bloom) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
   }

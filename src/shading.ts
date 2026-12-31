@@ -71,6 +71,11 @@ const SMOOTH = `
   varying vec2 vUv;
   void main() {
     vec2 middle = textureLod(tShade, vUv, 0.0).xy;
+    // Nothing is shaded this far away, nor anything near enough to blend with
+    if (middle.y > ${REACH + 10}.0) {
+      gl_FragColor = vec4(1.0, middle.y, 0.0, 1.0);
+      return;
+    }
     float sum = middle.x, total = 1.0;
     for (int i = -3; i <= 3; i++) {
       if (i == 0) continue;
@@ -327,7 +332,7 @@ export class FinishPass extends OutputPass {
         void main() {`)
       .replace("gl_FragColor = texture2D( tDiffuse, vUv );", `gl_FragColor = vec4(texture2D(tDiffuse, vUv).rgb + texture2D(tGlow, vUv).rgb, 1.0);
         float z = distanceAt(vUv);
-        if (z < ${REACH}.0) {
+        if (z < min(${REACH}.0, fogRange.y)) {
           vec4 mirror;
           float open = openAt(vUv, z, mirror);
           float faded = max(smoothstep(${REACH}.0 * 0.4, ${REACH}.0, z), smoothstep(fogRange.x, fogRange.y, z));

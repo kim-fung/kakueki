@@ -269,7 +269,7 @@ Built with [Three.js](https://threejs.org/) (WebGL), TypeScript and Vite. Good p
 - **Station districts:** `places.ts` and `sights.ts`, drawn in `citysights.ts`, `centralsights.ts` and `countrysights.ts`
 - **Building blocks:** `site.ts` and `layout.ts` (placing objects beside the track), `kit.ts` (shared materials), `seasons.ts` (how plants and the ground change through the year), `models.ts` and `textures.ts` (shapes and surfaces), `figures.ts` and `people.ts` (people and crowds)
 - **Trains:** `nose.ts` (streamlined noses), `carside.ts` (painted sides), `cabin.ts` (seats and still passengers inside), `passengers.ts` (people who move about in the car you sit in), `cab.ts` (the driver's cab and its instruments)
-- **Light and weather:** `atmosphere.ts`, `shadows.ts`, `shading.ts`, `sun.ts` (where the sun is through the day) and `detail.ts` (what phones and the lowest graphics leave out)
+- **Light and weather:** `atmosphere.ts`, `shadows.ts`, `shading.ts`, `relight.ts` (light from the sky), `stock.ts` (gets pictures ready early), `sun.ts` (where the sun is through the day) and `detail.ts` (what phones and the lowest graphics leave out)
 - **Sound:** `audio.ts`, `music.ts` and `announcer.ts`
 - **Screen:** `camera.ts` and `director.ts` (views, and which one relax mode picks), `map.ts` (the metro map and the line strip), `setup.ts` (the start screen), `photo.ts` (photo mode's camera and controls), `loading.ts` (the station sign shown while loading, drawn in `index.html`), `collection.ts` and `stamps.ts` (rewards and the stamp book)
 

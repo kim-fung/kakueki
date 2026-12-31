@@ -11,6 +11,7 @@ import { buildPlaces } from "./places.ts";
 import { buildFestival, buildFireworks, buildPavements } from "./life.ts";
 import { buildCrossings, buildSignals, buildSigns, buildTrack, buildWorks } from "./railway.ts";
 import { buildRunout } from "./runout.ts";
+import type { Seen } from "./layout.ts";
 import type { Season } from "./service.ts";
 import type { Aspect } from "./sim.ts";
 import { buildFalling } from "./sights.ts";
@@ -38,6 +39,8 @@ export interface World extends Passengers {
   setSeason(season: Season): void;
   /** Call when another world takes this one's place, to free the memory it takes up. */
   rest(): void;
+  /** Leaves out detailed things that are out of view. Call once the camera is in place. */
+  trim(seen: Seen): void;
   /** Returns how many fireworks have just burst. */
   update(dt: number, time: number, trainPosition: number, reach: number): number;
 }
@@ -138,11 +141,11 @@ export function createWorld(id: RouteId): World {
       const next = event && decorations.get(event);
       if (next === decorated) return;
       if (decorated) {
-        site.layout.root.remove(decorated.layout.root);
+        site.layout.remove(decorated.layout);
         decorated.layout.rest();
       }
       decorated = next;
-      if (next) site.layout.root.add(next.layout.root);
+      if (next) site.layout.nest(next.layout);
     },
     setSeason(season) {
       site.kit.seasons.set(season);
@@ -150,6 +153,7 @@ export function createWorld(id: RouteId): World {
       setSnowLine(line && [line[0] + THAW[season], line[1] + THAW[season]]);
     },
     rest: () => site.layout.rest(),
+    trim: (seen) => site.layout.trim(seen),
     update(dt, time, position, reach) {
       const trainPosition = along(position);
       const ahead = trainPosition + 40 * site.way;

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { detail } from "./detail.ts";
+import { weld } from "./models.ts";
 import { STILL } from "./shadows.ts";
 import type { Route } from "./track.ts";
 
@@ -13,6 +14,8 @@ const LONG = 640;
 const REACHES = [120, 220, 420, 800, Infinity];
 /** Metres of view for each metre of thickness, beyond which a part is under half a pixel wide. */
 const VIEW_PER_METRE = 3600;
+/** Metres added around each copy of an object before deciding that it is out of view. */
+const SPARE = 0.5;
 /** Repeated objects with fewer corners than this are joined to their neighbours, which is quicker to draw but takes more memory. */
 const JOINED = 1536;
 /** Beyond this many metres, shapes that have a simpler version use it. A geometry can set its own distance. */
@@ -34,8 +37,59 @@ interface Batch {
   colors: THREE.Color[];
 }
 
+/** Things that come into view and go again. While hidden, no time is spent working out where they are. */
+export class Shown extends THREE.Group {
+  updateMatrixWorld(force?: boolean) {
+    if (this.visible) super.updateMatrixWorld(force);
+  }
+}
+
+/** One stretch of the scenery. Most of it never moves once it is in place, so only the rest is kept up to date. */
+class Block extends THREE.Group {
+  readonly moving: THREE.Object3D[] = [];
+
+  updateMatrixWorld() {
+    if (this.visible) for (const object of this.moving) object.updateMatrixWorld(true);
+  }
+
+  /** Works out where everything is, for good. */
+  settle() {
+    this.updateMatrix();
+    this.matrixWorld.multiplyMatrices(this.parent!.matrixWorld, this.matrix);
+    for (const child of this.children) child.updateMatrixWorld(true);
+  }
+}
+
+/** What can be seen, or can cast a shadow on what is seen. */
+export type Seen = THREE.Frustum[];
+
+/** Sends the graphics card the part of a list that is in use. */
+export function send(attribute: THREE.InstancedBufferAttribute, count: number) {
+  // An earlier change may still be waiting to be sent, if nothing was drawn since
+  const waiting = attribute.updateRanges[0]?.count ?? 0;
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, Math.max(count * attribute.itemSize, waiting));
+  attribute.needsUpdate = true;
+}
+
+/** Detailed objects drawn many times over. Copies that are out of view are left out. */
+interface Copies {
+  mesh: THREE.InstancedMesh;
+  /** Holds the shape for close by and the one for far away. */
+  bound: THREE.Sphere;
+  matrices: Float32Array;
+  colors: Float32Array;
+  /** The middle of each copy in the scene, and how far it reaches. */
+  spheres: THREE.Sphere[];
+  /** Which copies are being drawn, in order. */
+  drawn: number[];
+}
+
 interface Stretch {
-  group: THREE.Group;
+  group: Block;
+  copies: Copies[];
+  /** Called before drawing, while this stretch is showing. */
+  crowds: ((seen: Seen) => void)[];
   from: number;
   to: number;
   reach: number;
@@ -45,9 +99,11 @@ interface Stretch {
 
 /** Places objects along a route, with heights measured from the rails, and hides the stretches that are too far away to see. */
 export class Layout {
-  readonly root = new THREE.Group();
+  readonly root = new Shown();
   readonly route: Route;
   private groups = new Map<string, Stretch>();
+  private nested: Layout[] = [];
+  private roaming: ((seen: Seen) => void)[] = [];
   private batches = new Map<string, Batch>();
   private surfaces = new Map<string, { s: number; material: THREE.Material; shapes: THREE.BufferGeometry[] }>();
   private ids = new Map<object, number>();
@@ -70,6 +126,7 @@ export class Layout {
       route: route.back,
       add: (geometry: THREE.BufferGeometry, material: THREE.Material, s: number, matrix: THREE.Matrix4, color?: THREE.Color) => this.add(geometry, material, route.flip(s), matrix, color),
       addMesh: <T extends THREE.Object3D>(mesh: T, s: number) => this.addMesh(mesh, route.flip(s)),
+      whenDrawn: (call: (seen: Seen) => void, s?: number) => this.whenDrawn(call, s === undefined ? s : route.flip(s)),
     });
   }
 
@@ -78,7 +135,7 @@ export class Layout {
     const key = `${length}:${index}:${reach}`;
     let entry = this.groups.get(key);
     if (!entry) {
-      entry = { group: new THREE.Group(), from: index * length, to: (index + 1) * length, reach, shapes: [] };
+      entry = { group: new Block(), copies: [], crowds: [], from: index * length, to: (index + 1) * length, reach, shapes: [] };
       this.groups.set(key, entry);
       this.root.add(entry.group);
     }
@@ -120,8 +177,27 @@ export class Layout {
   }
 
   addMesh<T extends THREE.Object3D>(mesh: T, s: number): T {
-    this.stretch(s, SHORT).group.add(mesh);
+    const { group } = this.stretch(s, SHORT);
+    group.add(mesh);
+    group.moving.push(mesh);
     return mesh;
+  }
+
+  /** Calls something just before drawing, with what is in view. If it belongs to one place, only while that is showing. */
+  whenDrawn(call: (seen: Seen) => void, s?: number) {
+    (s === undefined ? this.roaming : this.stretch(s, SHORT).crowds).push(call);
+  }
+
+  /** Puts another layout inside this one, to be shown with it. */
+  nest(layout: Layout) {
+    this.root.add(layout.root);
+    this.nested.push(layout);
+  }
+
+  /** Takes away a layout that was put inside this one. */
+  remove(layout: Layout) {
+    this.root.remove(layout.root);
+    this.nested.splice(this.nested.indexOf(layout), 1);
   }
 
   /**
@@ -226,7 +302,7 @@ export class Layout {
   /** Turns the repeated objects into as few meshes as possible. Call once everything is placed. */
   build() {
     for (const { s, material, shapes } of this.surfaces.values()) {
-      const mesh = new THREE.Mesh(shapes.length > 1 ? mergeGeometries(shapes) : shapes[0], material);
+      const mesh = new THREE.Mesh(shapes.length > 1 ? mergeGeometries(shapes) : shapes[0], single(material));
       mesh.userData.ground = true;
       mesh.receiveShadow = material instanceof THREE.MeshStandardMaterial;
       mesh.castShadow = material.userData.castShadow === true;
@@ -240,16 +316,18 @@ export class Layout {
       mesh.receiveShadow = solid;
       mesh.castShadow = solid && material.userData.castShadow !== false;
       if (mesh.castShadow) mesh.layers.set(STILL);
-      const { group, shapes } = this.stretch(s, SHORT, reach);
+      const { group, shapes, copies } = this.stretch(s, SHORT, reach);
       group.add(mesh);
+      if (mesh instanceof THREE.InstancedMesh && worthTrimming(mesh)) copies.push({ mesh, bound: boundOf(mesh.geometry, far), matrices: mesh.instanceMatrix.array.slice() as Float32Array, colors: mesh.instanceColor!.array.slice() as Float32Array, spheres: [], drawn: Array.from({ length: mesh.count }, (_, i) => i) });
       if (far) shapes.push({ mesh, near: mesh.geometry, far, simpler: geometry.userData.simpler ?? SIMPLER });
     };
     const addInstanced = (b: Batch) => {
-      const mesh = new THREE.InstancedMesh(b.geometry, b.material, b.matrices.length);
+      const mesh = new THREE.InstancedMesh(welded(b.geometry), b.material, b.matrices.length);
       b.matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
       b.colors.forEach((c, i) => mesh.setColorAt(i, c));
       mesh.computeBoundingSphere();
-      add(mesh, b, reachOf(b), b.geometry.userData.far);
+      const { far } = b.geometry.userData;
+      add(mesh, b, reachOf(b), far && welded(far));
     };
     for (const b of this.batches.values()) {
       if (!canJoin(b)) {
@@ -267,11 +345,24 @@ export class Layout {
       }
       const simpler = parts.some(({ geometry }) => geometry.userData.far);
       const far = simpler ? join(parts.map((b) => ({ ...b, geometry: b.geometry.userData.far ?? b.geometry }))) : undefined;
-      add(new THREE.Mesh(join(parts), parts[0].material), parts[0], reachOf(parts[0]), far);
+      add(new THREE.Mesh(join(parts), single(parts[0].material)), parts[0], reachOf(parts[0]), far);
     }
     this.batches.clear();
-    this.root.updateMatrixWorld(true);
-    for (const { group } of this.groups.values()) group.matrixWorldAutoUpdate = false;
+    this.ids.clear();
+    this.root.updateWorldMatrix(true, false);
+    for (const { group } of this.groups.values()) group.settle();
+  }
+
+  /** Leaves out copies of detailed objects that are out of view. Call once the camera is in place. */
+  trim(seen: Seen) {
+    if (!this.root.visible) return;
+    for (const { group, copies, crowds } of this.groups.values()) {
+      if (!group.visible) continue;
+      for (const c of copies) if ((c.mesh.material as THREE.Material).visible) trim(c, seen);
+      for (const call of crowds) call(seen);
+    }
+    for (const call of this.roaming) call(seen);
+    for (const layout of this.nested) layout.trim(seen);
   }
 
   /** Shows only the stretches near the train, which can see further ahead than behind. */
@@ -286,15 +377,142 @@ export class Layout {
     }
   }
 
+  /** Shapes that aren't in use right now can still be in memory. */
+  private forget() {
+    for (const { shapes } of this.groups.values()) for (const { near, far } of shapes) for (const shape of [near, far]) shape.dispose();
+    for (const layout of this.nested) layout.forget();
+  }
+
   /** Clears everything out of the graphics card's memory. It goes back by itself when shown again. */
   rest() {
-    for (const { shapes } of this.groups.values()) for (const { near, far } of shapes) for (const shape of [near, far]) shape.dispose();
+    this.forget();
     this.root.traverse((object) => {
       if (object instanceof THREE.InstancedMesh) object.dispose();
       if (!(object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.LineSegments)) return;
       object.geometry.dispose();
       for (const material of [object.material].flat() as THREE.MeshStandardMaterial[]) for (const map of [material.map, material.emissiveMap, material.roughnessMap, material.normalMap]) map?.dispose();
     });
+  }
+}
+
+/** A material goes with a different program for a single object than for many copies. Changing it back and forth is slow, so single ones have a twin that follows every change to the original. */
+const twins = new WeakMap<THREE.Material, THREE.Material>();
+function single(material: THREE.Material) {
+  // These can be drawn in two goes, which changes them for a moment
+  if (material.transparent) return material;
+  let twin = twins.get(material);
+  if (!twin) {
+    twin = Object.create(material) as THREE.Material;
+    Object.defineProperties(twin, {
+      // Settings already sent for one don't hold for the other. Real materials count up from 0
+      id: { value: -material.id - 2 },
+      _listeners: { value: {}, writable: true },
+      version: { get: () => material.version, set: () => { material.needsUpdate = true; } },
+    });
+    twins.set(material, twin);
+  }
+  return twin;
+}
+
+const shared = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+/** The same shape with fewer corners to work out. */
+function welded(geometry: THREE.BufferGeometry) {
+  if (geometry.index) return geometry;
+  if (!shared.has(geometry)) shared.set(geometry, weld(geometry));
+  return shared.get(geometry)!;
+}
+
+const trianglesIn = ({ index, attributes }: THREE.BufferGeometry) => (index ?? attributes.position).count / 3;
+/** Only shapes with this many triangles, that come to this many in all, are worth leaving out one by one. */
+const worthTrimming = ({ geometry, count }: THREE.InstancedMesh) => count > 1 && trianglesIn(geometry) >= 60 && trianglesIn(geometry) * count >= 1000;
+
+function boundOf(near: THREE.BufferGeometry, far = near) {
+  for (const shape of [near, far]) if (!shape.boundingSphere) shape.computeBoundingSphere();
+  return near.boundingSphere!.clone().union(far.boundingSphere!);
+}
+
+export function inView(seen: Seen, sphere: THREE.Sphere) {
+  for (const frustum of seen) if (frustum.intersectsSphere(sphere)) return true;
+  return false;
+}
+
+const sphere = new THREE.Sphere();
+const place = new THREE.Matrix4();
+
+function trim(copies: Copies, seen: Seen) {
+  const { mesh, bound, matrices, colors, spheres, drawn } = copies;
+  const { instanceMatrix, instanceColor } = mesh;
+  if (!spheres.length) {
+    for (let i = 0; i < instanceMatrix.count; i++) {
+      spheres.push(bound.clone().applyMatrix4(place.fromArray(matrices, i * 16)).applyMatrix4(mesh.matrixWorld));
+      spheres[i].radius += SPARE;
+    }
+  }
+  // Nothing needs doing for a group that won't be drawn at all
+  sphere.copy(mesh.boundingSphere!).applyMatrix4(mesh.matrixWorld);
+  if (!inView(seen, sphere)) return;
+  let count = 0;
+  let changed = false;
+  for (let i = 0; i < spheres.length; i++) {
+    if (!inView(seen, spheres[i])) continue;
+    if (drawn[count] !== i) {
+      drawn[count] = i;
+      changed = true;
+      instanceMatrix.array.set(matrices.subarray(i * 16, i * 16 + 16), count * 16);
+      instanceColor!.array.set(colors.subarray(i * 3, i * 3 + 3), count * 3);
+    }
+    count++;
+  }
+  mesh.count = count;
+  mesh.visible = count > 0;
+  if (!changed) return;
+  for (const attribute of [instanceMatrix, instanceColor!]) send(attribute, count);
+}
+
+/** Vehicles that drive around by themselves, drawn as one or more meshes each. Those out of view are left out. */
+export class Roamers {
+  private matrices: THREE.Matrix4[] = [];
+  private colors: THREE.Color[] = [];
+
+  /** `reach` is how far any part of one is from its middle on the ground. */
+  constructor(layout: Layout, meshes: THREE.InstancedMesh[], reach: number) {
+    const bound = new THREE.Sphere();
+    const room = new THREE.Box3();
+    for (const mesh of meshes) {
+      mesh.boundingSphere = bound;
+      layout.root.add(mesh);
+    }
+    layout.whenDrawn((seen) => {
+      const { matrices, colors } = this;
+      let count = 0;
+      room.makeEmpty();
+      matrices.forEach((matrix, i) => {
+        if (!inView(seen, sphere.set(corner.setFromMatrixPosition(matrix), reach).applyMatrix4(layout.root.matrixWorld))) return;
+        room.expandByPoint(corner);
+        for (const mesh of meshes) mesh.setMatrixAt(count, matrix);
+        if (colors.length) meshes[0].setColorAt(count, colors[i]);
+        count++;
+      });
+      if (count) room.getBoundingSphere(bound).radius += reach;
+      for (const mesh of meshes) {
+        mesh.count = count;
+        if (count) send(mesh.instanceMatrix, count);
+      }
+      if (count && colors.length) send(meshes[0].instanceColor!, count);
+    });
+  }
+
+  clear() {
+    this.matrices.length = this.colors.length = 0;
+  }
+
+  put(matrix: THREE.Matrix4, color?: THREE.Color) {
+    this.matrices.push(matrix);
+    if (color) this.colors.push(color);
+  }
+
+  get count() {
+    return this.matrices.length;
   }
 }
 
@@ -324,9 +542,9 @@ function canJoin({ geometry, material, matrices, colors }: Batch): boolean {
 /** Makes one shape out of every copy of several objects. */
 function join(parts: Batch[]) {
   const count = parts.reduce((sum, { geometry, matrices }) => sum + (geometry.index?.count ?? geometry.attributes.position.count) * matrices.length, 0);
-  const [positions, normals, colors] = [0, 1, 2].map(() => new Float32Array(count * 3));
-  const uvs = new Float32Array(count * 2);
   const tinted = parts[0].material.vertexColors;
+  const [positions, normals, colors] = [true, true, tinted].map((used) => new Float32Array(used ? count * 3 : 0));
+  const uvs = new Float32Array(count * 2);
   const turn = new THREE.Matrix3();
   let at = 0;
   for (const { geometry, matrices, colors: tints } of parts) {
@@ -354,7 +572,7 @@ function join(parts: Batch[]) {
   geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
   geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
   if (tinted) geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  return geometry;
+  return weld(geometry);
 }
 
 /** Builds strips of quads out of rows of [x, y, z, u, v] points. */

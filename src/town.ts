@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { getVehicle, vehicleColor } from "./railway.ts";
 import { isAbout } from "./hours.ts";
 import { STREET_Y, type Site } from "./site.ts";
-import { size } from "./layout.ts";
+import { Roamers, size } from "./layout.ts";
 import { SHOP_ROWS, type FacadeStyle } from "./textures.ts";
 import {
   BAY, FLOOR, block, buildingGeometry, cityMaterial, crownGeometry, houseGeometry, merge, paint, palmGeometry, tube,
@@ -400,19 +400,17 @@ function buildTraffic(site: Site, streets: Map<number, Span[]>) {
     new THREE.InstancedMesh(vehicle.lamps, vehicle.lights, MAX_CARS),
   ];
   meshes[0].setColorAt(0, new THREE.Color());
-  for (const mesh of meshes) mesh.frustumCulled = false;
   meshes[0].castShadow = true;
-  layout.root.add(...meshes);
+  const driving = new Roamers(layout, meshes, 5);
   const buses = [
     new THREE.InstancedMesh(busGeometry(), vehicle.paint, MAX_BUSES), new THREE.InstancedMesh(busLights(), vehicle.lights, MAX_BUSES),
   ];
-  for (const mesh of buses) mesh.frustumCulled = false;
   buses[0].castShadow = true;
-  layout.root.add(...buses);
+  const touring = new Roamers(layout, buses, 7);
 
   return (dt: number, position: number) => {
-    let shown = 0;
-    let shownBuses = 0;
+    driving.clear();
+    touring.clear();
     for (const [i, car] of cars.entries()) {
       if (!isAbout(i, site.traffic)) continue;
       const direction = car.side < 0 ? 1 : -1;
@@ -421,25 +419,10 @@ function buildTraffic(site: Site, streets: Map<number, Span[]>) {
       if (car.s > to - 4) car.s = from + 4;
       if (car.s < from + 4) car.s = to - 4;
       if (!site.near(position, { from: car.s, to: car.s }, 650, 160)) continue;
-      if (car.bus ? shownBuses >= MAX_BUSES : shown >= MAX_CARS) continue;
+      if (car.bus ? touring.count >= MAX_BUSES : driving.count >= MAX_CARS) continue;
       const matrix = layout.place(car.s, site.out(car.side, 10), STREET_Y, direction > 0 ? 0 : Math.PI);
-      if (car.bus) {
-        for (const mesh of buses) mesh.setMatrixAt(shownBuses, matrix);
-        shownBuses++;
-        continue;
-      }
-      for (const mesh of meshes) mesh.setMatrixAt(shown, matrix);
-      meshes[0].setColorAt(shown, car.color);
-      shown++;
-    }
-    for (const mesh of meshes) {
-      mesh.count = shown;
-      mesh.instanceMatrix.needsUpdate = true;
-    }
-    meshes[0].instanceColor!.needsUpdate = true;
-    for (const mesh of buses) {
-      mesh.count = shownBuses;
-      mesh.instanceMatrix.needsUpdate = true;
+      if (car.bus) touring.put(matrix);
+      else driving.put(matrix, car.color);
     }
   };
 }

@@ -704,10 +704,10 @@ test("repeated objects are joined, simplified far away and hidden once too small
     layout.show(position, 1200);
     const meshes: THREE.Mesh[] = [];
     layout.root.traverseVisible((o) => { if (o instanceof THREE.Mesh) meshes.push(o); });
-    return meshes.map(({ geometry }) => geometry.attributes.position.count).sort((a, b) => a - b);
+    return meshes.map(({ geometry }) => geometry.index!.count).sort((a, b) => a - b);
   };
   // Two walls of 48 triangles with two boxes of 12, and the pins on their own
-  assert.deepEqual(seen(0), [24, 2 * (48 + 12) * 3]);
+  assert.deepEqual(seen(0), [12 * 3, 2 * (48 + 12) * 3]);
   assert.deepEqual(seen(-350), [2 * (12 + 12) * 3]);
   assert.deepEqual(seen(-1300), []);
 });

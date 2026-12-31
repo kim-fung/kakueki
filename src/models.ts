@@ -13,11 +13,11 @@ const shared = {
   frost: { value: 0 },
   wet: { value: 0 },
   /** Start and end of each tunnel as x, z, x, z. */
-  tunnels: { value: Array.from({ length: MAX_TUNNELS }, () => new THREE.Vector4()) },
+  tunnels: { value: Array.from({ length: MAX_TUNNELS }, () => new THREE.Vector4()), needsUpdate: true },
   /** How many of the tunnels are near enough to matter. */
   tunnelCount: { value: 0 },
   /** Height of the rails at the start and end of each tunnel. */
-  tunnelLevels: { value: Array.from({ length: MAX_TUNNELS }, () => new THREE.Vector2()) },
+  tunnelLevels: { value: Array.from({ length: MAX_TUNNELS }, () => new THREE.Vector2()), needsUpdate: true },
   /** Ground around the train as a sloping plane: rise per metre in x and z, then the height at the origin. */
   groundPlane: { value: new THREE.Vector3() },
   /** Heights between which lying snow begins and is complete. */
@@ -83,6 +83,8 @@ export function setTunnels(tunnels: { ends: THREE.Vector4; levels: THREE.Vector2
     shared.tunnelLevels.value[i].copy(levels);
   });
   shared.tunnelCount.value = tunnels.length;
+  // Nothing reads these while there are none, so they needn't be sent for every object
+  shared.tunnels.needsUpdate = shared.tunnelLevels.needsUpdate = tunnels.length > 0;
 }
 
 /** Finds how deep a point is inside a tunnel, and how far along it is. */
@@ -160,6 +162,7 @@ export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow
   const material = new THREE.MeshStandardMaterial({ roughness: 0.85, ...options });
   // Lets the shader work out the true colour of a leaf's edge from how much of the leaf is in view
   if (options.alphaTest && options.map) options.map.premultiplyAlpha = true;
+  const packed = options.metalnessMap !== undefined && options.metalnessMap === options.roughnessMap;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, { streetAmount: { value: glow }, snowAmount: { value: snow }, puddleAmount: { value: puddles } });
     shader.vertexShader = shader.vertexShader
@@ -199,8 +202,11 @@ export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow
         float inside = smoothstep(0.0, 28.0, tunnel.x);
         float lying = max(max(snow, frost), smoothstep(snowLine.x, snowLine.y, vPlace.y));
         if (lying * snowAmount > 0.0) {
-          float drift = (patches(vPlace.xz * 0.5) * 0.6 + patches(vPlace.xz * 0.17) * 0.4 - 0.5) * 0.4 * (1.0 - smoothstep(60.0, 220.0, distance(cameraPosition, vPlace)));
-          float cover = smoothstep(0.3, 0.75, vUp * (gl_FrontFacing ? 1.0 : -1.0) + drift);
+          float level = vUp * (gl_FrontFacing ? 1.0 : -1.0);
+          float away = distance(cameraPosition, vPlace);
+          // Walls stay bare and flat ground is covered, however the snow has drifted
+          float drift = level > 0.09 && level < 0.96 && away < 220.0 ? (patches(vPlace.xz * 0.5) * 0.6 + patches(vPlace.xz * 0.17) * 0.4 - 0.5) * 0.4 * (1.0 - smoothstep(60.0, 220.0, away)) : 0.0;
+          float cover = smoothstep(0.3, 0.75, level + drift);
           // Settled snow in sunshine would dazzle at the brightness falling snow needs under cloud
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.84, 0.9) * mix(0.62, 1.0, snow), cover * lying * snowAmount * (1.0 - smoothstep(0.0, 6.0, tunnel.x)));
         }
@@ -214,8 +220,12 @@ export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow
         roughnessFactor = mix(roughnessFactor, 0.07, puddle * soaked);`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * streetLight * streetAmount * exp(-max(vPlace.y - dot(vec3(vPlace.xz, 1.0), groundPlane), 0.0) / 6.0) * (1.0 - inside);
-        float lamp = pow(0.5 + 0.5 * cos(tunnel.y * 0.314159), 3.0);
-        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.68, 0.36) * (0.05 + 0.42 * lamp) * inside;`)
+        if (inside > 0.0) {
+          float lamp = pow(0.5 + 0.5 * cos(tunnel.y * 0.314159), 3.0);
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.68, 0.36) * (0.05 + 0.42 * lamp) * inside;
+        }`)
+      // Buildings keep both of these in one picture, which only has to be looked up once
+      .replace("#include <metalnessmap_fragment>", packed ? "float metalnessFactor = metalness * texelRoughness.b;" : "#include <metalnessmap_fragment>")
       .replace("#include <lights_physical_fragment>", `#ifdef SIMPLE
         ${simpleLight}
         #else
@@ -232,7 +242,7 @@ export function cityMaterial(options: THREE.MeshStandardMaterialParameters, glow
       #endif
       gl_FragColor.a += soaked * mix(0.4, 1.0, puddle);`);
   };
-  material.customProgramCacheKey = () => "city";
+  material.customProgramCacheKey = () => (packed ? "city-packed" : "city");
   describe(material);
   cityMaterials.add(material);
   return material;
@@ -248,6 +258,8 @@ export function lightFog<T extends THREE.Material>(material: T): T {
   material.blendDst = THREE.OneFactor;
   material.blendSrcAlpha = THREE.ZeroFactor;
   material.blendDstAlpha = THREE.OneFactor;
+  // Light adds up the same in any order, so the back needn't be drawn before the front
+  material.forceSinglePass = true;
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <fog_fragment>",
@@ -285,31 +297,47 @@ export function tube(radius: number, height: number, x: number, y: number, z: nu
 /** Shares corners that are exactly alike, so that a detailed shape has far fewer of them to work out. */
 export function weld(geometry: THREE.BufferGeometry) {
   if (geometry.index) return geometry;
-  const list = Object.entries(geometry.attributes).map(([name, a]) => ({ name, size: a.itemSize, bits: new Int32Array((a.array as Float32Array).slice().buffer), array: a.array as Float32Array }));
+  const list = Object.entries(geometry.attributes);
   const { count } = geometry.attributes.position;
+  const width = list.reduce((sum, [, { itemSize }]) => sum + itemSize, 0);
+  // One record for each corner, compared bit by bit
+  const records = new Float32Array(count * width);
+  let start = 0;
+  for (const [, { array, itemSize }] of list) {
+    for (let i = 0; i < count; i++) for (let k = 0; k < itemSize; k++) records[i * width + start + k] = array[i * itemSize + k];
+    start += itemSize;
+  }
+  const bits = new Int32Array(records.buffer);
   const slots = 2 ** Math.ceil(Math.log2(count * 2));
   const table = new Int32Array(slots).fill(-1);
-  const kept: number[] = [];
   const index = new Uint32Array(count);
-  const same = (a: number, b: number) => list.every(({ size, bits }) => {
-    for (let k = 0; k < size; k++) if (bits[a * size + k] !== bits[b * size + k]) return false;
+  let kept = 0;
+  const same = (a: number, b: number) => {
+    for (let k = 0; k < width; k++) if (bits[a + k] !== bits[b + k]) return false;
     return true;
-  });
+  };
   for (let i = 0; i < count; i++) {
+    const from = i * width;
     let hash = 17;
-    for (const { size, bits } of list) for (let k = 0; k < size; k++) hash = Math.imul(hash ^ bits[i * size + k], 0x01000193) ^ (hash >>> 15);
+    for (let k = 0; k < width; k++) hash = Math.imul(hash ^ bits[from + k], 0x01000193) ^ (hash >>> 15);
     let at = (hash >>> 0) & (slots - 1);
-    while (table[at] >= 0 && !same(kept[table[at]], i)) at = (at + 1) & (slots - 1);
-    if (table[at] < 0) table[at] = kept.push(i) - 1;
+    while (table[at] >= 0 && !same(table[at] * width, from)) at = (at + 1) & (slots - 1);
+    if (table[at] < 0) {
+      // Those kept move to the front, over records that have already been read
+      bits.copyWithin(kept * width, from, from + width);
+      table[at] = kept++;
+    }
     index[i] = table[at];
   }
   const g = new THREE.BufferGeometry();
-  for (const { name, size, array } of list) {
-    const packed = new Float32Array(kept.length * size);
-    kept.forEach((from, to) => { for (let k = 0; k < size; k++) packed[to * size + k] = array[from * size + k]; });
-    g.setAttribute(name, new THREE.BufferAttribute(packed, size));
+  start = 0;
+  for (const [name, { itemSize }] of list) {
+    const packed = new Float32Array(kept * itemSize);
+    for (let i = 0; i < kept; i++) for (let k = 0; k < itemSize; k++) packed[i * itemSize + k] = records[i * width + start + k];
+    g.setAttribute(name, new THREE.BufferAttribute(packed, itemSize));
+    start += itemSize;
   }
-  g.setIndex(new THREE.BufferAttribute(kept.length < 65536 ? new Uint16Array(index) : index, 1));
+  g.setIndex(new THREE.BufferAttribute(kept < 65536 ? new Uint16Array(index) : index, 1));
   return g;
 }
 

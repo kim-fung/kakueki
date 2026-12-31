@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { detail } from "./detail.ts";
-import { size } from "./layout.ts";
+import { inView, send, size, type Seen } from "./layout.ts";
 import { ROLES, peopleMaterial, personGeometry, type Role } from "./figures.ts";
 import { block, merge, paint, tube, weld } from "./models.ts";
 import type { Site } from "./site.ts";
@@ -37,9 +37,22 @@ interface Member {
   about: boolean;
 }
 
-/** Copies of one shape for the members of a crowd who are about. Nobody else is sent to be drawn. */
+const sphere = new THREE.Sphere();
+const room = new THREE.Box3();
+/** Metres from someone's waist to the furthest they, or their umbrella, can reach. */
+const ROOM = 2;
+
+/** Copies of one shape for the members of a crowd who are about and in view. Nobody else is sent to be drawn. */
 class Copies {
   readonly mesh: THREE.InstancedMesh;
+  private members: Member[] = [];
+  private who: number[] = [];
+  private color: "coat" | "warm" | "umbrella" = "coat";
+  private role = 0;
+  /** Whether they are out at all, as umbrellas only are in the rain. */
+  shown = true;
+  /** Whether anyone has moved since they were last drawn. */
+  private moved = false;
   /** Who is in each place, so that colours are only written when that changes. */
   private order: number[] = [];
 
@@ -53,11 +66,32 @@ class Copies {
     for (let i = 0; i < count; i++) this.mesh.setColorAt(i, COATS[0]);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.count = 0;
+    this.mesh.boundingSphere = new THREE.Sphere();
   }
 
+  /** Says who is about. They appear the next time the scene is drawn. */
   show(members: Member[], who: number[], color: "coat" | "warm" | "umbrella", role = 0) {
-    const { mesh, order } = this;
+    Object.assign(this, { members, who, color, role, moved: true });
+  }
+
+  /** Gets those in view ready to be drawn. */
+  trim(seen: Seen) {
+    const { mesh, members, order } = this;
+    const { matrixWorld } = mesh.parent!;
+    const who = !this.shown ? [] : this.who.filter((id) => {
+      sphere.center.setFromMatrixPosition(members[id].matrix).y += 1;
+      sphere.radius = ROOM;
+      return inView(seen, sphere.applyMatrix4(matrixWorld));
+    });
+    if (this.moved || who.length !== mesh.count || who.some((id, place) => order[place] !== id)) this.fill(who);
+    this.moved = false;
+    mesh.visible = who.length > 0;
+  }
+
+  private fill(who: number[]) {
+    const { mesh, order, members, color, role } = this;
     const pose = mesh.geometry.attributes.pose as THREE.InstancedBufferAttribute | undefined;
+    let repainted = false;
     who.forEach((id, place) => {
       const member = members[id];
       mesh.setMatrixAt(place, member.matrix);
@@ -65,11 +99,17 @@ class Copies {
       if (order[place] === id) return;
       order[place] = id;
       mesh.setColorAt(place, member[color]);
-      mesh.instanceColor!.needsUpdate = true;
+      repainted = true;
     });
     mesh.count = who.length;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (pose) pose.needsUpdate = true;
+    if (!who.length) return;
+    // Crowds wander, so where they are now decides whether shadows or the picture can do without them
+    room.makeEmpty();
+    for (const id of who) room.expandByPoint(sphere.center.setFromMatrixPosition(members[id].matrix));
+    room.getBoundingSphere(mesh.boundingSphere!).radius += ROOM + 1;
+    send(mesh.instanceMatrix, who.length);
+    if (pose) send(pose, who.length);
+    if (repainted) send(mesh.instanceColor!, who.length);
   }
 }
 
@@ -93,11 +133,9 @@ export class Crowd {
     const { s } = options;
     const add = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
       const copies = new Copies(geometry, material, count);
-      if (s === undefined) {
-        // People who move along the line are never all out of sight at once
-        copies.mesh.frustumCulled = false;
-        site.layout.root.add(copies.mesh);
-      } else site.layout.addMesh(copies.mesh, s);
+      if (s === undefined) site.layout.root.add(copies.mesh);
+      else site.layout.addMesh(copies.mesh, s);
+      site.layout.whenDrawn((seen) => copies.trim(seen), s);
       return copies;
     };
     // The shapes are shared, but every crowd moves in its own way
@@ -113,8 +151,8 @@ export class Crowd {
     if (s === undefined) this.far = add(far, peopleMaterial());
     else site.updates.push((_, __, position) => { this.near.mesh.geometry = detail.simple || Math.abs(position - s) > FAR + 60 ? far : near; });
     if (options.umbrellas) {
-      const { mesh } = (this.umbrellas = add(shapes.umbrella, site.kit.props));
-      site.kit.changes.push((c) => { mesh.visible = c.wet > 0.6 || c.snow > 0; });
+      const umbrellas = (this.umbrellas = add(shapes.umbrella, site.kit.props));
+      site.kit.changes.push((c) => { umbrellas.shown = c.wet > 0.6 || c.snow > 0; });
     }
   }
 
@@ -131,12 +169,12 @@ export class Crowd {
 
   /** Skips drawing the whole crowd while nobody is about. */
   get visible() {
-    return this.near.mesh.visible;
+    return this.near.shown;
   }
 
   set visible(shown: boolean) {
-    this.near.mesh.visible = shown;
-    if (this.far) this.far.mesh.visible = shown;
+    this.near.shown = shown;
+    if (this.far) this.far.shown = shown;
   }
 
   hide(i: number) {
@@ -158,13 +196,6 @@ export class Crowd {
     this.near.show(members, about.filter((i) => !distant(i)), color, role);
     this.far?.show(members, about.filter(distant), color, role);
     this.umbrellas?.show(members, about, "umbrella");
-  }
-
-  /** Lets a crowd that stays in one place be skipped when it is out of view. */
-  settle() {
-    this.commit();
-    this.near.mesh.computeBoundingSphere();
-    this.umbrellas?.mesh.computeBoundingSphere();
   }
 }
 

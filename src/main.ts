@@ -30,6 +30,7 @@ import { hourDuring } from "./sun.ts";
 import { ROUTES, routeOf, type RouteId } from "./track.ts";
 import { Train, showNextStop } from "./train.ts";
 import { setStopMarkers } from "./stations.ts";
+import { Stock } from "./stock.ts";
 import { createWorld, setConditions, type World } from "./world.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -146,6 +147,8 @@ const atmosphere = new Atmosphere(renderer, camera);
 const cab = new Cab();
 const rig = new CameraRig(camera);
 atmosphere.scene.add(cab.root, rig.frame);
+atmosphere.trim = (seen) => world.trim(seen);
+const stock = new Stock(renderer);
 
 /** Each line is built the first time it is chosen. */
 const worlds = new Map<RouteId, World>();
@@ -206,6 +209,7 @@ function assignTrains() {
   shownNight = NaN;
   world.setBustle(hours && busyAt(hours[0]));
   world.prepare(sim.train.doors, sim.train.length);
+  stock.list(world.root);
   cab.setTrain(id);
   audio.setTrain(id);
   audio.setHorn(collection.horn);
@@ -1359,6 +1363,9 @@ function setOff(prepare: () => void, ready = false) {
     prepare();
     panel.hidden = true;
     frameScene();
+    updateConditions(0);
+    preparing = true;
+    await atmosphere.prepare().finally(() => { preparing = false; });
     // The first pictures of a new place are the slowest
     await pictures(2);
     await new Promise((resolve) => setTimeout(resolve, since + LOADING - performance.now()));
@@ -1493,7 +1500,10 @@ function openPhoto() {
   box.querySelectorAll<HTMLInputElement>("[type=radio]").forEach((input) => input.addEventListener("change", () => {
     const before = photo!.scene.weather;
     photo!.scene = input.name === "photo-season" ? inSeason(photo!.scene, input.value as Season) : { ...photo!.scene, weather: input.value as Weather };
-    if (input.name === "photo-season") world.setSeason(photo!.scene.season);
+    if (input.name === "photo-season") {
+      world.setSeason(photo!.scene.season);
+      atmosphere.refreshShadows();
+    }
     if (photo!.scene.weather !== before) {
       atmosphere.setWeather(photo!.scene.weather);
       photo!.soaked = true;
@@ -1856,6 +1866,7 @@ const slowFrames = {
 let previousTime = 0;
 let accumulator = 0;
 let drawn = 0;
+let preparing = false;
 /** Seconds the scene has been moving for, so that it stays exactly as it was while the game stands still. */
 let sceneTime = 0;
 
@@ -1934,11 +1945,15 @@ function frame(time: number) {
   oncoming.setDoors(sim.opposing?.waiting === true, moving, route.doorSideAt(oncomingPosition));
   world.setSignals((signal) => sim.aspect(signal));
   world.setCrossingLights(sim.clock, sim.position);
+  // Nobody notices a slight delay while the train stands still
+  if (mode !== "playing" || sim.doorsOpen) stock.send();
   if (photo) updatePhoto(dt);
   else updateCamera(moving);
   updateConditions(moving);
+  atmosphere.relightMore(mode !== "playing");
   atmosphere.update(sceneTime, dt, route, sim.position, sim.velocity);
-  atmosphere.render();
+  // Drawing now would wait for surfaces that are still being made ready, behind the loading screen
+  if (!preparing) atmosphere.render();
   drawn++;
 }
 

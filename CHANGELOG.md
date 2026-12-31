@@ -1,5 +1,14 @@
 # Changelog 更新履歴
 
+## 4.1.1
+
+- **Smoother journeys 滑らかな走り:** the game has less work to do, and looks the same at every graphics setting.
+  - On High, the regular hitches as the sun moved are gone. The light is now worked out a little at a time.
+  - Scenery that first appears partway along a line no longer holds up the train, as it's made ready before you leave or while you wait at stations.
+  - On phones there are about a third fewer triangles to draw, because people, vehicles and detailed objects are left out while they're out of view.
+- Fixed: on Medium and High, the scenery lost the light of the sky if the graphics card restarted, such as after a while in the background.
+- Fixed: in photo mode, trees could keep the shadows of the previous season for a moment.
+
 ## 4.1.0
 
 - **Seasonal events 季節の行事:** the lines are decorated at four times of the year, by the date on your device.

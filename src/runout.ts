@@ -19,7 +19,7 @@ export function buildRunout(site: Site) {
   const { root } = beside.layout;
   // It ends where the line begins
   root.position.z = RUNOUT;
-  site.layout.root.add(root);
+  site.layout.nest(beside.layout);
 
   buildTrack(beside);
   if (beside.deck) buildElevated(beside);

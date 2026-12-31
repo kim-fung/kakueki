@@ -80,7 +80,7 @@ export function shadowed<T extends THREE.Mesh>(mesh: T): T {
 export function gather(site: Site, s: number, y: number, spots: [along: number, lateral: number, turn: number][], coats?: THREE.Color[]) {
   const crowd = new Crowd(site, spots.length, { s, coats });
   spots.forEach(([along, lateral, turn], i) => crowd.place(i, s + along, lateral, y, turn, site.between(0.9, 1.05)));
-  crowd.settle();
+  crowd.commit();
   return crowd;
 }
 

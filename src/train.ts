@@ -4,7 +4,8 @@ import { carSide, sideOpenings, type Livery } from "./carside.ts";
 import type { PaintId } from "./collection.ts";
 import { detail } from "./detail.ts";
 import { FLEET, type TrainId } from "./fleet.ts";
-import { PassengerMaterial, Passengers, passengersGeometry, readersIn, type Motion } from "./passengers.ts";
+import { Shown } from "./layout.ts";
+import { Aboard, PassengerMaterial, Passengers, passengersGeometry, readersIn, type Motion } from "./passengers.ts";
 import { getKit } from "./kit.ts";
 import { lampGeometry, noseGeometry, noseSkin, type Nose } from "./nose.ts";
 import { JP_FONT, canvasTexture, carFront } from "./textures.ts";
@@ -607,7 +608,7 @@ function getParts(id: TrainId, paint?: PaintId) {
 }
 
 export class Train {
-  root = new THREE.Group();
+  root = new Shown();
   /** Turning parts of a steam engine. */
   private wheels: THREE.Mesh[] = [];
   private rods: THREE.Mesh[] = [];
@@ -623,11 +624,13 @@ export class Train {
   /** The car with a free seat to watch from, and where that seat is in it. */
   ride!: { car: THREE.Object3D; seat: Rider };
   /** Those who share that car. */
-  private crowd?: { people: Passengers; material: PassengerMaterial };
+  private crowd?: { people: Passengers; material: PassengerMaterial; aboard: Aboard };
   /** Cars that show what is inside them up close. */
   private sides: THREE.LOD[] = [];
   /** How far open the doors are, from 0 to 1. */
   private ajar = 0;
+  /** How the doors were last put in place. */
+  private placed = { ajar: NaN, side: 0 };
 
   constructor(id: TrainId, paint?: PaintId) {
     const { parts, materials, cars } = getParts(id, paint);
@@ -687,10 +690,10 @@ export class Train {
         if (detail.screens) put(detail.screens, nextStop.material, false);
         if (detail.crowd) {
           const { room, shape, readers } = detail.crowd;
-          this.crowd = { people: new Passengers(room, readers, i + 7), material: new PassengerMaterial(inside.color, room.floor) };
-          this.crowd.material.show(this.crowd.people);
+          this.crowd = { people: new Passengers(room, readers, i + 7), material: new PassengerMaterial(inside.color, room.floor), aboard: new Aboard(shape) };
+          this.showCrowd();
           // People step outside it, and the whole car is hidden far away in any case
-          put(shape, this.crowd.material.material, false).frustumCulled = false;
+          put(this.crowd!.aboard.shape, this.crowd!.material.material, false).frustumCulled = false;
         }
         for (const { side, leaves, shut } of detail.doors) this.doors.push({
           side, shut: [put(shut.geometry, painting), put(shut.panes, glass, false)],
@@ -778,6 +781,9 @@ export class Train {
   setDoors(open: boolean, dt: number, side = -1) {
     if (open) this.doorSide = side;
     this.ajar = THREE.MathUtils.clamp(this.ajar + ((open ? 1 : -1) * dt) / DOOR_TIME, 0, 1);
+    // Most of the time they are shut, or stay as open as they were
+    if (this.ajar === this.placed.ajar && this.doorSide === this.placed.side) return;
+    this.placed = { ajar: this.ajar, side: this.doorSide };
     const eased = THREE.MathUtils.smoothstep(this.ajar, 0, 1);
     for (const { side: here, leaves, shut } of this.doors) {
       const moving = this.ajar > 0 && here === this.doorSide;
@@ -792,14 +798,21 @@ export class Train {
   /** Fills the car for a new trip, to a share of how busy it can get. */
   board(busy: number, seed: number) {
     this.crowd?.people.reset(busy, seed);
-    this.crowd?.material.show(this.crowd.people);
+    this.showCrowd();
   }
 
   /** Lets the people on board move with the train, and get on and off. */
   carry(dt: number, motion: Omit<Motion, "open">) {
     if (!this.crowd) return;
     this.crowd.people.update(dt, { ...motion, open: this.ajar > 0.7 });
-    this.crowd.material.show(this.crowd.people);
+    this.showCrowd();
+  }
+
+  private showCrowd() {
+    if (!this.crowd) return;
+    const { people, material, aboard } = this.crowd;
+    material.show(people);
+    aboard.show(people);
   }
 
   setLeadingCarVisible(visible: boolean) {

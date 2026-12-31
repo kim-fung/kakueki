@@ -223,7 +223,7 @@ function fireworkNight(site: Site) {
     const places = [-24, -23.2, -22, -18.4, -17.6, 5.2, 6, 7.4, 8.3, 9];
     const crowd = new Crowd(site, places.length, { s: stop, coats: YUKATA, role: "robe" });
     places.forEach((along, i) => crowd.place(i, stop + along, at(5.6 + (i % 3) * 0.35), PLATFORM, facing + Math.PI + site.between(-0.5, 0.5), site.between(0.86, 1.04)));
-    crowd.settle();
+    crowd.commit();
   }
   return DISPLAYS[site.data.id].map((display) => buildFireworks(site, { ...display, scale: 1.55 }));
 }

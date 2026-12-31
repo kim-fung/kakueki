@@ -43,6 +43,7 @@ class Panel {
   private ctx: Ctx;
   private texture: THREE.CanvasTexture;
   private size: [width: number, height: number];
+  private shown?: string;
 
   constructor(width: number, height: number, w: number, h: number) {
     const canvas = document.createElement("canvas");
@@ -57,8 +58,12 @@ class Panel {
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: this.texture, color: 0xc4c4c4, fog: false }));
   }
 
-  draw(paintPanel: (ctx: Ctx, width: number, height: number) => void) {
+  /** `shows` can list everything the picture depends on. If that is the same as before, the picture stays as it is. */
+  draw(paintPanel: (ctx: Ctx, width: number, height: number) => void, shows?: unknown[]) {
     const { ctx } = this;
+    const key = JSON.stringify(shows);
+    if (shows && key === this.shown) return;
+    this.shown = key;
     ctx.save();
     paintPanel(ctx, ...this.size);
     ctx.restore();
@@ -223,6 +228,8 @@ export class Cab {
   private glass: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private rain: Ctx;
   private phase = 0;
+  /** Whether anything has landed on the windscreen. */
+  private wet = false;
   private angle = -1.25;
   private shell: THREE.MeshStandardMaterial;
   private desk: THREE.MeshStandardMaterial;
@@ -345,6 +352,7 @@ export class Cab {
       new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, fog: false }),
     );
     this.glass.position.set(0, 2.67, -1.53);
+    this.glass.visible = false;
     root.add(this.glass);
 
     this.wiper.position.set((PIVOT.x / GLASS_WIDTH - 0.5) * 2.64, 2.67 + (0.5 - PIVOT.y / GLASS_HEIGHT) * 1.1, -1.56);
@@ -563,8 +571,13 @@ export class Cab {
     }
     if (this.sinceOther > REDRAW.others) {
       this.sinceOther = 0;
-      this.ats.draw((ctx, w, h) => drawAts(ctx, w, h, sim, automatic));
-      this.info.draw((ctx, w, h) => (this.theme.dials ? drawTimetable(ctx, w, h, sim, night) : drawInfo(ctx, w, h, sim)));
+      const { theme: { dials }, info, ats } = this;
+      const { nextSignal: signal, service, stops, current, target, doorsOpen } = sim;
+      ats.draw((ctx, w, h) => drawAts(ctx, w, h, sim, automatic), [warned(sim), sim.tripped, signal?.aspect, signal && Math.ceil(signal.distance / 10), automatic]);
+      const { volts, amps } = readings(sim);
+      const trip = [dials, service.route, service.back, service.train, stops, target, clockText(sim.dueAt)];
+      if (dials) info.draw((ctx, w, h) => drawTimetable(ctx, w, h, sim, night), [...trip, current, night > 0.5]);
+      else info.draw((ctx, w, h) => drawInfo(ctx, w, h, sim), [...trip, clockText(sim.clock), Math.round(sim.distanceToStop), doorsOpen, Math.round(volts), Math.round(amps), amps < 0]);
     }
   }
 
@@ -594,6 +607,8 @@ export class Cab {
   clearGlass() {
     this.rain.clearRect(0, 0, GLASS_WIDTH, GLASS_HEIGHT);
     this.glass.material.map!.needsUpdate = true;
+    // There is nothing to draw until the first drop lands
+    this.glass.visible = this.wet = false;
     this.phase = 0;
     this.angle = -1.25;
     this.wiper.rotation.z = -this.angle;
@@ -607,6 +622,7 @@ export class Cab {
     ctx.fillRect(0, 0, GLASS_WIDTH, GLASS_HEIGHT);
     ctx.globalCompositeOperation = "source-over";
     const drops = falling ? Math.floor(dt * falling * (120 + speed * 14) * (snow ? 0.45 : 1) + Math.random()) : 0;
+    if (drops) this.wet = true;
     for (let i = 0; i < drops; i++) {
       const x = Math.random() * GLASS_WIDTH;
       const y = Math.random() * GLASS_HEIGHT;
@@ -636,6 +652,7 @@ export class Cab {
     this.sinceGlass += dt;
     if (this.sinceGlass <= REDRAW.glass) return;
     this.sinceGlass = 0;
+    this.glass.visible = this.wet;
     this.glass.material.map!.needsUpdate = true;
   }
 }
@@ -723,16 +740,17 @@ function drawSpeed(ctx: Ctx, w: number, h: number, sim: Sim, automatic: boolean)
   }
 }
 
+/** Whether the lamp that says to slow down is lit, which it is on and off. */
+const warned = (sim: Sim) => !sim.doorsOpen && sim.clock % 1 < 0.6 && (sim.suggestedBrake() > 0 || sim.kmh > sim.limit + 1);
+
 /** Indicator lamps for the automatic train stop. */
 function drawAts(ctx: Ctx, w: number, h: number, sim: Sim, automatic: boolean) {
   ctx.fillStyle = "#1a1e22";
   ctx.fillRect(0, 0, w, h);
   const signal = sim.nextSignal;
-  const near = !sim.doorsOpen && (sim.suggestedBrake() > 0 || sim.kmh > sim.limit + 1);
-  const blink = sim.clock % 1 < 0.6;
   const lamps: [label: string, on: boolean, color: string][] = [
     ["P電源", true, "#46e08c"], ["ATS-P", true, "#46e08c"],
-    ["パターン接近", near && blink, "#ffb52e"], ["ブレーキ動作", sim.tripped, "#ff4a38"],
+    ["パターン接近", warned(sim), "#ffb52e"], ["ブレーキ動作", sim.tripped, "#ff4a38"],
     ["停止信号", signal?.aspect === "red", "#ff4a38"], ["注意信号", signal?.aspect === "yellow", "#ffb52e"],
     ["自動運転", automatic, "#63bcff"], ["故障", false, "#ff4a38"],
   ];

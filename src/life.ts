@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { USUAL, isAbout } from "./hours.ts";
-import { size } from "./layout.ts";
+import { Roamers, size } from "./layout.ts";
 import { block, lightFog, merge, paint, tube, weld } from "./models.ts";
 import { Crowd, YUKATA, cyclistGeometry } from "./people.ts";
 import { STREET_Y, type Site } from "./site.ts";
@@ -25,9 +25,8 @@ export function buildPavements(site: Site) {
     lateral: site.between(13.35, 14.2), speed: site.between(0.95, 1.55), height: site.between(0.9, 1.06), walked: site.random() * 9,
   }));
   const bikes = new THREE.InstancedMesh(weld(cyclistGeometry()), site.kit.props, CYCLISTS);
-  bikes.frustumCulled = false;
   bikes.castShadow = true;
-  site.layout.root.add(bikes);
+  const about = new Roamers(site.layout, [bikes], 2.5);
   const riders = Array.from({ length: CYCLISTS }, (_, i) => ({
     s: (i / CYCLISTS) * WINDOW, side: site.pick(sides), direction: i % 2 ? 1 : -1, speed: site.between(3.2, 4.6),
   }));
@@ -47,14 +46,12 @@ export function buildPavements(site: Site) {
       else crowd.place(i, w.s, site.out(w.side, w.lateral), -0.34, w.direction > 0 ? 0 : Math.PI, w.height, w.walked);
     });
     crowd.commit(position);
+    about.clear();
     riders.forEach((r, i) => {
       r.s = wrap(r.s + r.speed * r.direction * dt);
-      const matrix = isAbout(i, site.traffic) && open(r.side, r.s, 4)
-        ? site.layout.place(r.s, site.out(r.side, r.direction * r.side > 0 ? 12.1 : 8.4), STREET_Y, r.direction > 0 ? 0 : Math.PI)
-        : new THREE.Matrix4().makeScale(0, 0, 0);
-      bikes.setMatrixAt(i, matrix);
+      if (!isAbout(i, site.traffic) || !open(r.side, r.s, 4)) return;
+      about.put(site.layout.place(r.s, site.out(r.side, r.direction * r.side > 0 ? 12.1 : 8.4), STREET_Y, r.direction > 0 ? 0 : Math.PI));
     });
-    bikes.instanceMatrix.needsUpdate = true;
   };
 }
 
@@ -202,7 +199,7 @@ export function buildFestival(site: Site, span: Span) {
     for (const crowd of crowds) crowd.commit();
   };
   move(0);
-  for (const crowd of crowds) crowd.settle();
+  for (const crowd of crowds) crowd.commit();
   return (dt: number, position: number) => {
     if (site.near(position, span, 500, 150)) move(dt);
   };

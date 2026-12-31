@@ -334,7 +334,42 @@ export function passengersGeometry(room: Room) {
     const shade = 0.46 + 0.46 * THREE.MathUtils.smoothstep(position.getY(i) + (tag.getZ(i) < 0 ? 0 : room.floor), room.floor, 2.9);
     color.setXYZ(i, color.getX(i) * shade, color.getY(i) * shade * 0.98, color.getZ(i) * shade * 0.92);
   }
-  return weld(all);
+  const shape = weld(all);
+  // Where each person begins in the list of corners, and then the straps
+  let at = 0;
+  shape.userData.starts = [...people.map((p) => (at += p.attributes.position.count) - p.attributes.position.count), at];
+  return shape;
+}
+
+/** The same shape for one train, which leaves out everyone who is away. */
+export class Aboard {
+  readonly shape = new THREE.BufferGeometry();
+  private all: THREE.TypedArray;
+  private starts: number[];
+  private here: boolean[] = [];
+
+  constructor(shape: THREE.BufferGeometry) {
+    for (const [name, attribute] of Object.entries(shape.attributes)) this.shape.setAttribute(name, attribute);
+    this.all = shape.index!.array;
+    this.starts = shape.userData.starts;
+    this.shape.setIndex(new THREE.BufferAttribute(this.all.slice(), 1));
+  }
+
+  show({ people }: Passengers) {
+    const { here, starts, all } = this;
+    if (people.length === here.length && people.every((p, i) => here[i] === (p.stage !== "away"))) return;
+    this.here = people.map((p) => p.stage !== "away");
+    const index = this.shape.index!;
+    let count = 0;
+    for (let i = 0; i < starts.length; i++) {
+      if (i < people.length && !this.here[i]) continue;
+      const part = all.subarray(starts[i], starts[i + 1]);
+      index.array.set(part, count);
+      count += part.length;
+    }
+    index.needsUpdate = true;
+    this.shape.setDrawRange(0, count);
+  }
 }
 
 /** Whether each of the people `passengersGeometry` makes is holding a phone. */
@@ -393,10 +428,18 @@ export class PassengerMaterial {
   }
 
   show({ people, sway }: Passengers) {
-    people.forEach((p, i) => {
-      this.where.value.set([p.x, p.z, p.turn, p.up], i * 4);
-      this.how.value.set([p.yaw, p.nod, p.walked * 4.6, p.stage === "away" ? 0 : 1], i * 4);
-    });
+    const [where, how] = [this.where.value, this.how.value];
+    for (let i = 0, k = 0; i < people.length; i++, k += 4) {
+      const p = people[i];
+      where[k] = p.x;
+      where[k + 1] = p.z;
+      where[k + 2] = p.turn;
+      where[k + 3] = p.up;
+      how[k] = p.yaw;
+      how[k + 1] = p.nod;
+      how[k + 2] = p.walked * 4.6;
+      how[k + 3] = p.stage === "away" ? 0 : 1;
+    }
     this.sway.value.set(sway.x, sway.z);
   }
 }

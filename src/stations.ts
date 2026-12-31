@@ -340,7 +340,7 @@ export function buildPassengers(site: Site, destination?: string): Passengers & 
     // A member of staff watches the train in, clear of the stairs on an island
     const staff = new Crowd(site, 1, { s: stop, coats: [new THREE.Color(0x1d2947)], role: "uniform" });
     staff.place(0, stop + (back && island ? 8.6 : 6.5), -3.4 * hand, 1.1, (-Math.PI / 2 - 0.5) * hand, 1.03);
-    staff.settle();
+    staff.commit();
 
     // Trains both ways share the platforms of a single line, but stop in different places
     const shared = !data.otherTrack && !island;
@@ -412,7 +412,7 @@ export function buildPassengers(site: Site, destination?: string): Passengers & 
         } else Object.assign(p, { s: Math.min(p.gate + p.aside, stop + (back && island ? -1 : 8)), x: island ? (p.back < 0.7 ? -3.1 - p.back * 0.7 : -4.1 - p.back * 2) : -3.9 - p.back * 2.1, facing: p.turn * Math.PI * 2, wait: 0.12 + p.delay * 0.2 });
       }
       setBoarding(station, 0, stop);
-      crowd.settle();
+      crowd.commit();
     });
   };
 
